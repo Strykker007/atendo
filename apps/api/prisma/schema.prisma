@@ -1324,6 +1324,9 @@ enum MessageType {
   /// ligação no WhatsApp (docs/ligacoes.md): linha na conversa, não é mensagem — fora do ledger.
   /// `externalId` = "call:<id>", `content` = { kind: 'call', isVideo, outcome }
   call
+  /// aviso na conversa (docs/grupos.md): "Vitória adicionou João". Não é mensagem de ninguém — fora
+  /// do ledger. `content` = { kind: 'group_event', action, actor, targets }
+  system
 }
 
 enum MessageStatus {

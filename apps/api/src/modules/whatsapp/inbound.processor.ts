@@ -210,6 +210,21 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
       await this.inbound.applyCall(number, c);
     }
 
+    // aviso do grupo: quem só veio como @lid ganha o telefone guardado na Evolution (é dele que sai o nome)
+    for (const g of parsed.groupEvents ?? []) {
+      const number = await this.numbers.findByExternal(job.data.provider, g.externalNumberId);
+      if (!number || number.suspendedAt) continue;
+      const semFone = [...g.participants, ...(g.author ? [g.author] : [])].filter((p) => !p.phone && p.jid.endsWith('@lid'));
+      if (semFone.length) {
+        const ctx = await this.numbers.context(number.id);
+        const provider = this.registry.get(ctx.provider);
+        if (provider.phoneFromLid) {
+          for (const p of semFone) p.phone = (await provider.phoneFromLid(ctx, p.jid).catch(() => undefined)) ?? undefined;
+        }
+      }
+      await this.inbound.applyGroupEvent(number, g);
+    }
+
     for (const p of parsed.presences ?? []) {
       const number = await this.numbers.findByExternal(job.data.provider, p.externalNumberId);
       if (number) await this.inbound.applyPresence(number, p);

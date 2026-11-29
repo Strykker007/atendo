@@ -83,6 +83,37 @@ mensagens dele passam a chegar ao painel. Independente da marcação de transmis
 | Grupo não entra na exportação de contatos nem no público de transmissão por contato (`not ct."isGroup"`) — para transmissão, grupo só entra pelos autorizados | `contacts.module.ts`, `segmentation.service.ts` |
 | Histórico anterior (sync) não é importado para grupo | `ehMensagemDeConversa` (`evolution.provider.ts`) |
 
+### Avisos do grupo
+
+Quem entrou, saiu, foi adicionado, removido ou virou admin aparece como uma **linha no meio da
+conversa**, como no WhatsApp: "Vitória adicionou João", "Maria saiu do grupo", "Pedro entrou no
+grupo" (pelo link, ou sem autor informado), "Vitória tornou João admin".
+
+| Regra | Onde |
+|---|---|
+| Vem do evento `group-participants.update` da Evolution (`WEBHOOK_EVENTS_GROUP_PARTICIPANTS_UPDATE`). Passa pelo filtro do webhook **só** para grupo liberado nas conversas, como as mensagens; o de outros grupos morre antes da fila | `group-filter.ts` |
+| Ações: `add`/`remove` (com autor diferente do participante), entrou/saiu (autor = o próprio, ou sem autor), `promote`/`demote`. `modify` (troca de número) é ignorado | `parseGroupParticipants` (`evolution.provider.ts`), `acaoDoEvento` (`group-event.ts`) |
+| Nome de cada pessoa, nesta ordem: o rótulo do próprio número, o contato da empresa, o nome com que ela já escreveu no grupo, o nome que a Evolution conhece, o telefone formatado. Só @lid: o worker busca o telefone na Evolution (`phoneFromLid`); sem nada, "um participante" | `InboundService.nomesNoGrupo` |
+| Linha `type: 'system'`, `direction: 'in'`. **Fora do ledger**, não conta como não lida, não abre espera, não toca o "plim", não aciona fluxo nem atendimento. Sobe a conversa na lista (prévia = o texto do aviso), sem voltar o relógio | `InboundService.applyGroupEvent`, `LinhaDeAviso` (`ChatPane`) |
+| Grupo liberado que ainda não tem conversa no painel: o aviso é descartado (não cria conversa) | `applyGroupEvent` |
+| Sem id do WhatsApp para o evento: `externalId = group:<grupo>:<ação>:<participantes>:<minuto>`. Reenvio do webhook ou da fila não duplica a linha (`@@unique([numberId, externalId])`) | `chaveDoEvento` |
+
+**Avisos técnicos não viram bolha.** Até 29/11/2026 eles apareciam como "Conteúdo não suportado"
+no nome de quem fez a ação (`mensagemTecnica`, `evolution-content.ts`):
+
+- `messageHistoryNotice`: quem adicionou alguém compartilhou as últimas mensagens com ele. Era o
+  "Vitória mandou uma mensagem" no lugar do "Vitória adicionou…";
+- só a chave do grupo (`senderKeyDistributionMessage`), sem conteúdo;
+- cabeçalho do álbum (`albumMessage`). Cada foto chega como mensagem própria;
+- a **cópia HD** de foto ou vídeo e o vídeo da **foto com movimento** (`associatedChildMessage` com
+  `pairedMediaType` 2/4/6/12 ou `associationType` 5/10/12/22). O WhatsApp manda a versão normal e,
+  segundos depois, a HD; mostra uma bolha só. A mídia "filha" que não é cópia aparece como mídia;
+- `keepInChatMessage` ("manteve a mensagem" em conversa temporária).
+
+Vale para todas as conversas, não só grupos, e também para o histórico importado. Em produção
+(60 dias até 29/11/2026) eram ~8,4 mil cabeçalhos de álbum e ~4,8 mil cópias HD nessa situação.
+As linhas antigas continuam no banco.
+
 Limitações conhecidas: "marcar como lida" e reação enviadas pelo painel num grupo podem não
 chegar ao WhatsApp (a Evolution pede o participante da mensagem, que não mandamos); falha é
 silenciosa e não afeta a conversa.

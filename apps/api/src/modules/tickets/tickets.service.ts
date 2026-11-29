@@ -333,7 +333,7 @@ export class TicketsService {
     const anchor = messageId ? await this.prisma.message.findFirst({ where: { id: messageId, conversationId }, select: { id: true, createdAt: true } }) : null;
     if (messageId && !anchor) throw new BadRequestException('Mensagem não encontrada nesta conversa');
     const rows = await this.prisma.message.findMany({
-      where: { conversationId, deletedAt: null, type: { not: 'call' }, ...(anchor && { createdAt: { lte: anchor.createdAt } }) },
+      where: { conversationId, deletedAt: null, type: { notIn: ['call', 'system'] }, ...(anchor && { createdAt: { lte: anchor.createdAt } }) },
       orderBy: { createdAt: 'desc' },
       take: TICKET_CONTEXT_SIZE,
       select: { id: true, createdAt: true, direction: true, internal: true, type: true, text: true, content: true, mediaName: true, authorName: true, senderName: true, author: { select: { name: true } } },

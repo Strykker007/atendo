@@ -37,6 +37,8 @@ export const MessageType = {
   UNKNOWN: 'unknown',
   /** ligação no WhatsApp: linha na conversa, não é mensagem (docs/ligacoes.md) */
   CALL: 'call',
+  /** aviso na conversa, não é mensagem de ninguém: "Vitória adicionou João" no grupo (docs/grupos.md) */
+  SYSTEM: 'system',
 } as const;
 export type MessageType = (typeof MessageType)[keyof typeof MessageType];
 

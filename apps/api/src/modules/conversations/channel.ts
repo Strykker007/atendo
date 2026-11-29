@@ -36,7 +36,7 @@ export async function lastInboundOn(db: Db, c: ChannelFields, numberId: string):
   if (!c.channelChangedAt && numberId === c.numberId) return c.lastInboundAt;
   if (c.channelChangedAt && numberId === channelIdOf(c)) return c.channelLastInboundAt;
   const [aqui, outra] = await Promise.all([
-    db.message.findFirst({ where: { conversationId: c.id, numberId, direction: 'in', internal: false, type: { not: 'call' } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
+    db.message.findFirst({ where: { conversationId: c.id, numberId, direction: 'in', internal: false, type: { notIn: ['call', 'system'] } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
     db.conversation.aggregate({ where: { contactId: c.contactId, numberId, id: { not: c.id } }, _max: { lastInboundAt: true } }),
   ]);
   const datas = [aqui?.createdAt, outra._max.lastInboundAt].filter((d): d is Date => !!d);

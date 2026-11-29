@@ -4,9 +4,9 @@ import { BillingCategory, MessageStatus, MessageType, NumberStatus } from '@aten
 import type { InboundMessage, OutboundMessage, SendResult, StatusUpdate } from '@atendo/shared';
 import { env } from '../../../config/env';
 import { bytesEmBase64, contextoDaCitacao, lerCitacao } from './quoted';
-import { desembrulhar, eventoCifrado, lerConteudo, lerEdicao } from './evolution-content';
+import { desembrulhar, eventoCifrado, lerConteudo, lerEdicao, mensagemTecnica } from './evolution-content';
 import { jidsDaChave, lerEdicaoCifrada } from './evolution-edit-crypto';
-import type { CallStatus, HistoryPage, HistoryQuery, InboundCall, MediaPayload, NumberContext, OutboundEdit, OutboundReaction, OutboundRevoke, ParsedWebhook, RecentPage, RecentQuery, WhatsAppProvider } from './provider.interface';
+import type { CallStatus, GroupEventPerson, HistoryPage, HistoryQuery, InboundCall, InboundGroupEvent, MediaPayload, NumberContext, OutboundEdit, OutboundReaction, OutboundRevoke, ParsedWebhook, RecentPage, RecentQuery, WhatsAppProvider } from './provider.interface';
 import { phoneVariants } from '../../conversations/phone-variants';
 import { isDefinitiveClose } from '../connection-events';
 import { describeProviderError, ProviderSendError, ProviderTimeoutError } from './provider-error';
@@ -663,6 +663,8 @@ export class EvolutionProvider implements WhatsAppProvider {
             continue;
           }
           if (eventoCifrado(m.message)) continue;
+          // aviso técnico (histórico compartilhado, cabeçalho de álbum, cópia HD da foto): não é bolha
+          if (mensagemTecnica(m.message)) continue;
           // `fromMe` cobre DOIS casos: o que o painel acabou de enviar (descartado adiante
           // pelo externalId, que já está no banco) e o que a pessoa digitou no celular, que
           // precisa aparecer no histórico. Filtrar aqui jogava os dois fora.
@@ -736,6 +738,18 @@ export class EvolutionProvider implements WhatsAppProvider {
       case 'qrcode.updated':
         out.connection = { externalNumberId, status: NumberStatus.PENDING_QR, qrCode: data?.qrcode?.base64 };
         break;
+      // Entrou/saiu/adicionou/admin (WEBHOOK_EVENTS_GROUP_PARTICIPANTS_UPDATE). Só chega aqui o de
+      // grupo liberado para as conversas: o resto morreu no filtro do webhook (group-filter.ts)
+      case 'group-participants.update': {
+        const items = Array.isArray(data) ? data : [data];
+        for (const g of items) {
+          const ev = parseGroupParticipants(g, externalNumberId);
+          // formato confirmado só depois do primeiro deploy: o log mostra o payload real
+          this.logger.log(`grupo ${externalNumberId}: ${JSON.stringify(g).slice(0, 600)}`);
+          if (ev) (out.groupEvents ??= []).push(ev);
+        }
+        break;
+      }
       // Ligação (WEBHOOK_EVENTS_CALL). Uma ligação manda vários eventos: offer (chamando),
       // accept/reject/timeout/terminate. A Evolution não atende — só avisamos o painel.
       case 'call': {
@@ -912,6 +926,44 @@ export function remetenteDoGrupo(m: any): { senderPhone?: string; senderName?: s
   return { senderPhone: pn ? pn.replace(/@.*$/, '').split(':')[0] : undefined, senderName: nome || undefined };
 }
 
+const GROUP_ACTIONS = new Set(['add', 'remove', 'promote', 'demote']);
+
+/** Só dígitos do jid de telefone (`5562…@s.whatsapp.net`, com ou sem `:device`); @lid não é telefone. */
+function telefoneDoJid(v: unknown): string | undefined {
+  if (typeof v !== 'string' || !v.endsWith('@s.whatsapp.net')) return undefined;
+  const d = v.replace(/@.*$/, '').split(':')[0];
+  return /^\d{8,15}$/.test(d) ? d : undefined;
+}
+
+/**
+ * Evento `group-participants.update` da Evolution 2.3: `{ id, author?, action, participants: [jid],
+ * participantsData?: [{ jid, phoneNumber, name }] }`. O Baileys mais novo manda o participante como
+ * objeto (`{ id, phoneNumber }`) e o autor também em `authorPn`: os dois formatos são aceitos.
+ * `phoneNumber` da Evolution cai para os dígitos do próprio jid quando não acha o telefone — num
+ * @lid isso NÃO é telefone, então só vale o que vier como jid de telefone.
+ */
+export function parseGroupParticipants(g: any, externalNumberId: string): InboundGroupEvent | null {
+  const groupJid = typeof g?.id === 'string' ? g.id : typeof g?.groupJid === 'string' ? g.groupJid : '';
+  const action = String(g?.action ?? '');
+  if (!groupJid.endsWith('@g.us') || !GROUP_ACTIONS.has(action)) return null;
+  const dados: any[] = Array.isArray(g.participantsData) ? g.participantsData : [];
+  const pessoa = (p: any): GroupEventPerson | null => {
+    const jid = typeof p === 'string' ? p : typeof p?.id === 'string' ? p.id : typeof p?.jid === 'string' ? p.jid : '';
+    if (!jid) return null;
+    const d = dados.find((x) => x?.jid === jid);
+    // dígitos soltos não valem: é o que a Evolution devolve para um @lid sem telefone
+    const pn = [jid, p?.phoneNumber, p?.pn, d?.phoneNumber].map(telefoneDoJid).find(Boolean);
+    const name = typeof d?.name === 'string' && d.name.trim() ? d.name.trim() : undefined;
+    return { jid, ...(pn && { phone: pn }), ...(name && { name }) };
+  };
+  const participants = (Array.isArray(g.participants) ? g.participants : []).map(pessoa).filter((p: GroupEventPerson | null): p is GroupEventPerson => !!p);
+  if (!participants.length) return null;
+  const authorJid = typeof g.author === 'string' && g.author ? g.author : undefined;
+  const authorPhone = telefoneDoJid(authorJid) ?? telefoneDoJid(g.authorPn) ?? telefoneDoJid(g.authorAlt);
+  const author: GroupEventPerson | undefined = authorJid ? { jid: authorJid, ...(authorPhone && { phone: authorPhone }) } : undefined;
+  return { externalNumberId, groupJid, action: action as InboundGroupEvent['action'], ...(author && { author }), participants, at: new Date() };
+}
+
 const CALL_STATUSES = new Set<CallStatus>(['offer', 'ringing', 'accept', 'reject', 'timeout', 'terminate']);
 
 /**
@@ -967,7 +1019,7 @@ function ehMensagemDeConversa(m: any): boolean {
   const jid = String(m?.key?.remoteJid ?? '');
   if (!m?.key?.id || !m.message || jid.endsWith('@g.us') || jid.startsWith('status@')) return false;
   const msg = desembrulhar(m.message);
-  return !msg?.reactionMessage && !msg?.protocolMessage && !eventoCifrado(m.message);
+  return !msg?.reactionMessage && !msg?.protocolMessage && !eventoCifrado(m.message) && !mensagemTecnica(m.message);
 }
 
 export function nomeDeContatoValido(name: string, phone: string): boolean {
