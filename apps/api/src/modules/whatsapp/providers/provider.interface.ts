@@ -66,9 +66,36 @@ export interface InboundCall {
   at: Date;
 }
 
+/** Participante citado num evento de grupo. Sem `phone` quando o WhatsApp só mandou o @lid. */
+export interface GroupEventPerson {
+  jid: string;
+  phone?: string;
+  /** nome que a Evolution conhece (agenda do aparelho); muitas vezes vazio */
+  name?: string;
+}
+
+/**
+ * Alguém entrou, saiu, foi adicionado/removido ou virou admin num grupo (`group-participants.update`,
+ * só Evolution). Vira uma linha `type: 'system'` na conversa do grupo — só nos grupos liberados para
+ * as conversas (docs/grupos.md).
+ */
+export interface InboundGroupEvent {
+  externalNumberId: string;
+  /** jid do grupo (`…@g.us`), que é o `phone` do contato do grupo */
+  groupJid: string;
+  /** como veio do WhatsApp: add | remove | promote | demote (outros são ignorados no parse) */
+  action: 'add' | 'remove' | 'promote' | 'demote';
+  /** quem fez; ausente quando o WhatsApp não informa (ex.: entrou pelo link) */
+  author?: GroupEventPerson;
+  participants: GroupEventPerson[];
+  at: Date;
+}
+
 export interface ParsedWebhook {
   /** ligações (só Evolution). `offer` = está chamando agora */
   calls?: InboundCall[];
+  /** entrou/saiu/adicionou/admin em grupo liberado (só Evolution) */
+  groupEvents?: InboundGroupEvent[];
   messages: InboundMessage[];
   statuses: StatusUpdate[];
   /** reações a mensagens — não são mensagens, só marcam a reagida */

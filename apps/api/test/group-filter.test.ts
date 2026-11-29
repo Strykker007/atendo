@@ -25,7 +25,7 @@ describe('stripGroupEvents (docs/grupos.md)', () => {
   });
 
   it('eventos exclusivos de grupo nunca passam', () => {
-    for (const event of ['groups.upsert', 'groups.update', 'group-participants.update']) expect(stripGroupEvents({ event, data: {} })).toBeNull();
+    for (const event of ['groups.upsert', 'groups.update']) expect(stripGroupEvents({ event, data: {} })).toBeNull();
   });
 
   it('status e presença de grupo são descartados; os de conversa passam', () => {

@@ -22,7 +22,8 @@ import { decifrarEdicao, jidsDaOriginal, segredoDaOriginal } from '../whatsapp/p
 import { warmupStartOnPair } from '../whatsapp/number-warmup';
 import { exemptMode } from '../ignored-contacts/ignored-contacts';
 import { phoneVariants } from './phone-variants';
-import type { InboundCall } from '../whatsapp/providers/provider.interface';
+import type { GroupEventPerson, InboundCall, InboundGroupEvent } from '../whatsapp/providers/provider.interface';
+import { acaoDoEvento, chaveDoEvento, telefoneLegivel, textoDoEvento } from './group-event';
 import { callExternalId, desfechoDaLigacao, ficouSemResposta, textoDaLigacao, type CallContent } from './call-record';
 import { clip } from '../../common/clip';
 import { channelConversation } from './channel';
@@ -962,6 +963,82 @@ export class InboundService {
     this.gateway.emitMessage(number.tenantId, this.conversations.present(message));
     this.gateway.emitConversation(number.tenantId, conversation);
     return { contact, conversationId: conversation.id };
+  }
+
+  /**
+   * Aviso do grupo (docs/grupos.md#avisos-do-grupo): "Vitória adicionou João", "Maria saiu". Só em
+   * grupo liberado para as conversas (o filtro do webhook já descartou o resto) e que já tem
+   * conversa — aviso sozinho não cria conversa. Linha `type: 'system'`, como a da ligação:
+   * **fora do ledger**, não conta como não lida, não abre espera nem atendimento, não aciona fluxo.
+   */
+  async applyGroupEvent(number: WhatsAppNumber, e: InboundGroupEvent) {
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { tenantId: number.tenantId, numberId: number.id, contact: { phone: e.groupJid, isGroup: true } },
+      orderBy: { lastMessageAt: 'desc' },
+    });
+    if (!conversation) return;
+
+    const nomes = await this.nomesNoGrupo(number, conversation.id, [...e.participants, ...(e.author ? [e.author] : [])]);
+    const autor = e.author ? nomes.get(e.author.jid) : undefined;
+    const alvos = e.participants.map((p) => nomes.get(p.jid) ?? 'um participante');
+    // "entrou"/"saiu" quando quem fez é o próprio participante (ou o WhatsApp não disse quem fez)
+    const proprio = !!e.author && e.participants.length === 1 && (e.participants[0].jid === e.author.jid || (!!e.author.phone && e.participants[0].phone === e.author.phone));
+    const action = acaoDoEvento(e.action, proprio ? alvos[0] : autor, proprio ? [alvos[0]] : alvos);
+    const text = textoDoEvento(action, autor, alvos);
+    const content = { kind: 'group_event' as const, action, ...(autor && { actor: autor }), targets: alvos };
+
+    const message = await this.prisma.message.create({
+      data: {
+        conversationId: conversation.id, numberId: number.id, direction: 'in', type: 'system', status: 'delivered', text,
+        content: content as unknown as Prisma.InputJsonValue,
+        externalId: chaveDoEvento(e.groupJid, e.action, e.participants.map((p) => p.jid), e.at),
+        createdAt: e.at,
+      },
+      include: MESSAGE_INCLUDE,
+    }).catch((err) => {
+      // o mesmo evento já virou linha (reenvio do webhook ou da fila)
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
+      throw err;
+    });
+    if (!message) return;
+
+    // sobe na lista como no WhatsApp, sem contar como não lida
+    const quando = conversation.lastMessageAt && conversation.lastMessageAt > message.createdAt ? conversation.lastMessageAt : message.createdAt;
+    const atualizada = await this.prisma.conversation.update({
+      where: { id: conversation.id },
+      data: { lastMessageAt: quando, ...(quando === message.createdAt && { lastMessagePreview: text }) },
+    });
+    this.gateway.emitMessage(number.tenantId, this.conversations.present(message));
+    this.gateway.emitConversation(number.tenantId, atualizada);
+  }
+
+  /**
+   * Nome de cada pessoa do evento, na ordem: o próprio número (o rótulo dele), o contato da
+   * empresa, o nome com que ela escreveu no grupo, o que a Evolution conhece, o telefone. Só @lid,
+   * sem nada disso: fica de fora (vira "um participante").
+   */
+  private async nomesNoGrupo(number: WhatsAppNumber, conversationId: string, pessoas: GroupEventPerson[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const fones = [...new Set(pessoas.map((p) => p.phone).filter((f): f is string => !!f))];
+    const variantes = fones.flatMap((f) => phoneVariants(f));
+    const [contatos, escreveram] = fones.length
+      ? await Promise.all([
+          this.prisma.contact.findMany({ where: { tenantId: number.tenantId, isGroup: false, phone: { in: variantes }, name: { not: null } }, select: { phone: true, name: true } }),
+          this.prisma.message.findMany({ where: { conversationId, senderPhone: { in: variantes }, senderName: { not: null } }, orderBy: { createdAt: 'desc' }, take: 200, select: { senderPhone: true, senderName: true } }),
+        ])
+      : [[], []];
+    const mesmo = (a: string | null | undefined, b: string) => !!a && phoneVariants(b).includes(a);
+    for (const p of pessoas) {
+      if (out.has(p.jid)) continue;
+      const f = p.phone;
+      const nome = (f && mesmo(number.phone, f) ? number.label : undefined)
+        ?? (f ? contatos.find((c) => mesmo(c.phone, f))?.name?.trim() : undefined)
+        ?? (f ? escreveram.find((m) => mesmo(m.senderPhone, f))?.senderName?.trim() : undefined)
+        ?? p.name
+        ?? telefoneLegivel(f);
+      if (nome) out.set(p.jid, nome);
+    }
+    return out;
   }
 
   async numberConnectionChanged(number: WhatsAppNumber, c: { status: NumberStatus; qrCode?: string; phone?: string; transient?: boolean; loggedOut?: boolean; statusReason?: number }) {

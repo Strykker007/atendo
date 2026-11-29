@@ -10,7 +10,7 @@ import { Ticket as TicketIcon } from 'lucide-react';
 import { TICKET_STATUS_LABEL, type MessageContent } from '@atendo/shared';
 import { NewTicketModal, type TicketOrigin } from '@/components/tickets/NewTicketModal';
 import { useConversationTickets, useTicketOptions, type ConversationTicket } from '@/lib/hooks';
-import { ArrowLeft, Send, Check, CheckCheck, Clock, AlertCircle, CheckCircle2, RotateCcw, History, BotOff, BellOff, FileCheck2, CircleDashed, Play, Loader2, Phone, PhoneMissed, Smartphone, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Send, Check, CheckCheck, Clock, AlertCircle, CheckCircle2, RotateCcw, History, BotOff, BellOff, FileCheck2, CircleDashed, Play, Loader2, Phone, PhoneMissed, Smartphone, ChevronDown, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui/Toast';
 import { useUI } from '@/lib/store';
@@ -1425,6 +1425,7 @@ function Bubble({ m, canResend, onVerMidia, onResponder, onEncaminhar, onApagar,
   const out = m.direction === 'out';
   const resend = useResend();
   if (m.type === 'call') return <LinhaDeLigacao m={m} />;
+  if (m.type === 'system') return <LinhaDeAviso m={m} />;
   const estruturado = structuredBody(m);
   if (m.deletedAt) return <MensagemApagada m={m} podeVer={podeVerApagada} />;
   const marco = (m.content as MessageContent | null)?.kind === 'ticket' ? (m.content as Extract<MessageContent, { kind: 'ticket' }>) : null;
@@ -1591,6 +1592,20 @@ function LinhaDeLigacao({ m }: { m: Message }) {
         <Icone size={13} className={tocandoAinda ? 'animate-pulse text-ok' : ''} />
         {tocandoAinda ? `${c?.isVideo ? 'Chamada de vídeo' : 'Ligação'} chamando…` : texto}
         <span className="text-faint">· {hora}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Aviso do grupo ("Vitória adicionou João"): linha no meio da conversa, como no WhatsApp (docs/grupos.md). */
+function LinhaDeAviso({ m }: { m: Message }) {
+  const hora = new Date(m.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return (
+    <div className="flex justify-center py-1.5 select-none">
+      <span className="inline-flex max-w-[85%] items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium shadow-sm bg-panel text-muted text-center">
+        <Users size={13} className="shrink-0" />
+        <span className="break-words">{m.text ?? 'Aviso do grupo'}</span>
+        <span className="text-faint shrink-0">· {hora}</span>
       </span>
     </div>
   );
