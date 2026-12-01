@@ -8,15 +8,13 @@ import { DELETE_NOTICE, MessageActionsService } from './message-actions.service'
 import { ConversationNotesService } from './conversation-notes.service';
 import { ConversationTagsService } from './conversation-tags.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { FlowEngineService } from '../flows/flow-engine.service';
-import { FeatureGuard, RequireFeature } from '../billing/feature.guard';
 import { NumbersService } from '../whatsapp/numbers.service';
 import { HistorySyncService } from '../whatsapp/history-sync';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TemplateChoiceDto } from '../whatsapp/template.dto';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
 import { ConversationScopeGuard } from './conversation-scope.guard';
-import { BOT_PAUSE_MINUTES } from './bot-pause';
+import { ConversationHooks } from './conversation-hooks';
 import { pixMessage } from '../pix-keys/pix-keys.service';
 import { OUTCOME_LABELS_DEFAULT } from '../tenants/tenant-settings.service';
 import { env } from '../../config/env';
@@ -200,10 +198,6 @@ class ContactDto {
 class TagsDto {
   @IsArray() @IsUUID('4', { each: true }) tagIds: string[];
 }
-class BotPauseDto {
-  /** minutos (30, 60, 240); ausente/nulo = até retomar manualmente */
-  @IsOptional() @IsIn([...BOT_PAUSE_MINUTES]) minutes?: number | null;
-}
 class PrimaryTagDto implements SetPrimaryTagInput {
   /** null = tirar da etapa (coluna "Sem etapa" do Kanban) */
   @ValidateIf((_, v) => v !== null) @IsUUID() tagId: string | null;
@@ -221,7 +215,7 @@ class TypingDto {
 @Controller('conversations')
 @UseGuards(JwtAuthGuard, PermissionsGuard, ConversationScopeGuard)
 export class ConversationsController {
-  constructor(private readonly conversations: ConversationsService, private readonly assignment: ConversationAssignmentService, private readonly starter: ConversationStartService, private readonly lifecycle: ConversationLifecycleService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService, private readonly conversationTags: ConversationTagsService, private readonly queries: ConversationQueryService) {}
+  constructor(private readonly conversations: ConversationsService, private readonly assignment: ConversationAssignmentService, private readonly starter: ConversationStartService, private readonly lifecycle: ConversationLifecycleService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService, private readonly conversationTags: ConversationTagsService, private readonly queries: ConversationQueryService, private readonly hooks: ConversationHooks) {}
 
   /** nome dos resultados na empresa (Configurações → Encerramento), para as mensagens de erro */
   private async outcomeLabels(tenantId: string) {
@@ -555,24 +549,9 @@ export class ConversationsController {
       // Interno não avisa — é conversa da equipe, não atendimento
       if (!interno) await this.conversations.sendCloseNotice(u.tenantId, id, u.id);
       if (pesquisa) await this.surveys.sendOnClose(u.tenantId, id, pesquisa, dono?.assigneeId ?? u.id).catch(() => undefined);
-      else if (fluxo) await this.flows.startOnClose(u.tenantId, id, fluxo).catch(() => undefined);
+      else if (fluxo) await this.hooks.runCloseFlow(u.tenantId, id, fluxo);
     }
     return conv;
-  }
-
-  /** Pausar o robô (fluxos) só nesta conversa. Interrompe o fluxo em andamento. */
-  @Post(':id/bot/pause')
-  @UseGuards(FeatureGuard)
-  @RequireFeature('flows')
-  pauseBot(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: BotPauseDto) {
-    return this.flows.pauseBot(u.tenantId, id, u, dto.minutes ?? null);
-  }
-
-  @Post(':id/bot/resume')
-  @UseGuards(FeatureGuard)
-  @RequireFeature('flows')
-  resumeBot(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.flows.resumeBot(u.tenantId, id, u);
   }
 
   @Patch(':id/tags')

@@ -20,16 +20,16 @@ import { AuthModule } from '../auth/auth.module';
 import { BillingModule } from '../billing/billing.module';
 import { QUEUE_GAP_RECOVERY, QUEUE_OUTBOUND } from '../whatsapp/queues';
 import { WhatsAppModule } from '../whatsapp/whatsapp.module';
-import { FlowsModule } from '../flows/flows.module';
 import { ConversationScopeGuard } from './conversation-scope.guard';
 import { CloseReasonsModule } from '../close-reasons/close-reasons.module';
 import { AuditModule } from '../audit/audit.module';
 import { SurveyRunnerService } from '../satisfaction/survey-runner.service';
+import { ConversationHooks } from './conversation-hooks';
 
 @Module({
-  imports: [BullModule.registerQueue({ name: QUEUE_OUTBOUND }, { name: QUEUE_GAP_RECOVERY }), AuthModule, BillingModule, CloseReasonsModule, AuditModule, forwardRef(() => WhatsAppModule), forwardRef(() => FlowsModule)],
+  imports: [BullModule.registerQueue({ name: QUEUE_OUTBOUND }, { name: QUEUE_GAP_RECOVERY }), AuthModule, BillingModule, CloseReasonsModule, AuditModule, forwardRef(() => WhatsAppModule)],
   controllers: [ConversationsController],
-  providers: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, ConversationAssignmentService, ConversationStartService, InboundSupportService, InboundContactsService, InboundHistoryService, InboundEventsService, InboundService, ConversationsGateway, ConversationScopeGuard, SurveyRunnerService],
-  exports: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, ConversationAssignmentService, ConversationStartService, InboundSupportService, InboundContactsService, InboundHistoryService, InboundEventsService, InboundService, ConversationsGateway, SurveyRunnerService],
+  providers: [ConversationHooks, ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, ConversationAssignmentService, ConversationStartService, InboundSupportService, InboundContactsService, InboundHistoryService, InboundEventsService, InboundService, ConversationsGateway, ConversationScopeGuard, SurveyRunnerService],
+  exports: [ConversationHooks, ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, ConversationAssignmentService, ConversationStartService, InboundSupportService, InboundContactsService, InboundHistoryService, InboundEventsService, InboundService, ConversationsGateway, SurveyRunnerService],
 })
 export class ConversationsModule {}
