@@ -7,8 +7,7 @@ import { AppointmentModal } from '@/components/scheduling/AppointmentModal';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Ticket as TicketIcon } from 'lucide-react';
-import { NewTicketModal, type TicketOrigin } from '@/components/tickets/NewTicketModal';
-import { useConversationTickets, useTicketOptions, type ConversationTicket } from '@/lib/hooks';
+import { NewTicketModal } from '@/components/tickets/NewTicketModal';
 import { ArrowLeft, Send, Clock, CheckCircle2, RotateCcw, History, BotOff, BellOff, FileCheck2, Loader2, Smartphone, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui/Toast';
@@ -26,15 +25,13 @@ import { channelOffline } from './ChannelBadge';
 import { CopilotBar, SummaryButton } from './Copilot';
 import { CloseModal } from './CloseModal';
 import { ComposerBar, QuickReplyPopover } from './ComposerBar';
-import { useMention } from './MentionSuggest';
 import { ImageMarkup } from './ImageMarkup';
 import { AttendanceFeedbackModal } from '@/components/feedback/Feedback';
 import { BudgetModal, OrcamentosAguardando } from './BudgetModal';
 import { ScheduledMessagesBar } from './ScheduledMessages';
 import { useAutoResize } from './useAutoResize';
 import { QUICK_REPLY_EVENT, type QuickReplyEventDetail } from './quick-reply-event';
-import { MESSAGE_EDIT_WINDOW_MS, OWN_MESSAGE_DELETE_WINDOW_MS, SECURE_MEDIA_DEFAULT_HOURS, SECURE_MEDIA_MIMES, SECURE_MEDIA_VALIDITY_HOURS, secureMediaValidityLabel } from '@atendo/shared';
-import { useCreateSecureMedia } from '@/lib/hooks';
+import { MESSAGE_EDIT_WINDOW_MS, OWN_MESSAGE_DELETE_WINDOW_MS, SECURE_MEDIA_VALIDITY_HOURS, secureMediaValidityLabel } from '@atendo/shared';
 import { HistorySheet } from './HistorySheet';
 import { AudioRecorder } from './AudioRecorder';
 import { usePersistedState } from '@/lib/persisted';
@@ -44,12 +41,15 @@ import { MediaViewerModal, type ViewerMedia } from './MediaViewer';
 import { ForwardModal } from './ForwardModal';
 import { TemplateSendModal } from './TemplateSendModal';
 import { useMinuto } from './ConversationList';
-import { messagePreview } from '@atendo/shared';
 import { formatPhone } from '@/components/ui/PhoneInput';
 import { AbasDoEnvio, ColdContactNotice, EditMessageModal } from './ChatPaneParts';
 import { Bubble } from './MessageBubble';
 import { MarcoDeAtendimento, SeparadorDeDia, SeparadorDeNumero, TicketsDaConversa, TypingBubble, mudouODia, rotuloDoDia } from './TimelineMarkers';
-import { resumoDaMensagem, irParaMensagem } from './message-utils';
+import { resumoDaMensagem } from './message-utils';
+import { useInternalNoteDraft } from './useInternalNoteDraft';
+import { useJumpToMessage } from './useJumpToMessage';
+import { useConversationTicketsState } from './useConversationTicketsState';
+import { useComposerAttachment } from './useComposerAttachment';
 
 /** Sem filtro: a API aceita qualquer arquivo (exceto HTML/SVG/JS — ver ACTIVE_CONTENT em media.controller.ts). */
 const ACCEPT_ALL = '';
@@ -125,47 +125,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   // de outra pessoa e sem `conversations.take_over`: só nota interna. Com a permissão o composer
   // fica aberto e responder assume (docs/18-perfis-de-acesso.md#assumir-atendimento-de-outra-pessoa)
   const travado = ownedByOther && !podeAssumir;
-  // Modo nota interna: o composer vira âmbar e o que sai é NOTA (só a equipe vê, nunca vai ao
-  // WhatsApp). Vale em qualquer conversa; na de outra pessoa é o único jeito de escrever (cadeado).
-  // Texto separado do da resposta: desligar o modo nunca manda a nota para o cliente por engano.
-  // Reseta ao trocar de conversa.
-  const [modoNota, setModoNota] = useState(false);
-  const [textoNota, setTextoNota] = useState('');
-  useEffect(() => { setModoNota(false); setTextoNota(''); }, [conversationId]);
-  const notaRef = useRef<HTMLTextAreaElement>(null);
-  // imagem na nota (print do atendimento, docs/notas-internas.md#imagem): botão, Ctrl+V ou arrastar.
-  // Antes de subir, abre o editor para riscar (`ImageMarkup`); o arquivo local fica guardado para
-  // marcar de novo sem baixar do storage (o canvas não exporta imagem de outra origem)
-  const [imagemNota, setImagemNota] = useState<Upload | null>(null);
-  const [arquivoNota, setArquivoNota] = useState<{ blob: Blob; nome: string } | null>(null);
-  const [marcando, setMarcando] = useState<{ blob: Blob; nome: string; nova: boolean } | null>(null);
-  const [subindoImagem, setSubindoImagem] = useState(false);
-  const imagemNotaInput = useRef<HTMLInputElement>(null);
-  useEffect(() => { setImagemNota(null); setArquivoNota(null); setMarcando(null); }, [conversationId]);
-  function anexarNaNota(file: File | null | undefined) {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) return toast.err(new Error('Na nota interna só vai imagem (print, foto).'));
-    // print colado vem sem nome: dá um, para o download fazer sentido
-    const nome = file.name && file.name !== 'image.png' ? file.name : `print-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
-    setMarcando({ blob: file, nome, nova: true });
-  }
-  async function subirImagemNota(blob: Blob, nome: string) {
-    const tipo = blob.type || 'image/png';
-    const final = nome.replace(/\.[a-z0-9]+$/i, '') + (tipo === 'image/jpeg' ? '.jpg' : '.png');
-    if (blob.size > 10 * 1024 * 1024) return toast.err(new Error('Imagem grande demais para a nota (máx. 10 MB).'));
-    setSubindoImagem(true);
-    try {
-      setImagemNota(await uploadFile(new File([blob], final, { type: tipo })));
-      setArquivoNota({ blob, nome: final });
-      requestAnimationFrame(() => notaRef.current?.focus());
-    } catch (err) {
-      toast.err(err);
-    } finally {
-      setSubindoImagem(false);
-    }
-  }
-  // @menção com sugestão da equipe no campo da nota (docs/notas-internas.md#avisos)
-  const mencao = useMention(textoNota, setTextoNota, notaRef);
+  const { anexarNaNota, arquivoNota, imagemNota, imagemNotaInput, marcando, mencao, modoNota, notaRef, setArquivoNota, setImagemNota, setMarcando, setModoNota, setTextoNota, subindoImagem, subirImagemNota, textoNota } = useInternalNoteDraft({ conversationId });
   // alternar nota ⇄ mensagem não pode tirar a mão do teclado: o campo do modo novo já vem focado.
   // Só na troca (não ao abrir a conversa); o campo do modo novo monta neste render, por isso o rAF
   const notaAntes = useRef(modoNota);
@@ -241,45 +201,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
     }
     return out;
   }, [mensagens, conv?.channelChangedAt]);
-  // tickets que nasceram desta conversa (docs/tickets.md#aberto-de-uma-conversa)
-  const temTickets = useHasFeature('tickets').has;
-  const podeAbrirTicket = useCan('tickets.create') && temTickets;
-  const ticketsDaConversa = useConversationTickets(conversationId, temTickets);
-  const [ticketDe, setTicketDe] = useState<TicketOrigin | null>(null);
-  const ticketOpts = useTicketOptions(!!ticketDe);
-  /** mensagem → tickets abertos a partir dela (selo na bolha) */
-  const ticketsPorMensagem = useMemo(() => {
-    const m = new Map<string, ConversationTicket[]>();
-    for (const t of ticketsDaConversa.data ?? []) if (t.messageId) m.set(t.messageId, [...(m.get(t.messageId) ?? []), t]);
-    return m;
-  }, [ticketsDaConversa.data]);
-  const abrirTicket = (msg?: Message) => conv && setTicketDe({
-    conversationId: conv.id,
-    contato: conv.contact.name ?? formatPhone(conv.contact.phone),
-    ...(msg && { messageId: msg.id, trecho: messagePreview(msg) }),
-  });
-  // "Ver na conversa" do ticket: carrega páginas antigas até achar a mensagem e rola até ela
-  const jumpTo = useUI((s) => s.jumpTo);
-  const clearJump = useUI((s) => s.clearJump);
-  const paginasDoPulo = useRef(0);
-  useEffect(() => {
-    if (!jumpTo || !conversationId || jumpTo.conversationId !== conversationId || messages.isLoading) return;
-    if (mensagens.some((m) => m.id === jumpTo.messageId)) {
-      paginasDoPulo.current = 0;
-      clearJump();
-      // depois do "rola para o fim" da primeira carga
-      setTimeout(() => irParaMensagem(jumpTo.messageId, 'origem'), 350);
-      return;
-    }
-    if (messages.hasNextPage && paginasDoPulo.current < 30) {
-      if (!messages.isFetchingNextPage) { paginasDoPulo.current++; void messages.fetchNextPage(); }
-      return;
-    }
-    paginasDoPulo.current = 0;
-    clearJump();
-    toast.ok('A mensagem de origem não está mais na conversa — o retrato dela fica no ticket.');
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reage à página carregada, não à identidade do hook
-  }, [jumpTo, conversationId, mensagens, messages.isLoading, messages.hasNextPage, messages.isFetchingNextPage]);
+  const { abrirTicket, podeAbrirTicket, setTicketDe, ticketDe, ticketOpts, ticketsDaConversa, ticketsPorMensagem } = useConversationTicketsState({ conv, conversationId });
+  useJumpToMessage({ conversationId, mensagens, messages });
   // cada encerramento fecha um atendimento: vira divisória entre as mensagens, para saber onde um
   // termina e o próximo começa (a mesma janela que a auditoria de Relatórios usa)
   const eventos = useConversationEvents(conversationId ?? null);
@@ -317,17 +240,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   // colado) ganha "digitando…" simulado na entrega — senão chega ao contato do nada
   const digitados = useRef(0);
   useEffect(() => { digitados.current = 0; }, [conversationId]);
-  const [attachment, setAttachment] = useState<Upload | null>(null);
-  const [uploading, setUploading] = useState(false);
-  // foto protegida (docs/foto-protegida.md): a mídia vai por link com validade, não pelo WhatsApp.
-  // A escolha fica lembrada; a validade volta ao padrão (1 dia) a cada anexo
-  const protegidaLigada = useUI((s) => s.securePhotos);
-  const setProtegida = useUI((s) => s.setSecurePhotos);
-  const [validade, setValidade] = useState<number>(SECURE_MEDIA_DEFAULT_HOURS);
-  useEffect(() => { setValidade(SECURE_MEDIA_DEFAULT_HOURS); }, [attachment?.key]);
-  const criarProtegida = useCreateSecureMedia();
-  const podeProteger = !!attachment && (SECURE_MEDIA_MIMES as readonly string[]).includes(attachment.mimeType);
-  const protegida = podeProteger && protegidaLigada;
+  const { attachment, criarProtegida, podeProteger, protegida, setAttachment, setProtegida, setUploading, setValidade, uploading, validade } = useComposerAttachment();
   // arquivo escolhido ainda NÃO enviado: fica na prévia até a pessoa confirmar
   const [previa, setPrevia] = useState<File | null>(null);
   // imagens e vídeos desta conversa, na ordem em que aparecem: as setas do visualizador andam por eles
