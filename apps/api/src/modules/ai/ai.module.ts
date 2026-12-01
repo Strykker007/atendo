@@ -5,9 +5,12 @@ import { TrackedWorkerHost } from '../../common/observability/tracked-worker.hos
 import { AuthModule } from '../auth/auth.module';
 import { BillingModule } from '../billing/billing.module';
 import { AiController } from './ai.controller';
-import { AiAgentsController, AiAgentsService } from './ai-agents';
-import { AiOwnKeyController, AiOwnKeyService } from './ai-own-key';
-import { AiCreditsAdminController, AiCreditsController, AiCreditsService } from './ai-credits';
+import { AiAgentsService } from './ai-agents';
+import { AiAgentsController } from './ai-agents.controller';
+import { AiOwnKeyService } from './ai-own-key';
+import { AiOwnKeyController } from './ai-own-key.controller';
+import { AiCreditsService } from './ai-credits';
+import { AiCreditsAdminController, AiCreditsController } from './ai-credits.controller';
 import { AiService } from './ai.service';
 import { AiUsageService } from './ai-usage.service';
 import { AiProviderRegistry } from './ai-provider.registry';
