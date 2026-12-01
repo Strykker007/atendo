@@ -1,15 +1,13 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
-import { PrismaService } from '../../common/prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
 import { PlanLimitGuard, RequireLimit } from '../billing/plan-limit.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { Roles, RolesGuard } from '../auth/roles.guard';
 import { NoTenantOk } from '../auth/tenant.guard';
-import { UsageService } from '../billing/usage.service';
 import { CompanyBillingDto, CompanyDto } from './companies.dto';
-import { CompaniesService } from './companies.service';
 import { CompaniesAdminService } from './companies-admin.service';
+import { CompaniesSystemAdminService } from './companies-system-admin.service';
 
 /**
  * Empresas/unidades do cliente (docs/empresas.md). Cadastrar, renomear e decidir quais números
@@ -63,45 +61,35 @@ export class CompaniesController {
 @NoTenantOk()
 @Roles('super_admin')
 export class AdminCompaniesController {
-  constructor(private readonly prisma: PrismaService, private readonly companies: CompaniesService, private readonly usage: UsageService) {}
+  constructor(private readonly svc: CompaniesSystemAdminService) {}
 
   @Get()
-  async list(@Param('tenantId', ParseUUIDPipe) tenantId: string) {
-    await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { id: true } });
-    return this.companies.list(tenantId);
+  list(@Param('tenantId', ParseUUIDPipe) tenantId: string) {
+    return this.svc.list(tenantId);
   }
 
-  /** O que o formulário precisa do cliente: números, equipe e o limite do plano. */
   @Get('options')
-  async options(@Param('tenantId', ParseUUIDPipe) tenantId: string) {
-    const [numbers, users, plan] = await Promise.all([
-      this.prisma.whatsAppNumber.findMany({ where: { tenantId, deletedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true, label: true, phone: true } }),
-      this.prisma.user.findMany({ where: { tenantId, role: { not: 'super_admin' } }, orderBy: { name: 'asc' }, select: { id: true, name: true, isActive: true } }),
-      // limite efetivo: com a personalização do dono por cima do plano
-      this.usage.limits(tenantId),
-    ]);
-    return { numbers, users, maxCompanies: plan?.limits.maxCompanies ?? null };
+  options(@Param('tenantId', ParseUUIDPipe) tenantId: string) {
+    return this.svc.options(tenantId);
   }
 
   @Post()
-  async create(@Param('tenantId', ParseUUIDPipe) tenantId: string, @Body() dto: CompanyDto) {
-    await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { id: true } });
-    return this.companies.create(tenantId, dto);
+  create(@Param('tenantId', ParseUUIDPipe) tenantId: string, @Body() dto: CompanyDto) {
+    return this.svc.create(tenantId, dto);
   }
 
   @Patch(':id')
   update(@Param('tenantId', ParseUUIDPipe) tenantId: string, @Param('id') id: string, @Body() dto: Partial<CompanyDto>) {
-    return this.companies.update(tenantId, id, dto);
+    return this.svc.update(tenantId, id, dto);
   }
 
   @Delete(':id')
   remove(@Param('tenantId', ParseUUIDPipe) tenantId: string, @Param('id') id: string) {
-    return this.companies.remove(tenantId, id);
+    return this.svc.remove(tenantId, id);
   }
 
-  /** Assinatura própria ou herdada do grupo (docs/empresas.md#cobrança). */
   @Put(':id/billing')
   billing(@Param('tenantId', ParseUUIDPipe) tenantId: string, @Param('id') id: string, @Body() dto: CompanyBillingDto) {
-    return this.companies.setBilling(tenantId, id, dto);
+    return this.svc.billing(tenantId, id, dto);
   }
 }
