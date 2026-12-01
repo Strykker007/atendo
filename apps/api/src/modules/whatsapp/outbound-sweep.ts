@@ -4,7 +4,7 @@ import type { Queue } from 'bullmq';
 import { resolveSendLimits, type SendLimits, type SendProvider } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
-import { ConversationsService } from '../conversations/conversations.service';
+import { MessagePresenter } from '../conversations/message-presenter';
 import { QUEUE_OUTBOUND, type OutboundJob } from './queues';
 import { enqueueOutbound, outboundJobId, removeOutboundJob } from './send-queue';
 
@@ -43,7 +43,7 @@ export class OutboundSweeper {
     private readonly prisma: PrismaService,
     @InjectQueue(QUEUE_OUTBOUND) private readonly queue: Queue<OutboundJob>,
     private readonly gateway: ConversationsGateway,
-    private readonly conversations: ConversationsService,
+    private readonly presenter: MessagePresenter,
   ) {}
 
   async run(now = Date.now()) {
@@ -77,7 +77,7 @@ export class OutboundSweeper {
       if (r.count) {
         expired++;
         const fresh = await this.prisma.message.findUnique({ where: { id: m.id } });
-        if (fresh) this.gateway.emitMessage(m.conversation.tenantId, this.conversations.present(fresh));
+        if (fresh) this.gateway.emitMessage(m.conversation.tenantId, this.presenter.present(fresh));
       }
     }
     // é o alerta: mensagem órfã só existe quando algo deu errado (Redis cheio, worker caído)

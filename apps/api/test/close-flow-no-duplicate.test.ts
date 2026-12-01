@@ -26,7 +26,7 @@ function montar(ultimoToStatus: string | null) {
     $transaction: vi.fn(async (x: any) => (Array.isArray(x) ? Promise.all(x) : x(prisma))),
   };
   const gateway = { emitConversation: vi.fn(), emitKanban: vi.fn(), emitEvent: vi.fn(), emit: vi.fn() };
-  const svc = new ConversationsService(prisma, {} as any, gateway as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
+  const svc = new ConversationsService(prisma, {} as any, gateway as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
   return { svc, updates, eventos };
 }
 

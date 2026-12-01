@@ -12,7 +12,7 @@ import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { narrowTo } from '../auth/number-scope';
 import { departmentWhere } from '../auth/department-scope';
 import { ConversationsModule } from '../conversations/conversations.module';
-import { ConversationsService } from '../conversations/conversations.service';
+import { MessagePresenter } from '../conversations/message-presenter';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 
 /**
@@ -48,7 +48,7 @@ class ReorderDto implements ReorderColumnsInput {
 export class KanbanService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly conversations: ConversationsService,
+    private readonly presenter: MessagePresenter,
     private readonly gateway: ConversationsGateway,
   ) {}
 
@@ -99,7 +99,7 @@ export class KanbanService {
     const pill = (t: { id: string; name: string; color: string; isKanban: boolean; kind: KanbanTag['kind'] }): KanbanTag => ({ id: t.id, name: t.name, color: t.color, isKanban: t.isKanban, kind: t.kind });
     const coluna = new Map(columns.map((c, i) => [c.id, { ...c, ordem: i }]));
     const cards = rows.slice(0, BOARD_LIMIT).map((r): KanbanCard => {
-      const c = this.conversations.presentContact(r);
+      const c = this.presenter.presentContact(r);
       const primary = r.tags.find((t) => t.isPrimary);
       // atendimento primeiro; sem etapa dele, a 1ª permanente-coluna do contato (ordem do quadro)
       const permanente = r.contact.tags

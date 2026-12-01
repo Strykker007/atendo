@@ -5,7 +5,7 @@
  */
 import madge from 'madge';
 
-const BASELINE = 8;
+const BASELINE = 7;
 
 const res = await madge('apps/api/src', { fileExtensions: ['ts'], tsConfig: 'apps/api/tsconfig.json' });
 const ciclos = res.circular();

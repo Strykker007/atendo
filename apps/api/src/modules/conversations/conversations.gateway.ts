@@ -6,7 +6,7 @@ import { Emitter } from '@socket.io/redis-emitter';
 import Redis from 'ioredis';
 import type { Conversation, SystemNotice, WhatsAppNumber } from '@prisma/client';
 // type-only: o service importa este gateway em tempo de execução, então um import de valor aqui fecharia o ciclo
-import type { PresentedMessage } from './conversations.service';
+import type { PresentedMessage } from './message-presenter';
 import type { ReviewAlertEvent, TypingEvent } from '@atendo/shared';
 import { env, webOrigins } from '../../config/env';
 import { RedisService } from '../../common/redis/redis.service';

@@ -6,11 +6,11 @@ import type { Conversation, ConversationEventType, ConversationOrigin, Conversat
 import { CloseReasonsService } from '../close-reasons/close-reasons.module';
 import { AuditService } from '../audit/audit.module';
 import { DELETED_MESSAGE_LABEL, MESSAGE_EDIT_WINDOW_MS, MESSAGE_REVOKE_WINDOW_MS, OWN_MESSAGE_DELETE_WINDOW_MS, PLAN_FEATURE_LABEL, isCpfCnpjLength, messagePreview, resolveSendLimits, type SendLimits } from '@atendo/shared';
-import type { DeletedMessageOriginal, MessageContent, MessageReaction, MessageTemplate, OutboundMessage, QuotedRef, TemplateChoice, TemplateValues } from '@atendo/shared';
+import type { DeletedMessageOriginal, MessageContent, MessageReaction, MessageTemplate, OutboundMessage, TemplateChoice, TemplateValues } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { UsageService } from '../billing/usage.service';
 import { StorageService } from '../../common/storage/storage.service';
-import type { Message, MessageDirection, MessageType } from '@prisma/client';
+import type { Message, MessageDirection } from '@prisma/client';
 import { ConversationsGateway } from './conversations.gateway';
 import { QUEUE_OUTBOUND, type OutboundJob } from '../whatsapp/queues';
 import { enqueueOutbound, promoteNext, removeOutboundJob, requeueSeq } from '../whatsapp/send-queue';
@@ -36,6 +36,7 @@ import type { Principal } from '../auth/permissions';
 import { clip } from '../../common/clip';
 import { dedupeStickers, outboundMediaType } from './sticker';
 import { channelConversation, channelIdOf, lastInboundOn, type ChannelFields } from './channel';
+import { MESSAGE_INCLUDE, MessagePresenter, type PresentedMessage } from './message-presenter';
 
 /**
  * Quem está pedindo. `permissions` vem do JwtAuthGuard; o papel fica só para o dono do
@@ -84,44 +85,6 @@ export function signText(text: string, name: string): string {
 /** O contato escreveu nas últimas 24h? Fora disso a Meta só aceita template. */
 const inMetaWindow = (lastInboundAt: Date | null | undefined) => !!lastInboundAt && Date.now() - lastInboundAt.getTime() < META_WINDOW_MS;
 
-/** O que `present()` precisa para montar `quoted`. Use em todo create/update/find que vai para o navegador. */
-export const MESSAGE_INCLUDE = {
-  author: { select: { name: true } },
-  quotedMessage: {
-    select: { id: true, direction: true, type: true, text: true, mediaName: true, content: true, deletedAt: true, senderName: true, author: { select: { name: true } } },
-  },
-  // quem precisa ler a nota interna e se já leu (vazio em mensagem comum)
-  noteReceipts: { select: { userId: true, userName: true, readAt: true }, orderBy: { createdAt: 'asc' } },
-} satisfies Prisma.MessageInclude;
-
-export type MessageRow = Message & {
-  author?: { name: string } | null;
-  noteReceipts?: { userId: string; userName: string; readAt: Date | null }[];
-  quotedMessage?: { id: string; direction: MessageDirection; type: MessageType; text: string | null; mediaName: string | null; content: Prisma.JsonValue; deletedAt?: Date | null; senderName?: string | null; author: { name: string } | null } | null;
-};
-
-/**
- * Mensagem já pronta para o navegador: é o que sai por HTTP e por socket.
- *
- * `queueSeq` (BigInt) e `raw` ficam de fora de propósito — ver `present()`. O tipo existe
- * para o gateway exigir **isto**, e não a linha do Prisma: enquanto a assinatura aceitava
- * `Message`, qualquer coluna nova entrava no payload sem ninguém decidir.
- */
-export type PresentedMessage = Omit<MessageRow, 'queueSeq' | 'raw'> & { quoted: QuotedRef | null; sentFrom: SentFrom | null };
-
-/**
- * De onde saiu uma mensagem enviada sem atendente (`authorId` null): do celular/WhatsApp Web do
- * cliente (o provider manda `source` no eco) ou da automação (robô, fluxo, mensagem automática).
- * Sem isto o relatório chamava de "Automático" o que a portaria respondeu pelo celular.
- */
-export type SentFrom = 'phone' | 'web' | 'device' | 'auto';
-function sentFromOf(m: Pick<MessageRow, 'direction' | 'internal' | 'authorId' | 'raw'>): SentFrom | null {
-  if (m.direction !== 'out' || m.internal || m.authorId) return null;
-  const source = (m.raw as { source?: unknown } | null)?.source;
-  if (typeof source !== 'string') return 'auto';
-  return source === 'web' ? 'web' : source === 'android' || source === 'ios' ? 'phone' : 'device';
-}
-
 /** WhatsApp limita o encaminhamento a 5 conversas por vez; seguimos a mesma regra. */
 export const FORWARD_MAX_TARGETS = 5;
 
@@ -167,60 +130,9 @@ export class ConversationsService {
     private readonly audit: AuditService,
     @InjectQueue(QUEUE_OUTBOUND) private readonly outbound: Queue<OutboundJob>,
     private readonly permissions: PermissionsService,
+    private readonly presenter: MessagePresenter,
   ) {}
 
-  /**
-   * Message.mediaUrl guarda a CHAVE no storage (privada). Antes de sair para o navegador
-   * (HTTP ou socket) vira uma URL assinada e temporária.
-   */
-  present(m: MessageRow): PresentedMessage {
-    // `queueSeq` é BigInt e **nada** que fala com o navegador sabe serializar: `JSON.stringify`
-    // lança (a listagem virava 500) e o msgpack do adapter Redis também (o emit em tempo real
-    // morria dentro do `ingestInbound`). `raw` é o payload cru do provider — não tem por que
-    // sair daqui. Os dois ficam de fora explicitamente para o spread não os trazer de volta.
-    const { queueSeq: _queueSeq, raw: _raw, ...rest } = m;
-    const sentFrom = sentFromOf(m);
-    if (m.deletedAt) {
-      // Apagada: o original continua no banco (auditoria) e NÃO sai daqui — nem por socket,
-      // que vai para a sala do tenant inteiro. Quem tem `conversations.view_deleted` lê por
-      // `deletedOriginal()`. Reação e citação também saem: as duas carregam pedaço do conteúdo.
-      return { ...rest, text: null, transcript: null, mediaUrl: null, mediaMime: null, mediaName: null, content: null, reactions: null, error: null, quotedId: null, quotedMessageId: null, quotedPreview: null, quotedMediaUrl: null, quotedMediaMime: null, quotedMessage: null, quoted: null, sentFrom };
-    }
-    const mediaUrl = m.mediaUrl && !m.mediaUrl.startsWith('http') ? this.storage.signedUrl(m.mediaUrl) : m.mediaUrl;
-    return { ...rest, mediaUrl, quoted: this.quotedRef(m), sentFrom };
-  }
-
-  /**
-   * Citação para a bolha. Com a citada no banco, usa os dados dela (e permite scroll-to);
-   * sem ela (status/story, mensagem anterior à integração), cai no `quotedPreview` salvo.
-   */
-  private quotedRef(m: MessageRow): QuotedRef | null {
-    if (!m.quotedId) return null;
-    const q = m.quotedMessage;
-    return {
-      messageId: q?.id ?? m.quotedMessageId ?? null,
-      externalId: m.quotedId,
-      direction: q?.direction ?? null,
-      type: q?.type ?? null,
-      preview: (q?.deletedAt ? DELETED_MESSAGE_LABEL : q ? messagePreview({ type: q.type, text: q.text, content: q.content as unknown as MessageContent | null, mediaName: q.mediaName }) : m.quotedPreview)?.slice(0, 120) ?? null,
-      // enviada pelo painel: nome do atendente. Recebida: quem escreveu no grupo, ou null e o
-      // front usa o nome do contato.
-      authorName: q?.direction === 'out' ? q.author?.name ?? null : q?.senderName ?? null,
-      fromStatus: m.quotedFromStatus,
-      mediaUrl: m.quotedMediaUrl ? this.storage.signedUrl(m.quotedMediaUrl) : null,
-      mediaType: m.quotedMediaMime ? (m.quotedMediaMime.startsWith('video/') ? 'video' : 'image') : null,
-    };
-  }
-
-  /**
-   * Mesma ideia para a foto do contato: no banco fica a chave, para o navegador vai uma URL
-   * assinada. Sem isto o `<img>` receberia a chave crua e não carregaria nada.
-   */
-  presentContact<T extends { contact?: { avatarUrl?: string | null } | null }>(row: T): T {
-    const key = row.contact?.avatarUrl;
-    if (!key || key.startsWith('http')) return row;
-    return { ...row, contact: { ...row.contact, avatarUrl: this.storage.signedUrl(key) } } as T;
-  }
 
   // ---------- leitura ----------
 
@@ -265,7 +177,7 @@ export class ConversationsService {
         take: q.take ?? 50,
         ...(q.cursor && { cursor: { id: q.cursor }, skip: 1 }),
       });
-      return rows.map((r) => this.presentContact(r));
+      return rows.map((r) => this.presenter.presentContact(r));
     }
     const scoped = narrowTo(viewer, q.numberId);
     // departamento: escopo do usuário ∩ filtro da tela. Vai num AND porque o filtro de tags
@@ -319,7 +231,7 @@ export class ConversationsService {
       take: q.take ?? 50,
       ...(q.cursor && { cursor: { id: q.cursor }, skip: 1 }),
     });
-    return rows.map((r) => this.presentContact(r));
+    return rows.map((r) => this.presenter.presentContact(r));
   }
 
   /** Contadores dos três filtros principais (opcionalmente por número e departamento). */
@@ -660,7 +572,7 @@ export class ConversationsService {
       where: { id, tenantId },
       include: LIST_INCLUDE,
     });
-    return this.presentContact(await this.presentChannel(row));
+    return this.presenter.presentContact(await this.presentChannel(row));
   }
 
   /**
@@ -803,7 +715,7 @@ export class ConversationsService {
       take: 1000,
       include: MESSAGE_INCLUDE,
     });
-    return rows.map((m) => this.present(m));
+    return rows.map((m) => this.presenter.present(m));
   }
 
   async messages(tenantId: string, conversationId: string, cursor?: string, take = MESSAGES_PAGE) {
@@ -816,7 +728,7 @@ export class ConversationsService {
       ...(cursor && { cursor: { id: cursor }, skip: 1 }),
       include: MESSAGE_INCLUDE,
     });
-    return rows.map((m) => this.present(m));
+    return rows.map((m) => this.presenter.present(m));
   }
 
   /**
@@ -945,7 +857,7 @@ export class ConversationsService {
     const message = created.message;
     await this.prisma.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: new Date(), lastMessagePreview: clip(messagePreview({ type: template ? 'template' : media ? media.type : 'text', text: shown, mediaName: media?.name }), 120), awaitingSince: null } });
     await enqueueOutbound(this.outbound, message, { minGapMs: opts?.minGapMs });
-    this.gateway.emitMessage(conv.tenantId, this.present(message));
+    this.gateway.emitMessage(conv.tenantId, this.presenter.present(message));
     return message;
   }
 
@@ -1172,7 +1084,7 @@ export class ConversationsService {
     const key = input.idempotencyKey;
     if (key) {
       const dup = await this.byIdempotencyKey(conv.id, key);
-      if (dup) return this.present(dup);
+      if (dup) return this.presenter.present(dup);
     }
     if (conv.status === 'closed') throw new BadRequestException('Conversa encerrada. Reabra para responder.');
     // número de outro tenant nunca deveria acontecer, mas se acontecer é bloqueio, não envio
@@ -1271,7 +1183,7 @@ export class ConversationsService {
       },
       include: MESSAGE_INCLUDE,
     }));
-    if (!created.fresh) return this.present(created.message);
+    if (!created.fresh) return this.presenter.present(created.message);
     const message = created.message;
 
     const updatedConv = await this.prisma.conversation.update({
@@ -1286,9 +1198,9 @@ export class ConversationsService {
     });
 
     await enqueueOutbound(this.outbound, message);
-    this.gateway.emitMessage(tenantId, this.present(message));
+    this.gateway.emitMessage(tenantId, this.presenter.present(message));
     this.gateway.emitConversation(tenantId, updatedConv);
-    return this.present(message);
+    return this.presenter.present(message);
   }
 
   /**
@@ -1321,7 +1233,7 @@ export class ConversationsService {
       take: take + 1,
       ...(q.cursor && { cursor: { id: q.cursor }, skip: 1 }),
     });
-    const items = rows.slice(0, take).map(({ conversations, ...c }) => ({ ...this.presentContact({ contact: c }).contact, lastConversation: conversations[0] ?? null }));
+    const items = rows.slice(0, take).map(({ conversations, ...c }) => ({ ...this.presenter.presentContact({ contact: c }).contact, lastConversation: conversations[0] ?? null }));
     return { items, nextCursor: rows.length > take ? items[items.length - 1].id : null };
   }
 
@@ -1346,7 +1258,7 @@ export class ConversationsService {
     const jaContato = new Set((await this.prisma.contact.findMany({ where: { tenantId, phone: { in: agenda.map((a) => a.phone) } }, select: { phone: true } })).map((c) => c.phone));
     const vistos = new Set<string>();
     const phonebook = agenda.filter((a) => !jaContato.has(a.phone) && !vistos.has(a.phone) && vistos.add(a.phone)).slice(0, 8);
-    return { contacts: contacts.map((c) => this.presentContact({ contact: c }).contact), phonebook };
+    return { contacts: contacts.map((c) => this.presenter.presentContact({ contact: c }).contact), phonebook };
   }
 
   /**
@@ -1500,7 +1412,7 @@ export class ConversationsService {
     const visiveis = await this.prisma.conversation.findMany({ where: { id: { in: pedidos }, tenantId, ...(escopo && { numberId: escopo }), ...deptEscopo }, select: { id: true } });
     const ok = new Set(visiveis.map((v) => v.id));
 
-    const sent: ReturnType<ConversationsService['present']>[] = [];
+    const sent: PresentedMessage[] = [];
     const failed: { conversationId: string; error: string }[] = [];
     for (const id of pedidos) {
       if (!ok.has(id)) { failed.push({ conversationId: id, error: 'Conversa não encontrada' }); continue; }
@@ -1580,8 +1492,8 @@ export class ConversationsService {
     // ela passou para a frente: se a próxima da conversa já estava esperando a vez, quem sai agora é esta
     await promoteNext(this.prisma, this.outbound, m.conversationId);
     const updated = await this.prisma.message.findUniqueOrThrow({ where: { id: m.id }, include: MESSAGE_INCLUDE });
-    this.gateway.emitMessage(tenantId, this.present(updated));
-    return this.present(updated);
+    this.gateway.emitMessage(tenantId, this.presenter.present(updated));
+    return this.presenter.present(updated);
   }
 
   private byIdempotencyKey(conversationId: string, key: string) {
@@ -1647,7 +1559,7 @@ export class ConversationsService {
       data: { reactions: reactions.length ? (reactions as unknown as Prisma.InputJsonValue) : Prisma.DbNull },
       include: MESSAGE_INCLUDE,
     });
-    const presented = this.present(updated);
+    const presented = this.presenter.present(updated);
     this.gateway.emitMessage(tenantId, presented);
     return presented;
   }
@@ -1714,7 +1626,7 @@ export class ConversationsService {
     // a da frente da fila saiu: chama a próxima da conversa
     if (cancelled) await promoteNext(this.prisma, this.outbound, plan.conversationId).catch(() => undefined);
     const message = await this.prisma.message.findUniqueOrThrow({ where: { id: plan.messageId }, include: MESSAGE_INCLUDE });
-    const presented = this.present(message);
+    const presented = this.presenter.present(message);
     this.gateway.emitMessage(tenantId, presented);
     await this.refreshAfterDeletion(tenantId, plan.conversationId);
     return { message: presented, forEveryone: outcome.forEveryone, notice };
@@ -1780,7 +1692,7 @@ export class ConversationsService {
       const conv = await this.prisma.conversation.update({ where: { id: plan.conversationId }, data: { lastMessagePreview: clip(messagePreview({ type: message.type, text: novo }), 120) } });
       this.gateway.emitConversation(tenantId, conv);
     }
-    const presented = this.present(message);
+    const presented = this.presenter.present(message);
     this.gateway.emitMessage(tenantId, presented);
     return presented;
   }
@@ -1894,9 +1806,9 @@ export class ConversationsService {
       },
       include: MESSAGE_INCLUDE,
     });
-    this.gateway.emitMessage(tenantId, this.present(message));
+    this.gateway.emitMessage(tenantId, this.presenter.present(message));
     void this.alertNote(tenantId, author, conv, body || '📷 Imagem', message.id).catch((e) => this.log.warn(`Aviso de nota interna falhou: ${e}`));
-    return this.present(message);
+    return this.presenter.present(message);
   }
 
   /**
@@ -1949,7 +1861,7 @@ export class ConversationsService {
     // vale também para quem está offline — o aviso volta quando a pessoa entrar
     await this.prisma.noteReceipt.createMany({ data: leitores.map((u) => ({ messageId, userId: u.id, userName: u.name, tenantId, conversationId: conv.id })), skipDuplicates: true });
     const m = await this.prisma.message.findUnique({ where: { id: messageId }, include: MESSAGE_INCLUDE });
-    if (m) this.gateway.emitMessage(tenantId, this.present(m));
+    if (m) this.gateway.emitMessage(tenantId, this.presenter.present(m));
   }
 
   /** Marca como lidas as notas internas desta conversa endereçadas a esta pessoa e avisa quem escreveu. */
@@ -1958,7 +1870,7 @@ export class ConversationsService {
     if (!pendentes.length) return { read: 0 };
     await this.prisma.noteReceipt.updateMany({ where: { tenantId, conversationId, userId, readAt: null }, data: { readAt: new Date() } });
     const msgs = await this.prisma.message.findMany({ where: { id: { in: pendentes.map((p) => p.messageId) } }, include: MESSAGE_INCLUDE });
-    for (const m of msgs) this.gateway.emitMessage(tenantId, this.present(m));
+    for (const m of msgs) this.gateway.emitMessage(tenantId, this.presenter.present(m));
     return { read: pendentes.length };
   }
 
@@ -1980,7 +1892,7 @@ export class ConversationsService {
       data: { conversationId: conv.id, direction: 'out', type: 'text', status: 'delivered', text, internal: true, ...(content !== undefined && { content }) },
       include: { author: { select: { name: true } } },
     });
-    this.gateway.emitMessage(conv.tenantId, this.present(message));
+    this.gateway.emitMessage(conv.tenantId, this.presenter.present(message));
     return message;
   }
 

@@ -10,7 +10,7 @@ import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { QUEUE_OUTBOUND, type OutboundJob } from './queues';
 import { resolveSendLimits, SEND_RETRY, type OutboundMessage, type MessageType, type SendLimits, type SendProvider, type TypingSpeed } from '@atendo/shared';
 import { StorageService } from '../../common/storage/storage.service';
-import { ConversationsService } from '../conversations/conversations.service';
+import { MessagePresenter } from '../conversations/message-presenter';
 import { TrackedWorkerHost } from '../../common/observability/tracked-worker.host';
 import { enrichContext } from '../../common/observability/request-context';
 import { SendPacer } from './send-pacer';
@@ -45,7 +45,7 @@ export class OutboundProcessor extends TrackedWorkerHost<OutboundJob> {
     private readonly usage: UsageService,
     private readonly gateway: ConversationsGateway,
     private readonly storage: StorageService,
-    private readonly conversations: ConversationsService,
+    private readonly presenter: MessagePresenter,
     private readonly pacer: SendPacer,
     @InjectQueue(QUEUE_OUTBOUND) private readonly outboundQueue: Queue<OutboundJob>,
   ) {
@@ -65,7 +65,7 @@ export class OutboundProcessor extends TrackedWorkerHost<OutboundJob> {
     // NUNCA reenviar — o cliente receberia em dobro. Só conserta o status.
     if (message.externalId) {
       const fixed = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'sent', error: null } });
-      this.gateway.emitMessage(tenantId, this.conversations.present(fixed));
+      this.gateway.emitMessage(tenantId, this.presenter.present(fixed));
       return this.next(message.conversationId);
     }
 
@@ -107,7 +107,7 @@ export class OutboundProcessor extends TrackedWorkerHost<OutboundJob> {
           const stale = await this.prisma.message.updateMany({ where: { id: plan.staleHead, status: 'pending' }, data: { status: 'failed', error: expiredReason(limits.maxQueueAgeMin) } });
           if (stale.count) {
             const m = await this.prisma.message.findUnique({ where: { id: plan.staleHead } });
-            if (m) this.gateway.emitMessage(tenantId, this.conversations.present(m));
+            if (m) this.gateway.emitMessage(tenantId, this.presenter.present(m));
           }
         }
         if (plan.releaseHead && (await releaseHeld(this.prisma, this.outboundQueue, plan.releaseHead))) {
@@ -266,7 +266,7 @@ export class OutboundProcessor extends TrackedWorkerHost<OutboundJob> {
     if (num.provider !== 'meta') await this.numbers.clearSendTimeouts(num.id);
     // o intervalo até o próximo envio conta da entrega, não da reserva (mídia lenta não "gasta" o intervalo)
     await this.pacer.delivered({ numberId: num.id, conversationId: message.conversationId, profile: num.sendDelay, limits }).catch((err) => this.log.warn(`ritmo pós-envio não gravado: ${err instanceof Error ? err.message : err}`));
-    this.gateway.emitMessage(ctx.tenantId, this.conversations.present(updated));
+    this.gateway.emitMessage(ctx.tenantId, this.presenter.present(updated));
     try {
       await this.usage.record({
         tenantId: ctx.tenantId,
@@ -304,7 +304,7 @@ export class OutboundProcessor extends TrackedWorkerHost<OutboundJob> {
 
   private async fail(message: Message, tenantId: string, error: string) {
     const failed = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'failed', error } });
-    this.gateway.emitMessage(tenantId, this.conversations.present(failed));
+    this.gateway.emitMessage(tenantId, this.presenter.present(failed));
   }
 
   /** Chama a próxima da conversa. Falhar aqui só atrasa (ela se reavalia sozinha). */

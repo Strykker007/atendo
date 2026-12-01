@@ -11,7 +11,8 @@ import type { InboundEdit, InboundMessage, InboundPresence, InboundReaction, Sta
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { UsageService } from '../billing/usage.service';
 import { ConversationsGateway } from './conversations.gateway';
-import { ConversationsService, MESSAGE_INCLUDE, inicioDaEspera } from './conversations.service';
+import { ConversationsService, inicioDaEspera } from './conversations.service';
+import { MESSAGE_INCLUDE, MessagePresenter } from './message-presenter';
 import { SurveyRunnerService, type SurveyClaim } from '../satisfaction/survey-runner.service';
 import { decidirEntrada, ehConfirmacao, naCarencia, voltandoDepoisDeEncerrado } from './reopen';
 import { planoDaRecuperacao } from './gap-recovery-plan';
@@ -58,6 +59,7 @@ export class InboundService {
     private readonly usage: UsageService,
     private readonly gateway: ConversationsGateway,
     private readonly conversations: ConversationsService,
+    private readonly presenter: MessagePresenter,
     private readonly surveys: SurveyRunnerService,
     @InjectQueue(QUEUE_OUTBOUND) private readonly outbound: Queue<OutboundJob>,
     @InjectQueue(QUEUE_GAP_RECOVERY) private readonly gapRecovery: Queue<GapRecoveryJob>,
@@ -66,25 +68,25 @@ export class InboundService {
   /** Download da mídia falhou de vez: registra para a UI não ficar em "carregando". */
   async mediaFailed(messageId: string, tenantId: string, reason: string) {
     const m = await this.prisma.message.update({ where: { id: messageId }, data: { error: `Mídia indisponível: ${reason}`.slice(0, 200) }, include: MESSAGE_INCLUDE });
-    this.gateway.emitMessage(tenantId, this.conversations.present(m));
+    this.gateway.emitMessage(tenantId, this.presenter.present(m));
   }
 
   /** Chamado pelo worker depois de baixar a mídia recebida. */
   async attachMedia(messageId: string, tenantId: string, key: string, mimeType: string, fileName?: string) {
     const m = await this.prisma.message.update({ where: { id: messageId }, data: { mediaUrl: key, mediaMime: mimeType, mediaName: fileName }, include: MESSAGE_INCLUDE });
-    this.gateway.emitMessage(tenantId, this.conversations.present(m));
+    this.gateway.emitMessage(tenantId, this.presenter.present(m));
   }
 
   /** Chamado pelo worker depois de guardar a foto/vídeo do status que o contato respondeu. */
   async attachQuotedMedia(messageId: string, tenantId: string, key: string, mimeType: string) {
     const m = await this.prisma.message.update({ where: { id: messageId }, data: { quotedMediaUrl: key, quotedMediaMime: mimeType }, include: MESSAGE_INCLUDE });
-    this.gateway.emitMessage(tenantId, this.conversations.present(m));
+    this.gateway.emitMessage(tenantId, this.presenter.present(m));
   }
 
   /** Não deu para guardar nem a mídia nem a miniatura do status: tira o "carregando" da tela. */
   async quotedMediaFailed(messageId: string, tenantId: string) {
     const m = await this.prisma.message.update({ where: { id: messageId }, data: { quotedMediaMime: null }, include: MESSAGE_INCLUDE });
-    this.gateway.emitMessage(tenantId, this.conversations.present(m));
+    this.gateway.emitMessage(tenantId, this.presenter.present(m));
   }
 
   // ---------- inbound (worker) ----------
@@ -227,7 +229,7 @@ export class InboundService {
       contactId: contact.id,
     });
 
-    this.gateway.emitMessage(number.tenantId, this.conversations.present(message));
+    this.gateway.emitMessage(number.tenantId, this.presenter.present(message));
     this.gateway.emitConversation(number.tenantId, conversation);
     // quieta: nada de fluxo, boas-vindas nem agenda — é só o "ok" de quem já foi atendido.
     // Contato isento também não aciona automação, mas entra na fila (acima) como atendimento
@@ -336,7 +338,7 @@ export class InboundService {
       contactId: contact.id,
     });
 
-    this.gateway.emitMessage(number.tenantId, this.conversations.present(message));
+    this.gateway.emitMessage(number.tenantId, this.presenter.present(message));
     this.gateway.emitConversation(number.tenantId, conversation);
     return { message, conversation, isNew, isNewContact: false, returningAfterClosed: false, hoursSinceLastMessage: null, fromMe: true };
   }
@@ -496,7 +498,7 @@ export class InboundService {
         billingCategory: number.provider === 'meta' ? 'service' : 'unofficial',
         contactId: contact.id,
       });
-      this.gateway.emitMessage(number.tenantId, this.conversations.present(m));
+      this.gateway.emitMessage(number.tenantId, this.presenter.present(m));
     }
     this.gateway.emitConversation(number.tenantId, conversation);
     const comMidia = new Set<string>(msgs.filter((m) => m.media).map((m) => ids.get(m.externalId)!));
@@ -608,7 +610,7 @@ export class InboundService {
     if (order.indexOf(st.status) <= order.indexOf(m.status) && st.status !== 'failed') return; // não regride
     if (st.status === 'failed' && (m.status === 'delivered' || m.status === 'read')) return; // já chegou: erro tardio é ruído
     const updated = await this.prisma.message.update({ where: { id: m.id }, data: { status: st.status, error: st.error }, include: MESSAGE_INCLUDE });
-    this.gateway.emitMessage(m.conversation.tenantId, this.conversations.present(updated));
+    this.gateway.emitMessage(m.conversation.tenantId, this.presenter.present(updated));
     // confirmação de entrega também é sinal de vida do recebimento
     if (m.direction === 'out' && m.numberId && (st.status === 'delivered' || st.status === 'read')) await this.voltouAReceber(m.numberId, m.conversation.tenantId);
     if (m.direction === 'in' && st.status === 'read') await this.lidaNoCelular(m.conversationId, m.conversation.tenantId, m.createdAt);
@@ -674,7 +676,7 @@ export class InboundService {
     // a mesma edição pode chegar nos dois formatos: não reemite
     if (text === m.text && m.editedAt) return;
     const updated = await this.prisma.message.update({ where: { id: m.id }, data: { text, editedAt: new Date() }, include: MESSAGE_INCLUDE });
-    this.gateway.emitMessage(number.tenantId, this.conversations.present(updated));
+    this.gateway.emitMessage(number.tenantId, this.presenter.present(updated));
   }
 
   /**
@@ -961,7 +963,7 @@ export class InboundService {
       },
     });
 
-    this.gateway.emitMessage(number.tenantId, this.conversations.present(message));
+    this.gateway.emitMessage(number.tenantId, this.presenter.present(message));
     this.gateway.emitConversation(number.tenantId, conversation);
     return { contact, conversationId: conversation.id };
   }
@@ -1009,7 +1011,7 @@ export class InboundService {
       where: { id: conversation.id },
       data: { lastMessageAt: quando, ...(quando === message.createdAt && { lastMessagePreview: text }) },
     });
-    this.gateway.emitMessage(number.tenantId, this.conversations.present(message));
+    this.gateway.emitMessage(number.tenantId, this.presenter.present(message));
     this.gateway.emitConversation(number.tenantId, atualizada);
   }
 

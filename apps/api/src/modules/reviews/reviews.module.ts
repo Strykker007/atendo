@@ -17,7 +17,8 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { ConversationsModule } from '../conversations/conversations.module';
-import { ConversationsService, MESSAGE_INCLUDE } from '../conversations/conversations.service';
+import { ConversationsService } from '../conversations/conversations.service';
+import { MESSAGE_INCLUDE, MessagePresenter } from '../conversations/message-presenter';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 
 /**
@@ -96,6 +97,7 @@ export class ReviewsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly conversations: ConversationsService,
+    private readonly presenter: MessagePresenter,
     private readonly gateway: ConversationsGateway,
   ) {}
 
@@ -226,7 +228,7 @@ export class ReviewsService {
       where: { conversationId: r.conversationId, createdAt: { ...(r.windowStart && { gt: r.windowStart }), ...(r.windowEnd && { lte: r.windowEnd }) } },
       orderBy: { createdAt: 'asc' }, take: 1000, include: MESSAGE_INCLUDE,
     });
-    return rows.map((m) => this.conversations.present(m));
+    return rows.map((m) => this.presenter.present(m));
   }
 
   async seen(u: AuthUser, id: string) {
