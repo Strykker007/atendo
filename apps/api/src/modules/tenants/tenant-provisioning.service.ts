@@ -5,7 +5,7 @@ import { SYSTEM_PROFILES, copyName, flowFromPortable, flowPermanentTagNames, flo
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { assertOwnFlowMedia, validateDefinition } from '../flows/flow-validation';
 import { toPortableReply } from '../quick-replies/portable';
-import { cleanStages } from '../ai/ai-agents';
+import { cleanStages } from '../ai/agent-stages';
 import { TEMPLATE_DEPARTMENTS_MAX, TEMPLATE_TAGS_MAX, provisionedProfiles, templateAccess, type TemplateContent, type TemplateDepartment } from './tenant-template';
 import { parseAccessTemplate } from './access-template';
 import { agentsToPortable, createAgentsFromPortable, createTicketTypesFromPortable, refMaps, ticketTypesToPortable } from './portable-db';

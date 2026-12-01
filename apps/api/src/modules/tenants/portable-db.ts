@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { AGENT_DEFAULT_MAX_REPLIES, PORTABLE_VERSION, cleanTicketFields, uniqueName, type AgentStage, type AgentToolTargets, type PortableAiAgent, type PortableTicketType, type SourceNames, type TargetRefs, type TicketPriority } from '@atendo/shared';
-import { cleanStages } from '../ai/ai-agents';
+import { cleanStages } from '../ai/agent-stages';
 
 /** Prisma ou a transação: a criação do cliente grava tudo numa transação só. */
 type Db = Prisma.TransactionClient | PrismaClient;

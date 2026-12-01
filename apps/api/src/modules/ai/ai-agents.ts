@@ -1,7 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, NotFoundException, Param, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { randomUUID } from 'node:crypto';
-import { AGENT_DEFAULT_MAX_REPLIES, AGENT_MAX_STAGES, KNOWLEDGE_MAX_FILE_MB, parsePortableAiAgentFile, toBundle, AGENT_TONES, AGENT_TOOL_KEYS, type AgentStage, type AgentToolTargets, type AgentTurn, type AiAgentConfig, type AgentTone } from '@atendo/shared';
+import { AGENT_DEFAULT_MAX_REPLIES, KNOWLEDGE_MAX_FILE_MB, parsePortableAiAgentFile, toBundle, AGENT_TONES, type AgentStage, type AgentToolTargets, type AgentTurn, type AiAgentConfig, type AgentTone } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TenantGuard } from '../auth/tenant.guard';
@@ -14,37 +13,9 @@ import { toMessages, type HistoryItem } from './prompts';
 import { KnowledgeService } from './knowledge.service';
 import { queryFromHistory } from './knowledge-text';
 import { AgentDto, KnowledgeSearchDto, SimulateDto } from './ai-agents.dto';
+import { cleanStages, clipField as clip } from './agent-stages';
 
-const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
-/**
- * Normaliza e valida o roteiro. Etapas com id único (gera quando falta), destino de transição
- * só para etapa que existe (e nunca ela mesma), ferramenta só das conhecidas.
- */
-export function cleanStages(raw: unknown): AgentStage[] {
-  if (!Array.isArray(raw) || !raw.length) throw new BadRequestException('O agente precisa de pelo menos uma etapa.');
-  if (raw.length > AGENT_MAX_STAGES) throw new BadRequestException(`No máximo ${AGENT_MAX_STAGES} etapas.`);
-  const seen = new Set<string>();
-  const stages = raw.map((s, i) => {
-    const o = (s ?? {}) as Record<string, unknown>;
-    let id = clip(o.id, 60) || randomUUID().slice(0, 8);
-    if (seen.has(id)) id = `${id}-${i}`;
-    seen.add(id);
-    const name = clip(o.name, 60) || `Etapa ${i + 1}`;
-    const goal = clip(o.goal, 3000);
-    if (!goal) throw new BadRequestException(`A etapa "${name}" precisa dizer o que a IA faz nela.`);
-    const tools = Array.isArray(o.tools) ? [...new Set(o.tools.filter((t): t is AgentStage['tools'][number] => AGENT_TOOL_KEYS.includes(t as never)))] : [];
-    return { id, name, goal, tools, transitions: Array.isArray(o.transitions) ? o.transitions : [] } as AgentStage;
-  });
-  const ids = new Set(stages.map((s) => s.id));
-  for (const s of stages) {
-    s.transitions = (s.transitions as unknown[])
-      .map((t) => { const o = (t ?? {}) as Record<string, unknown>; return { to: clip(o.to, 60), when: clip(o.when, 500) }; })
-      .filter((t) => t.to !== s.id && ids.has(t.to) && t.when)
-      .slice(0, 6);
-  }
-  return stages;
-}
 
 const agentSelect = { id: true, name: true, persona: true, tone: true, rules: true, knowledge: true, stages: true, targets: true, maxReplies: true, isActive: true, createdAt: true, updatedAt: true } as const;
 

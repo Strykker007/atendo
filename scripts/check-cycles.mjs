@@ -7,7 +7,7 @@ import madge from 'madge';
 import { resolve } from 'node:path';
 
 const PACOTES = [
-  { nome: 'api', pkg: 'apps/api', ext: ['ts'], base: 7 },
+  { nome: 'api', pkg: 'apps/api', ext: ['ts'], base: 6 },
   { nome: 'web', pkg: 'apps/web', ext: ['ts', 'tsx'], base: 0 },
 ];
 
