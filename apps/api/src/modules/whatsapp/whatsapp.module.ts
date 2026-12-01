@@ -19,7 +19,8 @@ import { OUTBOUND_JOB_OPTS } from './send-queue';
 import { NumbersHealthScheduler, NumbersHealthProcessor, QUEUE_HEALTH } from './health.scheduler';
 import { OutboundSweeper } from './outbound-sweep';
 import { ContactsSyncProcessor, ContactsSyncScheduler, QUEUE_CONTACTS_SYNC } from './contacts-sync';
-import { HistoryMediaProcessor, HistorySyncService, QUEUE_HISTORY_MEDIA } from './history-sync';
+import { HistoryMediaProcessor } from './history-sync';
+import { HISTORY_MEDIA_QUEUE_OPTS, QUEUE_HISTORY_MEDIA } from '../conversations/history-sync.service';
 import { ConversationsModule } from '../conversations/conversations.module';
 import { BillingModule } from '../billing/billing.module';
 import { AuthModule } from '../auth/auth.module';
@@ -34,7 +35,7 @@ import { GroupsService } from './groups.service';
       { name: QUEUE_OUTBOUND, defaultJobOptions: OUTBOUND_JOB_OPTS },
       { name: QUEUE_HEALTH, defaultJobOptions: { removeOnComplete: 20, removeOnFail: 20 } },
       { name: QUEUE_CONTACTS_SYNC, defaultJobOptions: { removeOnComplete: 20, removeOnFail: 20 } },
-      { name: QUEUE_HISTORY_MEDIA, defaultJobOptions: { removeOnComplete: true, removeOnFail: 50, attempts: 2, backoff: { type: 'exponential', delay: 5000 } } },
+      { name: QUEUE_HISTORY_MEDIA, defaultJobOptions: HISTORY_MEDIA_QUEUE_OPTS },
       { name: QUEUE_GAP_RECOVERY, defaultJobOptions: { removeOnComplete: 50, removeOnFail: 50, attempts: 2, backoff: { type: 'exponential', delay: 60_000 } } },
     ),
     forwardRef(() => ConversationsModule),
@@ -44,7 +45,7 @@ import { GroupsService } from './groups.service';
     forwardRef(() => SchedulingModule),
   ],
   controllers: [NumbersController, WebhooksController, GroupsController],
-  providers: [GroupsService, MetaProvider, EvolutionProvider, ProviderRegistry, NumbersService, InboundProcessor, OutboundProcessor, NumbersHealthScheduler, NumbersHealthProcessor, ContactsSyncScheduler, ContactsSyncProcessor, HistorySyncService, HistoryMediaProcessor, GapRecoveryProcessor, SendPacer, ConnectionEventsService, SessionProbe, GroupInboxRegistry, OutboundSweeper],
-  exports: [ProviderRegistry, NumbersService, HistorySyncService, SendPacer, BullModule],
+  providers: [GroupsService, MetaProvider, EvolutionProvider, ProviderRegistry, NumbersService, InboundProcessor, OutboundProcessor, NumbersHealthScheduler, NumbersHealthProcessor, ContactsSyncScheduler, ContactsSyncProcessor, HistoryMediaProcessor, GapRecoveryProcessor, SendPacer, ConnectionEventsService, SessionProbe, GroupInboxRegistry, OutboundSweeper],
+  exports: [ProviderRegistry, NumbersService, SendPacer, BullModule],
 })
 export class WhatsAppModule {}

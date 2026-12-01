@@ -3,7 +3,7 @@ import { Job, Queue } from 'bullmq';
 import { TrackedWorkerHost } from '../../common/observability/tracked-worker.host';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { NumbersService } from './numbers.service';
-import { QUEUE_HISTORY_MEDIA, type HistoryMediaJob } from './history-sync';
+import { QUEUE_HISTORY_MEDIA, type HistoryMediaJob } from '../conversations/history-sync.service';
 import { QUEUE_GAP_RECOVERY, type GapRecoveryJob } from './queues';
 import { InboundHistoryService } from '../conversations/inbound-history.service';
 

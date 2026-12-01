@@ -9,7 +9,7 @@ import { ConversationNotesService } from './conversation-notes.service';
 import { ConversationTagsService } from './conversation-tags.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { NumbersService } from '../whatsapp/numbers.service';
-import { HistorySyncService } from '../whatsapp/history-sync';
+import { HistorySyncService } from './history-sync.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TemplateChoiceDto } from '../whatsapp/template.dto';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
