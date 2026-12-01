@@ -3,6 +3,143 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.28.0 — 2026-12-01
+
+- feat(números): modo de atendimento por número (sem relatório / livre / livre com relatório)
+- docs(claude): como o Claude sobe a API local com segurança (banco descartável, sem Evolution)
+- feat(templates): template no bloco Conteúdo dos fluxos e em mensagens agendadas; resposta rápida no agendamento
+- test: testes isolados do .env local e 4 testes desatualizados corrigidos
+- feat(conversas): troca do número de envio também para QR Code
+- perf(banco): raw sem miniatura base64, índice sem uso removido e tsbuildinfo fora do git
+- feat(respostas rápidas): templates da Meta no painel quando o número é oficial
+- feat(grupos): aviso de quem entrou/saiu/adicionou no grupo e fim das bolhas técnicas
+- docs: plano da auditoria automática de atendimentos (sinais + IA com calibração)
+
+## 1.27.0 — 2026-11-27
+
+- feat(mídia): servir do R2 por redirecionamento e migrar o disco sem buraco
+- fix(cobrança): faixa da mensalidade diz "venceu em" depois do vencimento, não "vence hoje"
+- feat(ligações): silenciar o aviso de ligação por número, para cada pessoa
+- feat: assumir atendimento de outra pessoa; trocar o número de envio na mesma conversa (API oficial)
+
+## 1.26.1 — 2026-11-26
+
+- feat(feedback): dar feedback direto da linha "Atendimento encerrado" na conversa
+
+## 1.26.0 — 2026-11-26
+
+- feat: feedback de atendimento; notas internas com leitura, @menção e imagem; filtros no Kanban
+- feat: avisos da equipe que chamam atenção; nomes no relatório; selo de data ao rolar
+- feat(conversas): busca em todas as abas; encerrada não trava a resposta
+- fix(evolution): reinicia a instância após 3 timeouts seguidos de envio
+
+## 1.25.0 — 2026-11-25
+
+- feat(kanban): marcar como não lida / lida pelo card
+- fix(equipe): comentário JSX fora do map (quebrava o typecheck)
+- feat(evolution): chave Pix em texto logo depois do cartão
+- feat(equipe): tabela em largura total com ações fixas à direita
+
+## 1.24.0 — 2026-11-25
+
+- feat(kanban): tags permanentes como colunas (📌, do contato)
+- feat(kanban): encerrar atendimento pelo card
+
+## 1.23.0 — 2026-11-25
+
+- feat(tags): tags de transição × permanentes
+- feat(escalas): tornar acesso temporário permanente
+- feat(meta): mensagem indisponível (131060) com aviso claro no chat
+
+## 1.22.3 — 2026-11-24
+
+- feat(meta): áudio ogg/opus sai como mensagem de voz (voice: true)
+- fix(meta): ogg convertido começa em tempo positivo (131053)
+
+## 1.22.2 — 2026-11-24
+
+- (sem commits novos)
+
+## 1.22.1 — 2026-11-24
+
+- fix(meta): áudio ogg sobe como audio/ogg; codecs=opus
+
+## 1.22.0 — 2026-11-23
+
+- fix(meta): converter áudio webm para ogg/opus antes de enviar pela API oficial
+- feat(cobranca): corrigir assinatura em dobro no Asaas
+- feat(cobranca): migração reaproveita a assinatura antiga do Asaas
+- feat(chat): transcrever áudio sob demanda
+- feat(fluxos): encerrar sem resultado e fora dos relatórios
+- feat(meta): terminar verificação e registro do número oficial sem remover; R2 no roadmap
+- feat(clientes): tabela em largura total, ações fixas e alteração em massa; limite de log nos containers
+- fix(numeros): reabrir Adicionar número volta para Conectar com a Meta
+- feat(meta): portfólio do cliente no número oficial (business_management) e roteiro da análise do app
+- feat(figurinhas): mostrar como no WhatsApp, seletor de recentes e encaminhar
+- fix(envio): figurinha (.webp) sai como figurinha, não como foto
+
+## 1.21.0 — 2026-11-18
+
+- test(segmentos): vocabulário e rótulos do ranking no shared, com testes
+- feat(segmentos): vocabulário e ranking para quem não vende; tickets de administradora e jurídico
+- fix(conversas): respondidas pelo celular voltam para a fila
+- fix(entrada): resposta sem o nono dígito cai no contato chamado com o 9
+
+## 1.20.4 — 2026-11-17
+
+- fix(conversas): nome do contato no topo da conversa não some espremido pelas ações
+- feat(escalas): renovar acesso temporário expirado
+
+## 1.20.3 — 2026-11-17
+
+- feat(equipe): editar pessoa escolhe o perfil de acesso, como na criação
+- fix(relatorios): venda de contato isento não conta (conversão do ranking passava de 100%)
+- fix(cobranca): com Pix avulso em aberto, a assinatura do Asaas começa no ciclo seguinte
+- feat(cobranca): assinatura por boleto no Asaas, lembretes pelo Asaas e data limite para cancelar
+
+## 1.20.2 — 2026-11-16
+
+- fix(conversas): respondida pelo celular também não volta sozinha para o atendente
+- fix(conversas): reaberta pelo contato vai para a fila e desativar libera os atendimentos
+
+## 1.20.1 — 2026-11-16
+
+- fix(web): entrar em outro cliente volta a abrir o cliente escolhido
+- feat(cobranca): lembretes de mensalidade também para clientes sem gateway
+- fix(conversas): fluxo de encerramento não duplica o atendimento nos relatórios
+
+## 1.20.0 — 2026-11-16
+
+- fix(cobranca): mensalidade avulsa vencida suspende o cliente sem gateway
+- fix(whatsapp): resposta citando mensagem apagada pelo contato sai sem a citação
+- fix(web): motivos, tags e departamentos em cor muito escura legíveis no modo noturno
+- fix(numeros): avisos de conexão em tom neutro, sem alarde
+- fix(numeros): aviso de número desconectado sem alarde na primeira queda
+- feat(conversas): grupos e conversas livres numa seção própria em Atendendo
+- feat(conversas): respondidas pelo celular saem da contagem e vão para o fim de Aguardando
+- fix(ia): Gemini travado troca de modelo e o agente tenta de novo em vez de desistir
+- fix(ia): documentos no Ollama gravam os vetores a cada 8 trechos
+- fix(web): trocar de empresa recarrega a página e nunca grava no cliente anterior
+
+## 1.19.0 — 2026-11-11
+
+- chore(infra): liga o Ollama (bge-m3) em produção para os documentos do agente
+- chore(infra): teto de memória da aplicação e pg_stat_statements no Postgres
+- perf(db): índices de conversas por atendente e por contato; revisão de escalabilidade
+- fix(ia): agente responde valores e todas as partes da pergunta; JSON tolerante e busca sem palavras de conversa
+- feat(ia): Gemini 3.5 na chave própria e Ollama de dev para embeddings
+- feat(ia): embeddings locais com Ollama (bge-m3) prontos para ligar
+- feat(escalas): ajustes no calendário de escalas
+- feat: hierarquia de departamentos, acesso padrão do perfil, Gemini com saldo de IA e melhorias de atendimento
+
+## 1.18.0 — 2026-11-11
+
+- (sem commits novos)
+
+## 1.17.0 — 2026-11-08
+
+- feat: fila de atendimento, tipos de ticket, documentos do agente de IA e isento sem trava de dono
+
 ## 1.16.0 — 2026-11-06
 
 - feat: chave própria de IA, redistribuição automática, ticket da conversa, custo por cliente e VogoPartner com login existente
