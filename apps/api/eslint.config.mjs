@@ -11,7 +11,7 @@ export default tseslint.config(
     files: ['src/**/*.ts', 'test/**/*.ts'],
     rules: {
       // arquivo grande é o que mais custou manutenção (conversations.service com 2.600 linhas)
-      'max-lines': ['warn', { max: 800, skipBlankLines: true, skipComments: true }],
+      'max-lines': ['error', { max: 800, skipBlankLines: true, skipComments: true }],
       // dívida: 120 usos, quase todos lendo payload externo nos adapters (Evolution/Meta). Aviso até
       // os payloads ganharem tipos/zod; código novo não deve somar
       '@typescript-eslint/no-explicit-any': 'warn',
