@@ -12,7 +12,6 @@ import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { botPaused } from '../conversations/bot-pause';
 import { conflictMap } from '../tags/conflicts';
 import { SchedulingService } from '../scheduling/scheduling.service';
-import { Inject, forwardRef } from '@nestjs/common';
 import { choose, interpolate, validAnswer, type InterpolateCtx } from '../../common/interpolation/answer';
 import { runHttpRequest } from './http-request';
 import { applyAssignments } from './variables';
@@ -82,15 +81,15 @@ export class FlowEngineService {
     private readonly lifecycle: ConversationLifecycleService,
     private readonly notes: ConversationNotesService,
     private readonly gateway: ConversationsGateway,
-    @Inject(forwardRef(() => SchedulingService)) private readonly scheduling: SchedulingService,
+    private readonly scheduling: SchedulingService,
     private readonly ai: AiService,
     private readonly aiAgents: AiAgentsService,
     private readonly tenantSettings: TenantSettingsService,
     private readonly schedules: SchedulesService,
     private readonly interpolation: InterpolationService,
     @InjectQueue(QUEUE_FLOWS) private readonly queue: Queue<FlowJob>,
-    @Inject(forwardRef(() => SurveyRunnerService)) private readonly surveys: SurveyRunnerService,
-    @Inject(forwardRef(() => TicketsService)) private readonly tickets: TicketsService,
+    private readonly surveys: SurveyRunnerService,
+    private readonly tickets: TicketsService,
     private readonly output: FlowOutputService,
     private readonly steps: FlowStepsService,
     private readonly autoReplies: AutoReplyService,

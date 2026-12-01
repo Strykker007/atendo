@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, forwardRef } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { FlowRun } from '@prisma/client';
 import { type ContentItem } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -19,7 +19,7 @@ export class FlowOutputService {
     private readonly prisma: PrismaService,
     private readonly conversations: ConversationsService,
     private readonly notes: ConversationNotesService,
-    @Inject(forwardRef(() => NumbersService)) private readonly numbers: NumbersService,
+    private readonly numbers: NumbersService,
   ) {}
 
   async send(conversationId: string, text?: string, minGapMs?: number) {

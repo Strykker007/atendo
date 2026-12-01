@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Module, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards, forwardRef, BadRequestException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Module, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards, BadRequestException } from '@nestjs/common';
 import { parsePortableTicketTypeFile, toBundle } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
@@ -108,5 +108,5 @@ class TicketsController {
   removeParticipant(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string) { return this.tickets.removeParticipant(u, id, userId); }
 }
 
-@Module({ imports: [AuthModule, BillingModule, forwardRef(() => ConversationsModule)], controllers: [TicketsController], providers: [TicketsService], exports: [TicketsService] })
+@Module({ imports: [AuthModule, BillingModule, ConversationsModule], controllers: [TicketsController], providers: [TicketsService], exports: [TicketsService] })
 export class TicketsModule {}

@@ -13,7 +13,7 @@ import { isolatedNumbers } from '../auth/team-scope';
 import { BillingModule } from '../billing/billing.module';
 import { FeatureGuard, RequireFeature } from '../billing/feature.guard';
 import { TenantsModule } from '../tenants/tenants.module';
-import { WhatsAppModule } from '../whatsapp/whatsapp.module';
+import { WhatsAppCoreModule } from '../whatsapp/whatsapp-core.module';
 import { ConversationsModule } from '../conversations/conversations.module';
 import { CampaignsService, type Audience } from './campaigns.service';
 import { CampaignProcessor } from './campaign.processor';
@@ -118,7 +118,7 @@ class CampaignsController {
 }
 
 @Module({
-  imports: [AuthModule, BillingModule, TenantsModule, WhatsAppModule, ConversationsModule, BullModule.registerQueue({ name: QUEUE_CAMPAIGN })],
+  imports: [AuthModule, BillingModule, TenantsModule, WhatsAppCoreModule, ConversationsModule, BullModule.registerQueue({ name: QUEUE_CAMPAIGN })],
   controllers: [CampaignsController],
   providers: [CampaignsService, SegmentationService, CampaignProcessor, GroupSender],
   exports: [CampaignsService],

@@ -1,5 +1,5 @@
 /** Regras dos tickets (docs/tickets.md). Fora do tickets.module.ts: o motor de fluxos usa o serviço, e importar o módulo fechava o ciclo Fluxos → Tickets → Conversas → Fluxos. */
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
@@ -126,9 +126,8 @@ type TicketRow = Prisma.TicketGetPayload<{ include: typeof LIST_INCLUDE }>;
 export class TicketsService {
   constructor(
     private readonly prisma: PrismaService,
-    // forwardRef: Fluxos → Tickets → Conversas → Fluxos (o bloco "Abrir ticket")
-    @Inject(forwardRef(() => ConversationsGateway)) private readonly gateway: ConversationsGateway,
-    @Inject(forwardRef(() => ConversationNotesService)) private readonly notes: ConversationNotesService,
+    private readonly gateway: ConversationsGateway,
+    private readonly notes: ConversationNotesService,
     private readonly usage: UsageService,
   ) {}
 

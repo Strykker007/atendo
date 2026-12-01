@@ -5,7 +5,6 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { SchedulingService } from '../scheduling/scheduling.service';
-import { Inject, forwardRef } from '@nestjs/common';
 import { choose, interpolate, jsonEscape, type InterpolateCtx } from '../../common/interpolation/answer';
 import { pickBranch, type RuleEnv } from './conditions';
 import { afterAiAnswer } from './ai-turns';
@@ -42,13 +41,13 @@ export class FlowStepsService {
     private readonly assignment: ConversationAssignmentService,
     private readonly lifecycle: ConversationLifecycleService,
     private readonly gateway: ConversationsGateway,
-    @Inject(forwardRef(() => SchedulingService)) private readonly scheduling: SchedulingService,
+    private readonly scheduling: SchedulingService,
     private readonly ai: AiService,
     private readonly tenantSettings: TenantSettingsService,
     private readonly schedules: SchedulesService,
     private readonly interpolation: InterpolationService,
-    @Inject(forwardRef(() => SurveyRunnerService)) private readonly surveys: SurveyRunnerService,
-    @Inject(forwardRef(() => TicketsService)) private readonly tickets: TicketsService,
+    private readonly surveys: SurveyRunnerService,
+    private readonly tickets: TicketsService,
     private readonly output: FlowOutputService,
   ) {}
 

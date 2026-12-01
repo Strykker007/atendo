@@ -1,9 +1,5 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
-import { MetaProvider } from './providers/meta.provider';
-import { EvolutionProvider } from './providers/evolution.provider';
-import { ProviderRegistry } from './providers/provider.registry';
-import { NumbersService } from './numbers.service';
 import { NumbersController } from './numbers.controller';
 import { WebhooksController } from './webhooks.controller';
 import { GroupsController } from './groups.controller';
@@ -14,7 +10,6 @@ import { SessionProbe } from './session-probe';
 import { OutboundProcessor } from './outbound.processor';
 import { QUEUE_GAP_RECOVERY, QUEUE_INBOUND, QUEUE_OUTBOUND } from './queues';
 import { GapRecoveryProcessor } from './gap-recovery';
-import { SendPacer } from './send-pacer';
 import { OUTBOUND_JOB_OPTS } from './send-queue';
 import { NumbersHealthScheduler, NumbersHealthProcessor, QUEUE_HEALTH } from './health.scheduler';
 import { OutboundSweeper } from './outbound-sweep';
@@ -27,6 +22,7 @@ import { AuthModule } from '../auth/auth.module';
 import { FlowsModule } from '../flows/flows.module';
 import { SchedulingModule } from '../scheduling/scheduling.module';
 import { GroupsService } from './groups.service';
+import { WhatsAppCoreModule } from './whatsapp-core.module';
 
 @Module({
   imports: [
@@ -38,14 +34,16 @@ import { GroupsService } from './groups.service';
       { name: QUEUE_HISTORY_MEDIA, defaultJobOptions: HISTORY_MEDIA_QUEUE_OPTS },
       { name: QUEUE_GAP_RECOVERY, defaultJobOptions: { removeOnComplete: 50, removeOnFail: 50, attempts: 2, backoff: { type: 'exponential', delay: 60_000 } } },
     ),
-    forwardRef(() => ConversationsModule),
+    WhatsAppCoreModule,
+    ConversationsModule,
     BillingModule,
     AuthModule,
-    forwardRef(() => FlowsModule),
-    forwardRef(() => SchedulingModule),
+    FlowsModule,
+    SchedulingModule,
   ],
   controllers: [NumbersController, WebhooksController, GroupsController],
-  providers: [GroupsService, MetaProvider, EvolutionProvider, ProviderRegistry, NumbersService, InboundProcessor, OutboundProcessor, NumbersHealthScheduler, NumbersHealthProcessor, ContactsSyncScheduler, ContactsSyncProcessor, HistoryMediaProcessor, GapRecoveryProcessor, SendPacer, ConnectionEventsService, SessionProbe, GroupInboxRegistry, OutboundSweeper],
-  exports: [ProviderRegistry, NumbersService, SendPacer, BullModule],
+  providers: [GroupsService, InboundProcessor, OutboundProcessor, NumbersHealthScheduler, NumbersHealthProcessor, ContactsSyncScheduler, ContactsSyncProcessor, HistoryMediaProcessor, GapRecoveryProcessor, ConnectionEventsService, SessionProbe, GroupInboxRegistry, OutboundSweeper],
+  // o núcleo (adapters, NumbersService, SendPacer) segue exportado para quem ainda importa este módulo
+  exports: [WhatsAppCoreModule, BullModule],
 })
 export class WhatsAppModule {}

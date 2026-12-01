@@ -12,7 +12,7 @@ import { ConversationsModule } from '../conversations/conversations.module';
 import { ConversationScopeGuard } from '../conversations/conversation-scope.guard';
 import { ScheduledMessagesService, type ScheduledMediaType, type ScheduledListQuery } from './scheduled-messages.service';
 import { TemplateChoiceDto } from '../whatsapp/template.dto';
-import { WhatsAppModule } from '../whatsapp/whatsapp.module';
+import { WhatsAppCoreModule } from '../whatsapp/whatsapp-core.module';
 
 export const QUEUE_SCHEDULED_MESSAGES = 'scheduled-messages';
 
@@ -108,7 +108,7 @@ class ScheduledMessagesProcessor extends TrackedWorkerHost {
     BullModule.registerQueue({ name: QUEUE_SCHEDULED_MESSAGES, defaultJobOptions: { removeOnComplete: 50, removeOnFail: 50 } }),
     AuthModule,
     ConversationsModule,
-    WhatsAppModule,
+    WhatsAppCoreModule,
   ],
   controllers: [ScheduledMessagesController, AllScheduledMessagesController],
   providers: [ScheduledMessagesService, ScheduledMessagesScheduler, ScheduledMessagesProcessor],

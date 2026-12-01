@@ -71,9 +71,7 @@ Testes montam os services por dependência nomeada (`test/helpers/`), para a ord
 
 ## Fase 3 — Ciclos entre módulos
 
-13 `forwardRef` (whatsapp ↔ conversations ↔ flows ↔ scheduling). Entrada de mensagem passa a
-publicar evento de domínio (`message.received`, `conversation.closed`) e flows/agenda/pesquisa
-escutam, em vez de serem chamados direto. Meta: zero `forwardRef`.
+Feita — ver Andamento. Camadas resultantes: `WhatsAppCoreModule` ← conversas ← (fluxos, agenda, tickets, agendadas, campanhas) ← `WhatsAppModule` (processadores e webhooks). Módulo de baixo não importa o de cima; quando precisa avisar, expõe um gancho (`ConversationHooks`).
 
 ## Fase 4 — Regras explícitas no modelo
 
@@ -94,7 +92,7 @@ e migra os dados; numa versão seguinte os filtros passam a usar só `mode`.
 | 0 | **feita (01/12)**: lint no CI (API ganhou ESLint de verdade — o script existia sem o pacote), `max-lines` (aviso), `pnpm cycles` (API e web, rodando de dentro de cada pacote para resolver os aliases `@/`), testes isolados do `.env` local e 4 testes desatualizados corrigidos. Pendente: Vitest no web |
 | 1 | **estrutura feita**: lógica saiu dos controllers para services — acesso direto ao Prisma em controllers caiu de **555 chamadas em 38 arquivos para 115 em 10**. DTOs que moravam dentro de controllers foram para `*.dto.ts`. **Falta (à mão)**: `numbers`, `scheduling` e `companies` (rotas com o mesmo nome de métodos de domínio — decidir camada/nomes), `attendance-queue` (campo `queue` com dois tipos), `ai-credits`/`ai-agents`/`ai-own-key` (controller e service no mesmo arquivo) e `conversations.controller`. **Isolamento de tenant ainda aberto**: varredura achou 371 consultas por `id` sem `tenantId` em modelos com tenant — a maioria interna (worker/fluxo, id vindo do banco), mas separar as que nascem de entrada do usuário exige análise rota a rota; a recomendação é Row Level Security no Postgres (`SET app.tenant_id` por transação) como rede de proteção |
 | 2 | **feita na API e nas telas maiores**: `conversations.service` 2.658 → 839, `inbound.service` 1.087 → 330 (+4 services), `flow-engine` 1.417 → 852 (+saída, passos, mensagens automáticas, jobs), `reports.module` 1.033 → controller/service/diário/módulo, 30 `*.module.ts` separados em dto/service/controller/module. Web: `ChatPane` 2.018 → 1.314, fechamento 1.240 → 200, chat interno 936 → 330, clientes 788 → 422, editor de modelos 774 → 124. Falta: o componente principal do `ChatPane` (estado/efeitos — exige extrair hooks com cuidado), `hooks/core.ts` (808), `evolution.provider` (1.047), `finance-closing` (776), `asaas` (747), `tickets.service` (742) |
-| 3 | em andamento: API 8 → 6 ciclos (gateway ↔ service; ai-agents ↔ portable-db), web 1 → 0. Os 6 restantes são entre módulos Nest (conversations ↔ flows ↔ scheduling ↔ whatsapp ↔ tickets). Plano: barramento de eventos interno sem dependência (`conversation.closed` → fluxo de encerramento; `message.received` → agenda), `interpolate` para `common/`, rotas de pausa do robô para o módulo de fluxos **mantendo o `ConversationScopeGuard`** |
+| 3 | **feita (01/12)**: ciclos de import 8 → **0** na API e 1 → 0 no web; `forwardRef` 13 → **0**. Como: `answer.ts` (interpolação) para `common/`; rotas de pausar/retomar robô para o módulo de fluxos (mesmos guards, inclusive `ConversationScopeGuard`); fluxo de encerramento por gancho (`ConversationHooks`, o módulo de fluxos se inscreve); `HistorySyncService` para o módulo de conversas; `WhatsAppCoreModule` (adapters, `NumbersService`, `SendPacer`) separado dos processadores — conversas, fluxos, agenda, agendadas, campanhas, custos e ciclo de vida do cliente importam só o núcleo. Linha de base 0 no CI: qualquer ciclo novo falha |
 | 4 | a fazer |
 | 5 | parcial: miniatura não é mais gravada; índice sem uso removido |
 

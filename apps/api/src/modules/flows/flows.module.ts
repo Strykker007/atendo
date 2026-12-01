@@ -1,4 +1,4 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { BullModule, Processor } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { FlowEngineService } from './flow-engine.service';
@@ -17,7 +17,7 @@ import { FlowStepsService } from './flow-steps.service';
 import { AutoReplyService } from './flow-auto-reply.service';
 import { FlowStopService } from './flow-stop.service';
 import { FlowsService } from './flows.service';
-import { WhatsAppModule } from '../whatsapp/whatsapp.module';
+import { WhatsAppCoreModule } from '../whatsapp/whatsapp-core.module';
 import { FlowBotController, FlowHooksRegistrar } from './flow-bot.controller';
 
 /** Retoma runs em "Aguardar" quando o tempo vence; tempo limite de resposta (Salvar/Menu); encerra a pausa do robô no horário; intervalo das mensagens automáticas; nova tentativa do agente de IA no limite do plano grátis. */
@@ -36,7 +36,7 @@ class FlowsProcessor extends TrackedWorkerHost<FlowJob> {
 }
 
 @Module({
-  imports: [BullModule.registerQueue({ name: QUEUE_FLOWS }), AuthModule, BillingModule, forwardRef(() => ConversationsModule), forwardRef(() => SchedulingModule), AiModule, TenantsModule, forwardRef(() => TicketsModule), forwardRef(() => WhatsAppModule)],
+  imports: [BullModule.registerQueue({ name: QUEUE_FLOWS }), AuthModule, BillingModule, ConversationsModule, SchedulingModule, AiModule, TenantsModule, TicketsModule, WhatsAppCoreModule],
   controllers: [FlowBotController, FlowsController, FlowStopController],
   providers: [FlowHooksRegistrar, FlowsService, FlowStopService, FlowEngineService, FlowOutputService, FlowStepsService, AutoReplyService, FlowsProcessor],
   exports: [FlowEngineService],
