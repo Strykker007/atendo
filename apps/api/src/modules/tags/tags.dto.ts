@@ -2,7 +2,8 @@ import type { TagKind } from '@prisma/client';
 import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsHexColor, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { MAX_CONFLICTS_PER_TAG } from './conflicts';
-import { KINDS } from './tags.service';
+
+export const KINDS: TagKind[] = ['transition', 'permanent'];
 
 export class TagDto {
   @IsString() @MaxLength(40) name: string;
