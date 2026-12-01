@@ -1,17 +1,9 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../common/prisma/prisma.service';
+import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
-import { PermissionsService } from '../auth/permissions.service';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { DepartmentDto } from './departments.dto';
-
-const SELECT = {
-  id: true, name: true, description: true, color: true, isActive: true, parentId: true, createdAt: true,
-  users: { select: { user: { select: { id: true, name: true, isActive: true } } } },
-  _count: { select: { conversations: { where: { status: { not: 'closed' } } } } },
-} satisfies Prisma.DepartmentSelect;
+import { DepartmentsService } from './departments.service';
 
 /**
  * Departamentos (Vendas, Suporte, Balcão…). A listagem é aberta a toda a equipe — o filtro da
@@ -21,76 +13,29 @@ const SELECT = {
 @Controller('departments')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class DepartmentsController {
-  constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionsService) {}
+  constructor(private readonly svc: DepartmentsService) {}
 
   @Get()
   list(@CurrentUser() u: AuthUser) {
-    return this.prisma.department.findMany({ where: { tenantId: u.tenantId }, orderBy: [{ isActive: 'desc' }, { name: 'asc' }], select: SELECT });
+    return this.svc.list(u);
   }
 
   @Post()
   @RequirePermission('team.manage')
-  async create(@CurrentUser() u: AuthUser, @Body() dto: DepartmentDto) {
-    const { userIds, ...data } = dto;
-    if (data.parentId) await this.assertParent(u.tenantId, null, data.parentId);
-    const dept = await this.prisma.department
-      .create({ data: { tenantId: u.tenantId, ...data, name: data.name.trim(), description: data.description?.trim() || null } })
-      .catch(duplicate);
-    if (userIds) await this.setUsers(u.tenantId, dept.id, userIds);
-    return this.prisma.department.findUniqueOrThrow({ where: { id: dept.id }, select: SELECT });
+  create(@CurrentUser() u: AuthUser, @Body() dto: DepartmentDto) {
+    return this.svc.create(u, dto);
   }
 
   @Patch(':id')
   @RequirePermission('team.manage')
-  async update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: Partial<DepartmentDto>) {
-    const { userIds, ...data } = dto;
-    const atual = await this.prisma.department.findFirstOrThrow({ where: { id, tenantId: u.tenantId }, select: { id: true, parentId: true } });
-    if (data.parentId) await this.assertParent(u.tenantId, id, data.parentId);
-    await this.prisma.department
-      .update({
-        where: { id, tenantId: u.tenantId },
-        data: { ...data, ...(data.name !== undefined && { name: data.name.trim() }), ...(data.description !== undefined && { description: data.description?.trim() || null }) },
-      })
-      .catch(duplicate);
-    if (userIds) await this.setUsers(u.tenantId, id, userIds);
-    // o alcance dos gestores muda com a árvore
-    else if (data.parentId !== undefined && (data.parentId ?? null) !== atual.parentId) this.permissions.invalidate();
-    return this.prisma.department.findUniqueOrThrow({ where: { id }, select: SELECT });
+  update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: Partial<DepartmentDto>) {
+    return this.svc.update(u, id, dto);
   }
 
-  /** Pai do mesmo cliente e sem ciclo: não pode ficar abaixo de si mesmo nem de um departamento que está abaixo dele. */
-  private async assertParent(tenantId: string, id: string | null, parentId: string) {
-    const todos = await this.prisma.department.findMany({ where: { tenantId }, select: { id: true, parentId: true } });
-    const pai = new Map(todos.map((d) => [d.id, d.parentId]));
-    if (!pai.has(parentId)) throw new BadRequestException('Departamento acima não encontrado.');
-    for (let at: string | null | undefined = parentId, passos = 0; at && passos <= todos.length; at = pai.get(at), passos++) {
-      if (at === id) throw new BadRequestException('Um departamento não pode ficar abaixo dele mesmo nem de um que está abaixo dele.');
-    }
-  }
-
-  /** As conversas do departamento ficam sem departamento (passam a aparecer para toda a equipe); os departamentos abaixo dele vão para o topo. */
   @Delete(':id')
   @RequirePermission('team.manage')
-  async remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    const dept = await this.prisma.department.delete({ where: { id, tenantId: u.tenantId } });
-    this.permissions.invalidate();
-    return dept;
-  }
-
-  /** Só usuários deste cliente: os ids vêm do corpo da requisição. */
-  private async setUsers(tenantId: string, departmentId: string, userIds: string[]) {
-    const valid = await this.prisma.user.findMany({ where: { id: { in: [...new Set(userIds)] }, tenantId, role: { not: 'super_admin' } }, select: { id: true } });
-    if (valid.length !== new Set(userIds).size) throw new BadRequestException('Algum participante não foi encontrado na equipe.');
-    await this.prisma.$transaction([
-      this.prisma.userDepartment.deleteMany({ where: { departmentId } }),
-      this.prisma.userDepartment.createMany({ data: valid.map((v) => ({ userId: v.id, departmentId })), skipDuplicates: true }),
-    ]);
-    // o escopo de departamentos vem no cache de permissões: sem isto valeria só em 15 s
-    this.permissions.invalidate();
+  remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.svc.remove(u, id);
   }
 }
 
-function duplicate(err: unknown): never {
-  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ConflictException('Já existe um departamento com esse nome.');
-  throw err;
-}
