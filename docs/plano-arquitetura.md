@@ -99,3 +99,26 @@ Feita de outro jeito — ver Andamento: regra derivada com fonte única no share
 Typecheck, lint (só erros), testes, `pnpm cycles` e — quando muda injeção de dependência — subir API
 e worker contra banco descartável (`atendo_di_check`, Redis db 9, sem Evolution) e comparar o mapa de
 rotas (516) com o anterior. Nenhuma fatia muda comportamento; qualquer rota a mais ou a menos é erro.
+
+## Como validar a refatoração (branch `refactor/arquitetura`)
+
+A refatoração não muda comportamento: o que se valida é que **tudo continua igual**. Já conferido em
+cada commit: typecheck (API e web), lint sem erro, testes (API 1.298, web 4), zero ciclos de import,
+API e worker subindo com o mesmo mapa de rotas (517).
+
+O que só dá para ver usando, de preferência em ambiente de teste com números de teste:
+
+| Área | O que testar | Por que (o que mudou por baixo) |
+|---|---|---|
+| Conversas | lista e abas, buscar, assumir, transferir, devolver, encerrar (com/sem resultado), encerrar em massa | `conversations.service` virou 9 services |
+| Mensagens | enviar texto/mídia/template, responder citando, reagir, editar, apagar, encaminhar, figurinha | `MessageActionsService`, `ConversationCommandsService` |
+| Entrada | receber mensagem, mensagem digitada no celular, ligação, grupo, reconexão (recuperar histórico) | `inbound.service` virou 5 services |
+| Fluxos | fluxo com Conteúdo (intervalo), Salvar/Menu com tempo limite, IA, agenda, ticket, webhook, distribuidor; boas-vindas e fora do expediente; pausar/retomar robô | motor dividido; rotas do robô no módulo de fluxos; gancho do fluxo de encerramento |
+| Relatórios | visão geral, por empresa, atendimentos, vendas, ranking, e-mail diário ("mandar agora") | controller fino + `ReportsService` + `daily-report.ts` |
+| Configurações | números (conectar, modo, departamento), agenda, empresas, tags, respostas rápidas, motivos, pesquisas, isentos | controllers finos em todos os módulos |
+| Chat | cabeçalho (status, transferir, departamento, número de envio), nota interna com imagem, tickets da conversa, "ver na conversa" | `ChatPane` dividido em hooks e componentes |
+| Telas grandes | fechamento financeiro, clientes, editor de modelos, chat interno | divididas em componentes |
+
+Ao aprovar: a branch entra na `develop` (resolvendo as diferenças com as features que tiverem saído
+nesse meio-tempo) e segue o caminho normal de publicação. Sem migration própria da refatoração.
+
