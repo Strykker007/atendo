@@ -20,11 +20,13 @@ export interface Audience {
   tagIds?: string[];
   /** tags escolhidas em encerramentos dentro do período (ex.: "Achou caro" nos últimos 30 dias) */
   closingTagIds?: string[];
-  /** período dos encerramentos (`closingTagIds` e `lastOutcome`); ISO, `closingTo` exclusivo */
+  /** período dos encerramentos (`closingTagIds`, `lastOutcome` e `lastCloseReasonIds`); ISO, `closingTo` exclusivo */
   closingFrom?: string;
   closingTo?: string;
   /** resultado do ÚLTIMO atendimento encerrado do contato */
   lastOutcome?: 'won' | 'lost';
+  /** motivo do ÚLTIMO atendimento encerrado do contato (algum dos escolhidos) */
+  lastCloseReasonIds?: string[];
   /** atendente: está com uma conversa do contato ou encerrou o último atendimento dele */
   agentId?: string;
   /** seleção manual (soma) */
@@ -48,7 +50,7 @@ export class SegmentationService {
   constructor(private readonly prisma: PrismaService) {}
 
   private temFiltro(a: Audience) {
-    return !!(a.tagIds?.length || a.closingTagIds?.length || a.lastOutcome || a.agentId);
+    return !!(a.tagIds?.length || a.closingTagIds?.length || a.lastOutcome || a.lastCloseReasonIds?.length || a.agentId);
   }
 
   /** Período dos encerramentos: o informado ou os últimos 30 dias. */
@@ -77,21 +79,14 @@ export class SegmentationService {
       conds.push(Prisma.sql`(exists (select 1 from contact_tags x where x."contactId" = ct.id and x."tagId" in (${Prisma.join(a.tagIds)}))
         or exists (select 1 from conversation_tags y join conversations cy on cy.id = y."conversationId" where cy."contactId" = ct.id and y."tagId" in (${Prisma.join(a.tagIds)})))`);
     }
-    if (a.closingTagIds?.length || a.lastOutcome) {
+    if (a.closingTagIds?.length || a.lastOutcome || a.lastCloseReasonIds?.length) {
       const { from, to } = this.periodo(a);
       if (a.closingTagIds?.length) {
         conds.push(Prisma.sql`exists (select 1 from conversation_events e join conversations ce on ce.id = e."conversationId"
           where ce."contactId" = ct.id and e."tenantId" = ${tenantId} and e.type = 'closed' and e."createdAt" >= ${from} and e."createdAt" < ${to}
             and e."tagIds" && ARRAY[${Prisma.join(a.closingTagIds)}]::text[])`);
       }
-      if (a.lastOutcome) {
-        // o ÚLTIMO encerramento do contato, e dentro do período
-        conds.push(Prisma.sql`(select e.outcome::text from conversation_events e join conversations ce on ce.id = e."conversationId"
-          where ce."contactId" = ct.id and e."tenantId" = ${tenantId} and e.type = 'closed'
-          order by e."createdAt" desc limit 1) = ${a.lastOutcome}`);
-        conds.push(Prisma.sql`exists (select 1 from conversation_events e join conversations ce on ce.id = e."conversationId"
-          where ce."contactId" = ct.id and e."tenantId" = ${tenantId} and e.type = 'closed' and e."createdAt" >= ${from} and e."createdAt" < ${to})`);
-      }
+      if (a.lastOutcome || a.lastCloseReasonIds?.length) conds.push(Prisma.sql`ct.id in (${this.ultimoEncerramento(tenantId, a, from, to)})`);
     }
     if (a.agentId) {
       conds.push(Prisma.sql`(exists (select 1 from conversations ca where ca."contactId" = ct.id and ca."assigneeId" = ${a.agentId})
@@ -102,6 +97,29 @@ export class SegmentationService {
       select ct.id from contacts ct where ${Prisma.join(conds, ' and ')} limit ${AUDIENCE_MAX + 1}
     `);
     return rows.map((r) => r.id);
+  }
+
+  /**
+   * Contatos cujo ÚLTIMO atendimento encerrado caiu no período e tem o resultado (`lastOutcome`)
+   * e/ou um dos motivos (`lastCloseReasonIds`) pedidos. Parte dos encerramentos do período que já
+   * batem com o filtro (índice tenantId+type+createdAt), e só para esses contatos confere se aquele
+   * foi mesmo o último (`distinct on` por contato) — sem subconsulta por contato da base inteira.
+   */
+  private ultimoEncerramento(tenantId: string, a: Audience, from: Date, to: Date): Prisma.Sql {
+    const bate = (e: string) => {
+      const c: Prisma.Sql[] = [Prisma.sql`${Prisma.raw(e)}."createdAt" >= ${from}`, Prisma.sql`${Prisma.raw(e)}."createdAt" < ${to}`];
+      if (a.lastOutcome) c.push(Prisma.sql`${Prisma.raw(e)}.outcome::text = ${a.lastOutcome}`);
+      if (a.lastCloseReasonIds?.length) c.push(Prisma.sql`${Prisma.raw(e)}."closeReasonId" in (${Prisma.join(a.lastCloseReasonIds)})`);
+      return Prisma.join(c, ' and ');
+    };
+    return Prisma.sql`select u."contactId" from (
+        select distinct on (cu."contactId") cu."contactId", eu.outcome, eu."closeReasonId", eu."createdAt"
+        from conversations cu join conversation_events eu on eu."conversationId" = cu.id and eu.type = 'closed'
+        where cu."tenantId" = ${tenantId} and cu."contactId" in (
+          select c0."contactId" from conversation_events e0 join conversations c0 on c0.id = e0."conversationId"
+          where e0."tenantId" = ${tenantId} and e0.type = 'closed' and ${bate('e0')})
+        order by cu."contactId", eu."createdAt" desc) u
+      where ${bate('u')}`;
   }
 
   /** Seleção manual: só contatos do tenant que podem receber. */
