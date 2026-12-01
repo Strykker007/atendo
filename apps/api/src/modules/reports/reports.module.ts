@@ -77,6 +77,8 @@ const conversaNoEscopo = (col: Prisma.Sql, numberIds: string[]) => Prisma.sql`${
  * fecha a conversa via "Mudar status" sumia do próprio filtro. O ranking continua só pelo ator.
  */
 /** Conversa de contato isento de ticket não entra em relatório (docs/contatos-isentos.md). */
+/** Conversa que NÃO entra em relatório: isenta, salvo a livre com relatório (`freeReported`). */
+const CONTA_FORA = { ticketExempt: true, freeReported: false } satisfies Prisma.ConversationWhereInput;
 const semIsento = (conversationId: Prisma.Sql) => Prisma.sql`not exists (select 1 from conversations cx where cx.id = ${conversationId} and cx."ticketExempt")`;
 const doConsultor = (agentId: string) => Prisma.sql`(e."actorId" = ${agentId} or (e."actorId" is null and e."targetId" = ${agentId}))`;
 
@@ -171,8 +173,9 @@ export class ReportsController {
     // conversa: tem a tag / está com o consultor
     const conv: Prisma.ConversationWhereInput = {
       tenantId: t,
-      // contato isento de ticket não é atendimento (docs/contatos-isentos.md)
-      ticketExempt: false,
+      // contato isento de ticket não é atendimento (docs/contatos-isentos.md); a conversa livre de
+      // número "livre com relatório" volta a contar (docs/contatos-isentos.md#modo-do-número)
+      NOT: CONTA_FORA,
       ...(filtro.tagIds && { tags: { some: { tagId: { in: filtro.tagIds } } } }),
       ...(filtro.agentId && { assigneeId: filtro.agentId }),
       ...(nums && { numberId: { in: nums } }),
@@ -192,8 +195,9 @@ export class ReportsController {
       // atendimentos ENCERRADOS no período (um encerramento = um atendimento), não conversas
       // criadas no período que por acaso estão fechadas agora
       () => this.prisma.conversationEvent.count({ where: fechou }),
-      () => this.prisma.conversation.count({ where: { ...conv, status: 'waiting' } }),
-      () => this.prisma.conversation.count({ where: { ...conv, status: 'in_progress' } }),
+      // fila/atendendo agora: a conversa livre fica sempre "aberta" e inflaria o "atendendo"
+      () => this.prisma.conversation.count({ where: { ...conv, ticketExempt: false, status: 'waiting' } }),
+      () => this.prisma.conversation.count({ where: { ...conv, ticketExempt: false, status: 'in_progress' } }),
       () => this.prisma.message.count({ where: { direction: 'in', createdAt: { gte: from, lt: to }, conversation: conv } }),
       () => this.prisma.message.count({ where: { direction: 'out', internal: false, createdAt: { gte: from, lt: to }, conversation: conv } }),
       () => this.firstResponse(t, base, nums),
@@ -807,7 +811,7 @@ export class ReportsController {
              / count(distinct e.id) filter (where e.outcome <> 'none') end`,
     }[d.metric];
 
-    const filters: Prisma.Sql[] = [Prisma.sql`c."tenantId" = ${tenantId}`, Prisma.sql`not c."ticketExempt"`];
+    const filters: Prisma.Sql[] = [Prisma.sql`c."tenantId" = ${tenantId}`, Prisma.sql`(not c."ticketExempt" or c."freeReported")`];
     if (porEncerramento) filters.push(Prisma.sql`e."createdAt" >= ${d.from}`, Prisma.sql`e."createdAt" < ${d.to}`);
     else if (usaMensagens) filters.push(Prisma.sql`m."createdAt" >= ${d.from}`, Prisma.sql`m."createdAt" < ${d.to}`);
     else if (!porInicio) filters.push(Prisma.sql`c."createdAt" >= ${d.from}`, Prisma.sql`c."createdAt" < ${d.to}`, Prisma.sql`not ${encerradoInterno(Prisma.sql`c.id`, Prisma.sql`c."createdAt"`)}`);

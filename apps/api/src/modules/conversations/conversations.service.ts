@@ -31,7 +31,7 @@ import { buildTransferMessage, DEFAULT_DEPARTMENT_TRANSFER_TEXT, DEFAULT_TRANSFE
 import { buildCloseMessage, DEFAULT_CLOSE_TEXT } from './close-message';
 import { canReceiveTransfer } from './transfer-scope';
 import { PermissionsService } from '../auth/permissions.service';
-import { exemptMode, isTicketExempt } from '../ignored-contacts/ignored-contacts';
+import { conversationMode } from '../ignored-contacts/ignored-contacts';
 import type { Principal } from '../auth/permissions';
 import { clip } from '../../common/clip';
 import { dedupeStickers, outboundMediaType } from './sticker';
@@ -63,6 +63,10 @@ export const LIVRE = { ticketExempt: true, status: 'in_progress', assigneeId: nu
 const LIST_INCLUDE = { contact: { include: { tags: { include: { tag: true } } } }, tags: { include: { tag: true } }, assignee: { select: { id: true, name: true } }, botPausedBy: { select: { id: true, name: true } }, department: { select: DEPARTMENT_SELECT }, number: { select: { id: true, label: true, phone: true, color: true, provider: true, status: true } }, lastCloseReason: { select: { id: true, name: true, color: true } }, budgets: { where: { status: 'PAID', closeEventId: null }, select: { id: true, totalValue: true, paidAt: true } } } satisfies Prisma.ConversationInclude;
 /** quantas figurinhas o seletor mostra */
 const STICKERS_RECENT_MAX = 60;
+/** Conversa de número em modo livre (docs/contatos-isentos.md#modo-do-número): fora das abas da fila. */
+const NUMERO_LIVRE = { number: { attendanceMode: { in: ['free', 'free_reported'] } } } satisfies Prisma.ConversationWhereInput;
+/** Visão "Conversas livres": contatos isentos e tudo dos números em modo livre. */
+const VISAO_LIVRE = { OR: [{ ticketExempt: true }, NUMERO_LIVRE] } satisfies Prisma.ConversationWhereInput;
 const ehLivre = (c: { ticketExempt: boolean; status: string; assigneeId: string | null }) => c.ticketExempt && c.status === 'in_progress' && !c.assigneeId;
 
 
@@ -279,19 +283,21 @@ export class ConversationsService {
     // posse. Não com filtro de consultor/desfecho (livre não tem nenhum dos dois)
     // "Gera ticket" (filtro da lista) tira os isentos: as livres também saem, porque toda livre é isenta
     const comLivres = !q.free && !q.ticket && q.status === 'in_progress' && !q.assigneeId && !q.lastOutcome && !q.closeReasonId;
-    const fila: Prisma.ConversationWhereInput = { ...(q.status && { status: q.status }), ...ownership, NOT: LIVRE, ...(q.ticket && { ticketExempt: false }) };
+    const fila: Prisma.ConversationWhereInput = { ...(q.status && { status: q.status }), ...ownership, NOT: [LIVRE, NUMERO_LIVRE], ...(q.ticket && { ticketExempt: false }) };
     const where: Prisma.ConversationWhereInput = {
       tenantId,
       // número excluído: as conversas ficam guardadas para voltar quando ele for recadastrado
       number: { deletedAt: null },
       // visão "Livres": só os contatos isentos de ticket, em qualquer status (docs/contatos-isentos.md)
       // com as livres, fila OU livre vai no AND abaixo (junto do departamento: dois OR no mesmo nível se sobrescreveriam)
-      ...(q.free ? { ticketExempt: true } : comLivres ? {} : fila),
+      // número em modo livre (docs/contatos-isentos.md#modo-do-número) entra inteiro, em qualquer
+      // status: a tela dele não tem abas, então as encerradas de antes do modo também aparecem
+      ...(q.free || comLivres ? {} : fila),
       ...(q.origin && { origin: q.origin }),
       // o número pedido é interseccionado com o escopo do usuário; `null` = pediu um número
       // que ele não opera, e aí a lista vem vazia em vez de ignorar o pedido
       ...(scoped === null ? { numberId: '-' } : scoped !== undefined ? { numberId: scoped } : {}),
-      ...((dept || comLivres) && { AND: [...(comLivres ? [{ OR: [fila, LIVRE] }] : []), ...(dept ? [dept] : [])] }),
+      ...((dept || comLivres || q.free) && { AND: [...(q.free ? [VISAO_LIVRE] : []), ...(comLivres ? [{ OR: [fila, LIVRE] }] : []), ...(dept ? [dept] : [])] }),
       // tag da conversa OU tag do contato
       ...(q.tagIds?.length && { OR: [{ tags: { some: { tagId: { in: q.tagIds } } } }, { contact: { tags: { some: { tagId: { in: q.tagIds } } } } }] }),
       // nome/e-mail/telefone do contato, sem acento e por palavras (common/text-search.ts)
@@ -330,13 +336,13 @@ export class ConversationsService {
     // conversa livre (grupo, aberta sem dono) não é fila: conta só na aba "Livres". Contato
     // isento conta nas abas como qualquer atendimento (relatório é que não o vê)
     // com o filtro "Gera ticket", as abas contam só quem abre atendimento
-    const base: Prisma.ConversationWhereInput = { ...escopo, NOT: LIVRE, ...(onlyTickets && { ticketExempt: false }) };
+    const base: Prisma.ConversationWhereInput = { ...escopo, NOT: [LIVRE, NUMERO_LIVRE], ...(onlyTickets && { ticketExempt: false }) };
     const [waiting, closed, mine, all, free] = await Promise.all([
       this.prisma.conversation.count({ where: { ...base, status: 'waiting' } }),
       this.prisma.conversation.count({ where: { ...base, status: 'closed' } }),
       this.prisma.conversation.count({ where: { ...base, status: 'in_progress', assigneeId: viewer.id } }),
       this.prisma.conversation.count({ where: { ...base, status: 'in_progress' } }),
-      this.prisma.conversation.count({ where: { ...escopo, ticketExempt: true } }),
+      this.prisma.conversation.count({ where: { ...escopo, AND: [VISAO_LIVRE] } }),
     ]);
     // atendente comum conta só as suas em atendimento; admin conta todas
     return { waiting, in_progress: may(viewer, 'conversations.view_all') ? all : mine, closed, in_progress_mine: mine, in_progress_all: all, free };
@@ -631,10 +637,16 @@ export class ConversationsService {
    * Status de uma conversa NOVA aberta pelo painel conforme a lista de isentos: conversa livre já
    * nasce aberta e sem dono (docs/contatos-isentos.md#conversa-livre); o resto nasce em Aguardando.
    */
-  private async novaConversaPorModo(tenantId: string, phone: string) {
-    const modo = await exemptMode(this.prisma, tenantId, phone);
+  /** Conversa criada já encerrada (envio pelo sistema): só as marcas do modo, sem mexer no status. */
+  private async isencaoDaEncerrada(tenantId: string, phone: string, numberId: string) {
+    const { modo, freeReported } = await conversationMode(this.prisma, tenantId, phone, numberId);
+    return { ticketExempt: modo !== 'none', freeReported };
+  }
+
+  private async novaConversaPorModo(tenantId: string, phone: string, numberId: string) {
+    const { modo, freeReported } = await conversationMode(this.prisma, tenantId, phone, numberId);
     return modo === 'free'
-      ? { status: 'in_progress' as const, assigneeId: null, ticketExempt: true }
+      ? { status: 'in_progress' as const, assigneeId: null, ticketExempt: true, freeReported }
       : { status: 'waiting' as const, ticketExempt: modo !== 'none' };
   }
 
@@ -979,7 +991,7 @@ export class ConversationsService {
         ? (await channelConversation(this.prisma, number, contactId, { tenantId })) ?? (await this.prisma.conversation.findFirst({ where: { tenantId, contactId, numberId: number.id }, orderBy: { lastMessageAt: 'desc' } }))
         : null;
       conv = (doNumero && (await this.prisma.conversation.findUnique({ where: { id: doNumero.id }, include: { number: { select: { provider: true } } } })))
-        || (await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, status: 'closed', closedAt: new Date(), ticketExempt: await isTicketExempt(this.prisma, tenantId, contact.phone) }, include: { number: { select: { provider: true } } } }));
+        || (await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, status: 'closed', closedAt: new Date(), ...(await this.isencaoDaEncerrada(tenantId, contact.phone, number.id)) }, include: { number: { select: { provider: true } } } }));
     }
     // aberta: pelo número de envio dela (docs/troca-de-numero.md)
     const canal = await this.comCanal(conv, via);
@@ -1019,7 +1031,7 @@ export class ConversationsService {
     await this.assertHasWhatsApp(contact.id, number.id, clean, opts?.checkPhone);
     let conv = (await channelConversation(this.prisma, number, contact.id, { tenantId }))
       ?? (await this.prisma.conversation.findFirst({ where: { contactId: contact.id, numberId: number.id }, orderBy: { lastMessageAt: 'desc' } }));
-    if (!conv) conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, status: 'closed', closedAt: new Date(), ticketExempt: await isTicketExempt(this.prisma, tenantId, contact.phone) } });
+    if (!conv) conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, status: 'closed', closedAt: new Date(), ...(await this.isencaoDaEncerrada(tenantId, contact.phone, number.id)) } });
     // conversa fechada: sendAsSystem exige aberta → abre, envia, fecha de novo (não polui a fila)
     if (conv.status === 'closed') await this.prisma.conversation.update({ where: { id: conv.id }, data: { status: 'in_progress' } });
     const m = await this.sendAsSystem(conv.id, text, undefined, undefined, { idempotencyKey: opts?.idempotencyKey, allowCold: opts?.allowCold, numberId: number.id });
@@ -1442,7 +1454,7 @@ export class ConversationsService {
       // conversa nova nasce com quem abriu (assumida), fora da fila: vazia na fila, outro pegaria.
       // Existente fica como está — encerrada continua encerrada até alguém reabrir ou escrever.
       if (!conv) {
-        conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, lastMessageAt: new Date(), departmentId: await this.departamentoPadrao(tenantId, number.defaultDepartmentId), ...(await this.novaConversaPorModo(tenantId, contact.phone)) } });
+        conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, lastMessageAt: new Date(), departmentId: await this.departamentoPadrao(tenantId, number.defaultDepartmentId), ...(await this.novaConversaPorModo(tenantId, contact.phone, number.id)) } });
         await this.claim(tenantId, conv.id, author);
         return { conversationId: conv.id, status: 'in_progress' as const, message: null };
       }
@@ -1468,7 +1480,7 @@ export class ConversationsService {
 
     if (!conv) {
       // nasce na fila sem dono: o `send` faz "responder = assumir" e põe em atendimento
-      conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, lastMessageAt: new Date(), departmentId: await this.departamentoPadrao(tenantId, number.defaultDepartmentId), ...(await this.novaConversaPorModo(tenantId, contact.phone)) } });
+      conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, lastMessageAt: new Date(), departmentId: await this.departamentoPadrao(tenantId, number.defaultDepartmentId), ...(await this.novaConversaPorModo(tenantId, contact.phone, number.id)) } });
     } else if (conv.status === 'closed') {
       conv = await this.setStatus(tenantId, conv.id, 'in_progress', author.id);
     }

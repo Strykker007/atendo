@@ -20,7 +20,7 @@ import { planRemoval } from '../whatsapp/number-removal';
 import { DEFINITIVE_CLOSE } from '../whatsapp/connection-events';
 import { decifrarEdicao, jidsDaOriginal, segredoDaOriginal } from '../whatsapp/providers/evolution-edit-crypto';
 import { warmupStartOnPair } from '../whatsapp/number-warmup';
-import { exemptMode } from '../ignored-contacts/ignored-contacts';
+import { conversationMode } from '../ignored-contacts/ignored-contacts';
 import { rawForDb } from './slim-raw';
 import { phoneVariants } from './phone-variants';
 import type { GroupEventPerson, InboundCall, InboundGroupEvent } from '../whatsapp/providers/provider.interface';
@@ -143,7 +143,7 @@ export class InboundService {
     // como qualquer atendimento — Aguardando, Atendendo, Encerrado — e só fica fora dos relatórios
     // (`ticketExempt`); dos dois, nenhum aciona automação nem pesquisa
     // conversa livre: grupo, ou contato isento marcado "Conversa livre" (docs/contatos-isentos.md#conversa-livre)
-    const modo = contact.isGroup ? 'free' : await exemptMode(this.prisma, number.tenantId, contact.phone);
+    const { modo, freeReported } = contact.isGroup ? { modo: 'free' as const, freeReported: false } : await conversationMode(this.prisma, number.tenantId, contact.phone, number.id);
     const livre = modo === 'free';
     const isento = modo !== 'none';
     const pesquisa = !isento && decisao.acao === 'reabrir' ? await this.surveys.claim(conversation!.id, { type: msg.type, text: msg.text, interactiveReplyId: msg.interactiveReplyId }, msg.timestamp) : null;
@@ -154,7 +154,7 @@ export class InboundService {
       // atendimento anterior — aquele já está congelado no histórico (conversation_events)
       conversation = await this.conversations.setStatusSystem(conversation!.id, 'waiting');
     }
-    if (conversation && conversation.ticketExempt !== isento) conversation = await this.aplicarIsencao(conversation, isento, livre);
+    if (conversation && (conversation.ticketExempt !== isento || conversation.freeReported !== freeReported)) conversation = await this.aplicarIsencao(conversation, isento, livre, freeReported);
     // "em atendimento" sem dono (legado da resposta pelo celular): ninguém a via — volta para a fila
     if (conversation && !livre && conversation.status === 'in_progress' && !conversation.assigneeId) {
       conversation = await this.prisma.conversation.update({ where: { id: conversation.id }, data: { status: 'waiting' } });
@@ -165,7 +165,7 @@ export class InboundService {
     }
     if (!conversation) {
       conversation = await this.prisma.conversation.create({
-        data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: livre ? 'in_progress' : 'waiting', ticketExempt: isento, origin, originData: msg.referral ? (msg.referral as unknown as Prisma.InputJsonValue) : undefined },
+        data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: livre ? 'in_progress' : 'waiting', ticketExempt: isento, freeReported, origin, originData: msg.referral ? (msg.referral as unknown as Prisma.InputJsonValue) : undefined },
       });
       if (origin === 'ad') await this.autoTagAd(conversation.id, number.tenantId, msg.referral?.headline);
     } else if (msg.referral && conversation.origin === 'organic') {
@@ -283,17 +283,17 @@ export class InboundService {
     // no histórico sem reabrir (carência, reopen.ts).
     // grupo: chat livre, sem reabrir atendimento; contato isento segue a regra comum (docs/contatos-isentos.md)
     // conversa livre: grupo, ou contato isento marcado "Conversa livre" (docs/contatos-isentos.md#conversa-livre)
-    const modo = contact.isGroup ? 'free' : await exemptMode(this.prisma, number.tenantId, contact.phone);
+    const { modo, freeReported } = contact.isGroup ? { modo: 'free' as const, freeReported: false } : await conversationMode(this.prisma, number.tenantId, contact.phone, number.id);
     const livre = modo === 'free';
     const isento = modo !== 'none';
-    if (conversation && conversation.ticketExempt !== isento) conversation = await this.aplicarIsencao(conversation, isento, livre);
+    if (conversation && (conversation.ticketExempt !== isento || conversation.freeReported !== freeReported)) conversation = await this.aplicarIsencao(conversation, isento, livre, freeReported);
     if (livre && conversation && (conversation.status !== 'in_progress' || conversation.assigneeId)) conversation = await this.prisma.conversation.update({ where: { id: conversation.id }, data: { status: 'in_progress', assigneeId: null } });
     // encerrada e respondida pelo celular: atendimento novo, vai para Aguardando sem dono (com o selo
     // abaixo). Antes voltava para o último atendente, inclusive desativado (16/11/2026)
     else if (conversation?.status === 'closed' && !naCarencia(conversation.closedAt, msg.timestamp)) conversation = await this.conversations.setStatusSystem(conversation.id, 'waiting');
     else if (!livre && conversation?.status === 'in_progress' && !conversation.assigneeId) conversation = await this.prisma.conversation.update({ where: { id: conversation.id }, data: { status: 'waiting' } });
     conversation ??= await this.prisma.conversation.create({
-      data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: livre ? 'in_progress' : 'waiting', ticketExempt: isento },
+      data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: livre ? 'in_progress' : 'waiting', ticketExempt: isento, freeReported },
     });
     conversation = await this.departamentoDoNumero(conversation, number);
     const semDono = !livre && conversation.status === 'waiting';
@@ -450,13 +450,13 @@ export class InboundService {
     if (!msgs.length) return null;
 
     // conversa livre: grupo, ou contato isento marcado "Conversa livre" (docs/contatos-isentos.md#conversa-livre)
-    const modo = contact.isGroup ? 'free' : await exemptMode(this.prisma, number.tenantId, contact.phone);
+    const { modo, freeReported } = contact.isGroup ? { modo: 'free' as const, freeReported: false } : await conversationMode(this.prisma, number.tenantId, contact.phone, number.id);
     const livre = modo === 'free';
     const isento = modo !== 'none';
     const plano = planoDaRecuperacao(conversation, livre, msgs);
     if (!conversation) {
       conversation = await this.prisma.conversation.create({
-        data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: plano.status ?? 'waiting', ticketExempt: isento },
+        data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: plano.status ?? 'waiting', ticketExempt: isento, freeReported },
       });
     } else if (plano.status && plano.status !== conversation.status) {
       // chat livre (grupo) fica sempre aberto e sem dono; o resto reabre como a entrada ao vivo
@@ -695,12 +695,12 @@ export class InboundService {
     return this.prisma.conversation.update({ where: { id: conv.id }, data: { departmentId: number.defaultDepartmentId } });
   }
 
-  private aplicarIsencao(conv: Conversation, isento: boolean, livre: boolean) {
+  private aplicarIsencao(conv: Conversation, isento: boolean, livre: boolean, freeReported = false) {
     return this.prisma.conversation.update({
       where: { id: conv.id },
       data: livre
-        ? { ticketExempt: true, assigneeId: null, awaitingSince: null }
-        : { ticketExempt: isento, ...(conv.status === 'in_progress' && !conv.assigneeId && { status: 'waiting' as const }) },
+        ? { ticketExempt: true, freeReported, assigneeId: null, awaitingSince: null }
+        : { ticketExempt: isento, freeReported: false, ...(conv.status === 'in_progress' && !conv.assigneeId && { status: 'waiting' as const }) },
     });
   }
 
@@ -918,11 +918,11 @@ export class InboundService {
   private async registrarLigacao(number: WhatsAppNumber, c: InboundCall, phone: string, tentativa = 0): Promise<{ contact: Contact; conversationId: string }> {
     const contact = (await this.prisma.contact.findFirst({ where: { tenantId: number.tenantId, phone: { in: phoneVariants(phone) } } }))
       ?? (await this.createContact(number, phone));
-    const modo = contact.isGroup ? 'free' : await exemptMode(this.prisma, number.tenantId, contact.phone);
+    const { modo, freeReported } = contact.isGroup ? { modo: 'free' as const, freeReported: false } : await conversationMode(this.prisma, number.tenantId, contact.phone, number.id);
     const isento = modo !== 'none';
     let conversation = (await channelConversation(this.prisma, number, contact.id, { tenantId: number.tenantId }))
       ?? (await this.prisma.conversation.findFirst({ where: { numberId: number.id, contactId: contact.id }, orderBy: { lastMessageAt: 'desc' } }))
-      ?? (await this.prisma.conversation.create({ data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: 'waiting', ticketExempt: isento } }));
+      ?? (await this.prisma.conversation.create({ data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: modo === 'free' ? 'in_progress' : 'waiting', ticketExempt: isento, freeReported } }));
     conversation = await this.departamentoDoNumero(conversation, number);
 
     const externalId = callExternalId(c.callId);

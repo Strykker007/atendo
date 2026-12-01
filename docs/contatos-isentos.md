@@ -73,6 +73,35 @@ aberta pelo painel (`novaConversaPorModo`).
 Ligar: **todas** as conversas do telefone (inclusive encerradas) ficam abertas e sem dono, na hora.
 Desligar (ou tirar da lista): as que estavam livres voltam para **Aguardando**.
 
+### Modo do número
+
+Além da lista por contato, cada **número conectado** tem um modo de atendimento
+(`whatsapp_numbers.attendanceMode`, migration `20270228000000_number_attendance_mode`). Configura em
+**Números** (cartão de cada número) ou em **Modo em todos os números** (cabeçalho da mesma tela). Só o
+admin da conta.
+
+| Modo | Fila / dono / encerrar | Relatório | Robô e pesquisa |
+|---|---|---|---|
+| `normal` (padrão) | sim | sim | sim |
+| `exempt` — Sem relatório, com fila | sim (encerra sem resultado) | não | não |
+| `free` — Livre, sem relatório | não: sempre aberta, sem dono | não | não |
+| `free_reported` — Livre, com relatório | não: sempre aberta, sem dono | **volume de conversas e mensagens** (TMA, encerramentos, vendas por encerramento não se aplicam; "Aguardando/Atendendo agora" do painel não contam) | não |
+
+- **Soma com a lista de contatos** (`combineModes`, `ignored-contacts.ts`): vale o mais livre e o mais
+  "sem relatório" dos dois. Contato isento num número `free_reported` = livre **sem** relatório.
+- **Na conversa**: a livre de número `free_reported` é `ticketExempt = true` (comporta-se igual à livre:
+  fora da fila, sem dono, sem encerrar) **e** `freeReported = true`, que os relatórios usam para contá-la
+  (`CONTA_FORA` e `(not ticketExempt or freeReported)` em `reports.module.ts`).
+- **Mudar o modo** (`PATCH /numbers/:id {attendanceMode}` ou `PUT /numbers/attendance-mode {attendanceMode}`)
+  reaplica às conversas **abertas** do número (`reapplyMode`). As encerradas seguem o modo quando o contato
+  voltar a falar — abrir milhares de encerradas de uma vez pesaria no banco sem mudar a tela.
+- **Lista de conversas**: números livres (`free`/`free_reported`) não têm abas. Quando o filtro de números
+  (ou todos os números visíveis, sem filtro) é só de números livres, as abas Aguardando/Atendendo/Encerrado
+  somem e a lista mostra **todas** as conversas desses números (visão `?free=1`, que inclui tudo dos números
+  livres em qualquer status). Com algum número de fila na visão, as abas voltam; as conversas dos números
+  livres saem das abas e dos contadores (`NUMERO_LIVRE` em `conversations.service.ts`) e aparecem em
+  "Não gera ticket".
+
 ### Entrar e sair da lista
 
 - **Entrou**: as conversas que já existem com aquele telefone só ganham `ticketExempt = true`.
@@ -108,6 +137,8 @@ resultado, sem pesquisa, fora dos relatórios. Na conversa livre (grupo) não h�
 ## Dados
 
 - `ignored_contacts` — `{tenantId, phone (só dígitos), label, createdById, createdAt}`, único por `(tenantId, phone)`.
+- `whatsapp_numbers.attendanceMode` — `normal | exempt | free | free_reported` (padrão `normal`).
+- `conversations.freeReported` — livre que conta no relatório (número `free_reported`).
 - `conversations.ticketExempt` — índice `(tenantId, ticketExempt, lastMessageAt desc)` para a visão Conversas livres.
 
 Migração: `20261230000000_ignored_contacts_internal_chat`. A mudança de 27/10/2026 não tem migration:
@@ -122,5 +153,7 @@ Aguardando) ou até alguém **Assumir** (responder sem assumir não muda, como n
 | POST | `/ignored-contacts` | `settings.manage` | `{phone}` ou `{contactId}`, `label?`. 409 se o telefone (com/sem nono dígito) já está |
 | DELETE | `/ignored-contacts/:id` | `settings.manage` | Tira da lista (só a marca; a livre antiga volta para Aguardando) |
 | DELETE | `/ignored-contacts/contact/:contactId` | `settings.manage` | O mesmo, pelo contato (atalho da conversa). 404 se não está na lista; 409 se é número da própria conta (isento sem cadastro) |
+| PATCH | `/numbers/:id` `{attendanceMode}` | `numbers.manage` + admin da conta | Modo do número (ver [Modo do número](#modo-do-número)) |
+| PUT | `/numbers/attendance-mode` `{attendanceMode}` | `numbers.manage` + admin da conta | Mesmo modo em todos os números; devolve `{updated}` |
 | GET | `/conversations?free=1` | (escopo normal da lista) | Visão Conversas livres ("Não gera ticket"). `/conversations/counts` devolve `free` |
 | GET | `/conversations?ticket=1` | (escopo normal da lista) | Filtro "Gera ticket": tira isentos e livres. Vale também em `/conversations/counts?ticket=1` (contadores das abas; `free` não muda) |
