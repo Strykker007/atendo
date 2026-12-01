@@ -10,6 +10,7 @@ import { ScheduleCalendarController } from './calendar.controller';
 import { QUEUE_WORK_SCHEDULES, WorkSchedulesProcessor, WorkSchedulesScheduler } from './work-schedules.service';
 import { UsersScheduleController, WorkSchedulesController } from './work-schedules.controller';
 import { ShiftService } from './shift.service';
+import { ScheduleCalendarService } from './schedule-calendar.service';
 
 @Module({
   imports: [
@@ -20,6 +21,6 @@ import { ShiftService } from './shift.service';
     ConversationsModule,
   ],
   controllers: [ScheduleCalendarController, WorkSchedulesController, UsersScheduleController, AccessRequestsController, PublicAccessRequestsController, ShiftController],
-  providers: [ShiftService, WorkSchedulesScheduler, WorkSchedulesProcessor],
+  providers: [ScheduleCalendarService, ShiftService, WorkSchedulesScheduler, WorkSchedulesProcessor],
 })
 export class WorkSchedulesModule {}
