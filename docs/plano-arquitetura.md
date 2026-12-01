@@ -91,9 +91,15 @@ e migra os dados; numa versão seguinte os filtros passam a usar só `mode`.
 
 | Fase | Estado |
 |---|---|
-| 0 | **feita (01/12)**: lint no CI (API ganhou ESLint de verdade — o script existia sem o pacote), `max-lines` (aviso), `pnpm cycles` com linha de base 8, testes isolados do `.env` local e 4 testes desatualizados corrigidos. Pendente: Vitest no web |
-| 1 | a fazer |
-| 2 | em andamento. **conversations.service.ts: 2.658 → 839 linhas**, dividido em `MessagePresenter`, `MessageActionsService`, `ConversationNotesService`, `ConversationTagsService`, `ConversationQueryService`, `ConversationLifecycleService`, `ConversationAssignmentService`, `ConversationStartService` (núcleo de envio/canal fica no `ConversationsService`). Camadas: start → (núcleo, atribuição, ciclo de vida); atribuição → núcleo; núcleo → ciclo de vida, notas; nenhum ciclo. Faltam: inbound.service, flow-engine, reports, ChatPane e os `*.module.ts` com tudo junto |
-| 3 | a fazer |
+| 0 | **feita (01/12)**: lint no CI (API ganhou ESLint de verdade — o script existia sem o pacote), `max-lines` (aviso), `pnpm cycles` (API e web, rodando de dentro de cada pacote para resolver os aliases `@/`), testes isolados do `.env` local e 4 testes desatualizados corrigidos. Pendente: Vitest no web |
+| 1 | **estrutura feita**: lógica saiu dos controllers para services — acesso direto ao Prisma em controllers caiu de **555 chamadas em 38 arquivos para 115 em 10**. DTOs que moravam dentro de controllers foram para `*.dto.ts`. **Falta (à mão)**: `numbers`, `scheduling` e `companies` (rotas com o mesmo nome de métodos de domínio — decidir camada/nomes), `attendance-queue` (campo `queue` com dois tipos), `ai-credits`/`ai-agents`/`ai-own-key` (controller e service no mesmo arquivo) e `conversations.controller`. **Isolamento de tenant ainda aberto**: varredura achou 371 consultas por `id` sem `tenantId` em modelos com tenant — a maioria interna (worker/fluxo, id vindo do banco), mas separar as que nascem de entrada do usuário exige análise rota a rota; a recomendação é Row Level Security no Postgres (`SET app.tenant_id` por transação) como rede de proteção |
+| 2 | **feita na API e nas telas maiores**: `conversations.service` 2.658 → 839, `inbound.service` 1.087 → 330 (+4 services), `flow-engine` 1.417 → 852 (+saída, passos, mensagens automáticas, jobs), `reports.module` 1.033 → controller/service/diário/módulo, 30 `*.module.ts` separados em dto/service/controller/module. Web: `ChatPane` 2.018 → 1.314, fechamento 1.240 → 200, chat interno 936 → 330, clientes 788 → 422, editor de modelos 774 → 124. Falta: o componente principal do `ChatPane` (estado/efeitos — exige extrair hooks com cuidado), `hooks/core.ts` (808), `evolution.provider` (1.047), `finance-closing` (776), `asaas` (747), `tickets.service` (742) |
+| 3 | em andamento: API 8 → 6 ciclos (gateway ↔ service; ai-agents ↔ portable-db), web 1 → 0. Os 6 restantes são entre módulos Nest (conversations ↔ flows ↔ scheduling ↔ whatsapp ↔ tickets). Plano: barramento de eventos interno sem dependência (`conversation.closed` → fluxo de encerramento; `message.received` → agenda), `interpolate` para `common/`, rotas de pausa do robô para o módulo de fluxos **mantendo o `ConversationScopeGuard`** |
 | 4 | a fazer |
 | 5 | parcial: miniatura não é mais gravada; índice sem uso removido |
+
+## Como cada fatia é validada
+
+Typecheck, lint (só erros), testes, `pnpm cycles` e — quando muda injeção de dependência — subir API
+e worker contra banco descartável (`atendo_di_check`, Redis db 9, sem Evolution) e comparar o mapa de
+rotas (516) com o anterior. Nenhuma fatia muda comportamento; qualquer rota a mais ou a menos é erro.
