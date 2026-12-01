@@ -12,6 +12,7 @@ import { UsersScheduleController, WorkSchedulesController } from './work-schedul
 import { ShiftService } from './shift.service';
 import { ScheduleCalendarService } from './schedule-calendar.service';
 import { PublicAccessRequestsService } from './public-access-requests.service';
+import { AccessRequestsService } from './access-requests.service';
 
 @Module({
   imports: [
@@ -22,6 +23,6 @@ import { PublicAccessRequestsService } from './public-access-requests.service';
     ConversationsModule,
   ],
   controllers: [ScheduleCalendarController, WorkSchedulesController, UsersScheduleController, AccessRequestsController, PublicAccessRequestsController, ShiftController],
-  providers: [PublicAccessRequestsService, ScheduleCalendarService, ShiftService, WorkSchedulesScheduler, WorkSchedulesProcessor],
+  providers: [AccessRequestsService, PublicAccessRequestsService, ScheduleCalendarService, ShiftService, WorkSchedulesScheduler, WorkSchedulesProcessor],
 })
 export class WorkSchedulesModule {}
