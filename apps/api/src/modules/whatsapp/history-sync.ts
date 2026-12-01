@@ -9,6 +9,7 @@ import { StorageService } from '../../common/storage/storage.service';
 import { InboundService } from '../conversations/inbound.service';
 import { NumbersService } from './numbers.service';
 import { ProviderRegistry } from './providers/provider.registry';
+import { InboundHistoryService } from '../conversations/inbound-history.service';
 
 export const QUEUE_HISTORY_MEDIA = 'wa-history-media';
 
@@ -47,7 +48,7 @@ export class HistorySyncService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly numbers: NumbersService,
-    private readonly inbound: InboundService,
+    private readonly inbound: InboundService, private readonly inboundHistory: InboundHistoryService,
     @InjectQueue(QUEUE_HISTORY_MEDIA) private readonly media: Queue<HistoryMediaJob>,
   ) {}
 
@@ -125,7 +126,7 @@ export class HistorySyncService {
         await this.redis.set(fimKey(conversationId), '1', 'EX', FIM_TTL_S);
         break;
       }
-      const r = await this.inbound.importHistory({ id: conv.id, tenantId: conv.tenantId, numberId: conv.numberId }, page.messages);
+      const r = await this.inboundHistory.importHistory({ id: conv.id, tenantId: conv.tenantId, numberId: conv.numberId }, page.messages);
       imported += r.imported;
       for (const messageId of r.withMedia) await this.media.add('download', { messageId }, { jobId: `history-media-${messageId}` });
       if (page.exhausted) {

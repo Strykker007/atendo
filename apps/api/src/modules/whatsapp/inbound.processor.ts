@@ -18,6 +18,9 @@ import { shouldRefreshAvatar } from './avatar-refresh';
 import { SurveyRunnerService } from '../satisfaction/survey-runner.service';
 import { ConnectionEventsService } from './connection-events';
 import { precisaDoLid } from './providers/evolution-edit-crypto';
+import { InboundHistoryService } from '../conversations/inbound-history.service';
+import { InboundEventsService } from '../conversations/inbound-events.service';
+import { InboundContactsService } from '../conversations/inbound-contacts.service';
 
 @Processor(QUEUE_INBOUND, { concurrency: 10 })
 export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
@@ -25,7 +28,7 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
     private readonly registry: ProviderRegistry,
     private readonly numbers: NumbersService,
     private readonly conversations: ConversationsService,
-    private readonly inbound: InboundService,
+    private readonly inbound: InboundService, private readonly inboundContacts: InboundContactsService, private readonly inboundEvents: InboundEventsService, private readonly inboundHistory: InboundHistoryService,
     private readonly storage: StorageService,
     private readonly flows: FlowEngineService,
     private readonly scheduling: SchedulingService,
@@ -109,7 +112,7 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
         const provider = this.registry.get(job.data.provider);
         if (provider.contactName) {
           const ctx = await this.numbers.context(number.id);
-          await this.inbound.fillMissingName(number, result.conversation.contactId, (phone) => provider.contactName!(ctx, phone))
+          await this.inboundContacts.fillMissingName(number, result.conversation.contactId, (phone) => provider.contactName!(ctx, phone))
             .catch((err) => this.log.debug(`nome do contato: ${err instanceof Error ? err.message : err}`));
         }
       }
@@ -156,12 +159,12 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
 
     for (const st of parsed.statuses) {
       const number = st.externalNumberId ? await this.numbers.findByExternal(job.data.provider, st.externalNumberId) : null;
-      await this.inbound.applyStatus(st, number?.id);
+      await this.inboundEvents.applyStatus(st, number?.id);
     }
 
     for (const r of parsed.reactions) {
       const number = await this.numbers.findByExternal(job.data.provider, r.externalNumberId);
-      if (number) await this.inbound.applyReaction(number, r);
+      if (number) await this.inboundEvents.applyReaction(number, r);
     }
 
     for (const e of parsed.edits ?? []) {
@@ -178,7 +181,7 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
           e.encrypted.jids = [...new Set([...e.encrypted.jids, ...extra])];
         }
       }
-      await this.inbound.applyEdit(number, e);
+      await this.inboundEvents.applyEdit(number, e);
     }
 
     // coexistência: histórico do celular (docs/meta-cadastro-incorporado.md#coexistência)
@@ -188,14 +191,14 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
       for (const [externalId, lista] of porNumero) {
         const number = await this.numbers.findByExternal(job.data.provider, externalId);
         if (!number || number.suspendedAt) continue;
-        const n = await this.inbound.importBackfill(number, lista);
+        const n = await this.inboundHistory.importBackfill(number, lista);
         this.log.log(`histórico do aplicativo (coexistência) ${number.label}: ${n} mensagem(ns) importada(s)`);
       }
     }
 
     for (const c of parsed.contactNames ?? []) {
       const number = await this.numbers.findByExternal(job.data.provider, c.externalNumberId);
-      if (number) await this.inbound.applyContactName(number, c);
+      if (number) await this.inboundContacts.applyContactName(number, c);
     }
 
     for (const c of parsed.calls ?? []) {
@@ -207,7 +210,7 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
         const provider = this.registry.get(ctx.provider);
         if (provider.phoneFromLid) c.from = await provider.phoneFromLid(ctx, c.jid);
       }
-      await this.inbound.applyCall(number, c);
+      await this.inboundEvents.applyCall(number, c);
     }
 
     // aviso do grupo: quem só veio como @lid ganha o telefone guardado na Evolution (é dele que sai o nome)
@@ -222,19 +225,19 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
           for (const p of semFone) p.phone = (await provider.phoneFromLid(ctx, p.jid).catch(() => undefined)) ?? undefined;
         }
       }
-      await this.inbound.applyGroupEvent(number, g);
+      await this.inboundEvents.applyGroupEvent(number, g);
     }
 
     for (const p of parsed.presences ?? []) {
       const number = await this.numbers.findByExternal(job.data.provider, p.externalNumberId);
-      if (number) await this.inbound.applyPresence(number, p);
+      if (number) await this.inboundEvents.applyPresence(number, p);
     }
 
     if (parsed.connection) {
       const number = await this.numbers.findByExternal(job.data.provider, parsed.connection.externalNumberId);
       // todo evento é registrado; o atrasado (mais velho que o último aplicado) não sobrescreve o status
       if (number && (await this.connectionEvents.record(number, parsed.connection, job.data.receivedAt)).apply) {
-        await this.inbound.numberConnectionChanged(number, parsed.connection);
+        await this.inboundEvents.numberConnectionChanged(number, parsed.connection);
       }
     }
   }

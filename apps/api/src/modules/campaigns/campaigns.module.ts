@@ -4,7 +4,6 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsISO8601, IsOptional, IsString
 import { Type } from 'class-transformer';
 import { TemplateChoiceDto } from '../whatsapp/template.dto';
 import { AUDIENCE_MAX, SegmentationService } from './segmentation.service';
-import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -72,7 +71,6 @@ class StatusDto {
 class CampaignsController {
   constructor(
     private readonly campaigns: CampaignsService,
-    private readonly prisma: PrismaService,
   ) {}
 
   @Get()

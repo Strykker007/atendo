@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WhatsAppNumber } from '@prisma/client';
-import { makeInboundService } from './helpers/inbound-service';
+import { InboundContactsService } from '../src/modules/conversations/inbound-contacts.service';
 import { ContactsSyncScheduler, CONTACTS_SYNC_EVERY_MS } from '../src/modules/whatsapp/contacts-sync';
 
 const number = { id: 'number', tenantId: 'tenant' } as WhatsAppNumber;
@@ -12,7 +12,7 @@ function setup() {
     conversation: { findMany: vi.fn().mockResolvedValue([{ id: 'conversation-a' }, { id: 'conversation-b' }, { id: 'conversation-a' }]) },
   };
   const gateway = { emitConversation: vi.fn() };
-  const service = makeInboundService({ prisma, gateway });
+  const service = new InboundContactsService(prisma as never, gateway as never);
   return { prisma, gateway, service };
 }
 

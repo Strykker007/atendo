@@ -5,7 +5,7 @@ import { InboundService } from '../../src/modules/conversations/inbound.service'
  * diretório): a refatoração muda o construtor e os testes não devem depender da ordem.
  */
 type Deps = ConstructorParameters<typeof InboundService>;
-const ORDEM = ['prisma', 'usage', 'gateway', 'conversations', 'lifecycle', 'presenter', 'messageActions', 'surveys', 'outbound', 'gapRecovery'] as const;
+const ORDEM = ['prisma', 'usage', 'gateway', 'conversations', 'lifecycle', 'presenter', 'surveys', 'support', 'contacts', 'events'] as const;
 type Nome = (typeof ORDEM)[number];
 
 export function makeInboundService(deps: Partial<Record<Nome, unknown>>): InboundService {

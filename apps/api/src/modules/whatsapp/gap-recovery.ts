@@ -2,10 +2,10 @@ import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Job, Queue } from 'bullmq';
 import { TrackedWorkerHost } from '../../common/observability/tracked-worker.host';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { InboundService } from '../conversations/inbound.service';
 import { NumbersService } from './numbers.service';
 import { QUEUE_HISTORY_MEDIA, type HistoryMediaJob } from './history-sync';
 import { QUEUE_GAP_RECOVERY, type GapRecoveryJob } from './queues';
+import { InboundHistoryService } from '../conversations/inbound-history.service';
 
 /**
  * Até onde olhar para trás. O lote de histórico do QR traz dias, mas o que interessa é o que
@@ -26,7 +26,7 @@ export class GapRecoveryProcessor extends TrackedWorkerHost<GapRecoveryJob> {
   constructor(
     private readonly prisma: PrismaService,
     private readonly numbers: NumbersService,
-    private readonly inbound: InboundService,
+    private readonly inboundHistory: InboundHistoryService,
     @InjectQueue(QUEUE_HISTORY_MEDIA) private readonly media: Queue<HistoryMediaJob>,
   ) {
     super(QUEUE_GAP_RECOVERY);
@@ -42,7 +42,7 @@ export class GapRecoveryProcessor extends TrackedWorkerHost<GapRecoveryJob> {
     const lido = await this.numbers.fetchRecent(number.id, { since: desde, until: ate });
     if (!lido) return;
 
-    const r = await this.inbound.recoverGap(number, lido.messages);
+    const r = await this.inboundHistory.recoverGap(number, lido.messages);
     for (const messageId of r.withMedia) await this.media.add('download', { messageId }, { jobId: `history-media-${messageId}` });
     if (r.recovered || lido.unresolved || lido.truncated) {
       this.log.warn(`Número ${number.label}: ${r.recovered} mensagem(ns) recuperada(s) em ${r.conversations} conversa(s)`

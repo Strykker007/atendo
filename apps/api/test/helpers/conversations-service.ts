@@ -6,7 +6,7 @@ import { ConversationsService } from '../../src/modules/conversations/conversati
  * O que não for passado vira `{}`.
  */
 type Deps = ConstructorParameters<typeof ConversationsService>;
-const ORDEM = ['prisma', 'usage', 'gateway', 'storage', 'interpolation', 'redis', 'closeReasons', 'audit', 'outbound', 'permissions', 'presenter', 'notes', 'lifecycle'] as const;
+const ORDEM = ['prisma', 'usage', 'gateway', 'interpolation', 'redis', 'outbound', 'presenter'] as const;
 type Nome = (typeof ORDEM)[number];
 
 export function makeConversationsService(deps: Partial<Record<Nome, unknown>>): ConversationsService {

@@ -228,7 +228,7 @@ describe('deduplicação', () => {
 
   function service(prisma: Record<string, unknown>) {
     const queue = { add: vi.fn() };
-    const svc = makeConversationsService({ prisma, usage: { canSend: vi.fn().mockResolvedValue({ ok: true }) }, gateway: { emitMessage: vi.fn(), emitConversation: vi.fn() }, storage: { signedUrl: (k: string) => k }, outbound: queue, presenter: new MessagePresenter({ signedUrl: (k: string) => k } as never) });
+    const svc = makeConversationsService({ prisma, usage: { canSend: vi.fn().mockResolvedValue({ ok: true }) }, gateway: { emitMessage: vi.fn(), emitConversation: vi.fn() }, outbound: queue, presenter: new MessagePresenter({ signedUrl: (k: string) => k } as never) });
     return { svc, queue };
   }
 

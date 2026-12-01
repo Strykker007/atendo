@@ -3,13 +3,10 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { Prisma } from '@prisma/client';
 import type { ConversationStatus } from '@prisma/client';
-import { CloseReasonsService } from '../close-reasons/close-reasons.module';
-import { AuditService } from '../audit/audit.module';
 import { PLAN_FEATURE_LABEL, isCpfCnpjLength, messagePreview, resolveSendLimits, type SendLimits } from '@atendo/shared';
 import type { MessageContent, MessageTemplate, OutboundMessage, TemplateChoice, TemplateValues } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { UsageService } from '../billing/usage.service';
-import { StorageService } from '../../common/storage/storage.service';
 import type { Message } from '@prisma/client';
 import { ConversationsGateway } from './conversations.gateway';
 import { QUEUE_OUTBOUND, type OutboundJob } from '../whatsapp/queues';
@@ -24,7 +21,6 @@ import { spin } from './spin';
 import { COLD_UNOFFICIAL_MESSAGE, claimColdContact, coldQuota, coldQuotaMessage, hasColdSlot, isWarm } from './cold-send';
 import { RedisService } from '../../common/redis/redis.service';
 import { buildCloseMessage, DEFAULT_CLOSE_TEXT } from './close-message';
-import { PermissionsService } from '../auth/permissions.service';
 import { exemptMode, isTicketExempt } from '../ignored-contacts/ignored-contacts';
 import { clip } from '../../common/clip';
 import { outboundMediaType } from './sticker';
@@ -32,8 +28,6 @@ import { channelConversation, channelIdOf, lastInboundOn, type ChannelFields } f
 import { MESSAGE_INCLUDE, MessagePresenter, type PresentedMessage } from './message-presenter';
 import { may, type Viewer } from './conversation-viewer';
 import { recordConversationEvent, type ConversationEventInput } from './conversation-events';
-import { ConversationNotesService } from './conversation-notes.service';
-import { ConversationLifecycleService } from './conversation-lifecycle.service';
 import { LIST_INCLUDE, ehLivre } from './conversation-selects';
 
 /** Consulta "este telefone tem WhatsApp?" no provider do número (null = não sabe). */
@@ -72,16 +66,10 @@ export class ConversationsService {
     private readonly prisma: PrismaService,
     private readonly usage: UsageService,
     private readonly gateway: ConversationsGateway,
-    private readonly storage: StorageService,
     private readonly interpolation: InterpolationService,
     private readonly redis: RedisService,
-    private readonly closeReasons: CloseReasonsService,
-    private readonly audit: AuditService,
     @InjectQueue(QUEUE_OUTBOUND) private readonly outbound: Queue<OutboundJob>,
-    private readonly permissions: PermissionsService,
     private readonly presenter: MessagePresenter,
-    private readonly notes: ConversationNotesService,
-    private readonly lifecycle: ConversationLifecycleService,
   ) {}
 
   // ---------- leitura ----------
