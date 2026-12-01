@@ -9,7 +9,7 @@ import { toast } from '@/components/ui/Toast';
 import { TagPicker } from '@/components/chat/TagPicker';
 import { TemplateFields, useTemplateChoice } from '@/components/chat/TemplateFields';
 import {
-  uploadFile, mediaTypeOf, useAgents, useNumbers, useTags, useAudiencePreview, useCreateCampaign, useStartCampaign, useOutcomeLabels, useGroups, useCampaignEstimate,
+  uploadFile, mediaTypeOf, useAgents, useNumbers, useTags, useAudiencePreview, useCreateCampaign, useStartCampaign, useOutcomeLabels, useGroups, useCampaignEstimate, useCloseReasons, reasonsFor,
   type CampaignAudience, type Upload,
 } from '@/lib/hooks';
 import { QrRiskModal } from './QrRiskModal';
@@ -42,6 +42,7 @@ export function NewCampaignModal({ onClose }: { onClose: () => void }) {
   const numbers = useNumbers();
   const tags = useTags();
   const labels = useOutcomeLabels();
+  const motivos = useCloseReasons();
   const agents = useAgents();
   const create = useCreateCampaign();
   const start = useStartCampaign();
@@ -63,6 +64,7 @@ export function NewCampaignModal({ onClose }: { onClose: () => void }) {
   const [de, setDe] = useState(diasAtras(30));
   const [ate, setAte] = useState(iso(new Date()));
   const [lastOutcome, setLastOutcome] = useState<'' | 'won' | 'lost'>('');
+  const [reasonIds, setReasonIds] = useState<string[]>([]);
   const [agentId, setAgentId] = useState('');
   const [telefones, setTelefones] = useState<string[]>([]);
   const [digitando, setDigitando] = useState('');
@@ -81,16 +83,21 @@ export function NewCampaignModal({ onClose }: { onClose: () => void }) {
   // trocou de número: grupo escolhido é do número anterior
   useEffect(() => { setGroupIds([]); }, [numberId]);
 
+  // motivos do último atendimento: os do resultado escolhido (+ "ambos"); sem resultado, todos (menos os internos)
+  const motivosVisiveis = lastOutcome ? reasonsFor(motivos.data, lastOutcome) : (motivos.data ?? []).filter((r) => r.isActive && !r.ignoreInReports);
+  useEffect(() => { setReasonIds((l) => l.filter((id) => motivosVisiveis.some((r) => r.id === id))); }, [lastOutcome, motivos.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const deIso = periodo === 'custom' ? de : diasAtras(periodo as number);
   const ateIso = periodo === 'custom' ? ate : iso(new Date());
-  const usaPeriodo = closingTagIds.length > 0 || !!lastOutcome;
+  const usaPeriodo = closingTagIds.length > 0 || !!lastOutcome || reasonIds.length > 0;
   const validos = telefones.filter((t) => normalizar(t));
-  const usaFiltros = tagIds.length > 0 || closingTagIds.length > 0 || !!lastOutcome || !!agentId;
+  const usaFiltros = tagIds.length > 0 || closingTagIds.length > 0 || !!lastOutcome || reasonIds.length > 0 || !!agentId;
   const audience: CampaignAudience = {
     ...(todos ? { all: true } : {
       ...(tagIds.length && { tagIds }),
       ...(closingTagIds.length && { closingTagIds }),
       ...(lastOutcome && { lastOutcome }),
+      ...(reasonIds.length && { lastCloseReasonIds: reasonIds }),
       ...(agentId && { agentId }),
       ...(usaPeriodo && { closingFrom: new Date(`${deIso}T00:00:00`).toISOString(), closingTo: new Date(new Date(`${ateIso}T00:00:00`).getTime() + 86_400_000).toISOString() }),
     }),
@@ -280,12 +287,12 @@ export function NewCampaignModal({ onClose }: { onClose: () => void }) {
               <div className="space-y-2">
                 <TagPicker tags={tags.data ?? []} value={tagIds} onChange={setTagIds} placeholder="Com as tags… (opcional)" />
                 <button type="button" onClick={() => setAvancado((v) => !v)} aria-expanded={avancado} className="inline-flex items-center gap-1 text-[12.5px] font-medium text-accent-ink hover:underline">
-                  <ChevronDown size={14} className={cn('transition-transform', avancado && 'rotate-180')} /> Filtros avançados{closingTagIds.length || lastOutcome || agentId ? ' (em uso)' : ''}
+                  <ChevronDown size={14} className={cn('transition-transform', avancado && 'rotate-180')} /> Filtros avançados{closingTagIds.length || lastOutcome || reasonIds.length || agentId ? ' (em uso)' : ''}
                 </button>
                 {avancado && (
                   <div className="space-y-3 rounded-lg bg-field/50 p-3">
                     <div className={sec}>
-                      <span className="block text-[12.5px] text-muted">Encerramentos — tag escolhida e/ou resultado do último atendimento</span>
+                      <span className="block text-[12.5px] text-muted">Encerramentos — tag escolhida e/ou resultado e motivo do último atendimento</span>
                       <div className="flex flex-wrap gap-1.5">
                         {tagsEncerramento.map((t) => {
                           const on = closingTagIds.includes(t.id);
@@ -322,6 +329,21 @@ export function NewCampaignModal({ onClose }: { onClose: () => void }) {
                           </>
                         )}
                       </div>
+                      {motivosVisiveis.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[12px] text-muted">Motivo do último atendimento:</span>
+                          {motivosVisiveis.map((r) => {
+                            const on = reasonIds.includes(r.id);
+                            return (
+                              <button key={r.id} type="button" aria-pressed={on} onClick={() => setReasonIds((l) => (on ? l.filter((x) => x !== r.id) : [...l, r.id]))}
+                                className={cn('inline-flex items-center gap-1.5 rounded-full border pl-2 pr-2.5 py-0.5 text-[12px] transition', on ? 'font-semibold' : 'opacity-80 hover:opacity-100')}
+                                style={{ color: readableColor(r.color), borderColor: on ? readableColor(r.color) : `color-mix(in srgb, ${readableColor(r.color)} 45%, transparent)`, background: `color-mix(in srgb, ${readableColor(r.color)} ${on ? 22 : 8}%, transparent)` }}>
+                                <span className="w-2 h-2 rounded-full" style={{ background: r.color }} />{r.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     <div className={sec}>

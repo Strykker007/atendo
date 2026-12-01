@@ -443,7 +443,13 @@ em `campaign_group_targets`, saem pelo `GroupSender` com as mesmas travas e cont
 | `tagIds` | tem a tag fixa (📌) ou numa conversa dele |
 | `closingTagIds` + período | teve a tag escolhida num encerramento no período (padrão 30 dias) |
 | `lastOutcome` (+ período) | o **último** atendimento encerrado foi Comprou / Não comprou, e caiu no período |
+| `lastCloseReasonIds` (+ período) | o **último** atendimento encerrado teve um dos motivos escolhidos (combina com `lastOutcome`: os dois valem para o mesmo atendimento) |
 | `agentId` | tem conversa com o atendente ou o último encerramento foi dele |
+
+Os filtros do último atendimento (`lastOutcome`, `lastCloseReasonIds`) partem dos encerramentos do
+período que já batem (índice `tenantId, type, createdAt`) e só para esses contatos conferem se aquele foi
+o último (`distinct on` por contato). Não há subconsulta por contato da base inteira: no maior cliente,
+com 16,5 mil encerramentos, a consulta caiu de 1,46 s para 0,25 s, com o mesmo resultado.
 
 A lista é **materializada na criação** (`campaign_targets`): quem entrar no filtro depois não
 recebe um disparo já começado. A campanha nasce **rascunho**; iniciar é outro passo.
