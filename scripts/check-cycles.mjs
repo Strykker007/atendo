@@ -4,15 +4,21 @@
  * Ao resolver um ciclo, baixe a linha de base do pacote no mesmo commit.
  */
 import madge from 'madge';
+import { resolve } from 'node:path';
 
 const PACOTES = [
-  { nome: 'api', dir: 'apps/api/src', tsConfig: 'apps/api/tsconfig.json', ext: ['ts'], base: 7 },
-  { nome: 'web', dir: 'apps/web/src', tsConfig: 'apps/web/tsconfig.json', ext: ['ts', 'tsx'], base: 1 },
+  { nome: 'api', pkg: 'apps/api', ext: ['ts'], base: 7 },
+  { nome: 'web', pkg: 'apps/web', ext: ['ts', 'tsx'], base: 0 },
 ];
 
+const raiz = process.cwd();
 let falhou = false;
 for (const p of PACOTES) {
-  const res = await madge(p.dir, { fileExtensions: p.ext, tsConfig: p.tsConfig });
+  // de dentro do pacote: a resolução dos aliases do tsconfig (`@/...` no web) depende do cwd —
+  // rodando da raiz o madge não resolvia nenhum e o web parecia sem ciclos
+  process.chdir(resolve(raiz, p.pkg));
+  const res = await madge('src', { fileExtensions: p.ext, tsConfig: 'tsconfig.json' });
+  process.chdir(raiz);
   const ciclos = res.circular();
   for (const c of ciclos) console.log(` - [${p.nome}] ${c.join(' > ')}`);
   if (ciclos.length > p.base) {

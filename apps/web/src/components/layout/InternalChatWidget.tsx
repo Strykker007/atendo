@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useWidget } from '@/lib/internal-chat-store';
-import { askNotification, canAskNotification } from '@/lib/internal-alert';
+import { askNotification, canAskNotification } from '@/lib/browser-notification';
 import { ArrowLeft, BellRing, Check, ChevronDown, ChevronUp, Headset, LogOut, Plus, Reply, Send, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui/Toast';

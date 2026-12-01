@@ -7,7 +7,7 @@ import { REVIEW_KIND_LABEL, type ReviewAlertEvent } from '@atendo/shared';
 import { useUI } from '@/lib/store';
 import { playInternalSound, playTransferAlarm } from '@/lib/message-sound';
 import { openInternalChat, useWidget } from '@/lib/internal-chat-store';
-import { askNotification, canAskNotification } from '@/lib/internal-alert';
+import { askNotification, canAskNotification } from '@/lib/browser-notification';
 
 /** Atendimento transferido para quem está com o painel aberto (evento `transfer_alert`, só dele). */
 export interface TransferAlertEvent { conversationId: string; contactName: string; byName: string | null }

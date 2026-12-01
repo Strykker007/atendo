@@ -24,7 +24,3 @@ export function alertInternalMessage(m: { chatId: string; authorName: string; te
   const text = m.text.length > 160 ? `${m.text.slice(0, 157)}…` : m.text;
   pushInternalAlert(m.chatId, title, text);
 }
-
-/** Pode pedir permissão de notificação? (só com clique da pessoa) */
-export const canAskNotification = () => typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default';
-export const askNotification = () => Notification.requestPermission().catch(() => 'denied' as const);
