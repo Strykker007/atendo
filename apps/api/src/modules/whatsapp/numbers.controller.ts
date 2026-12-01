@@ -1,7 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ProviderRegistry } from './providers/provider.registry';
-import { ArrayMaxSize, IsArray, IsUUID, IsBoolean, IsEnum, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
-import { Prisma, SendDelayProfile, WhatsAppProvider as ProviderKind } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { SEND_LIMIT_LABEL, SEND_LIMIT_RANGES, type SendLimits } from '@atendo/shared';
 import { defaultSendDelay, sendDelayAllowed } from './sending-policy';
 import { warmupPhase } from './number-warmup';
@@ -23,75 +22,7 @@ import { phoneVariants } from '../conversations/phone-variants';
 import { evolutionClientConfig, type EvolutionNumberConfig } from './providers/evolution.provider';
 import { MetaProvider } from './providers/meta.provider';
 import { env } from '../../config/env';
-
-class CreateNumberDto {
-  @Matches(/^\+?[1-9]\d{7,14}$/) phone: string;
-  @IsString() label: string;
-  /** cor do canal no painel (#rrggbb) */
-  @IsOptional() @Matches(/^#[0-9a-fA-F]{6}$/) color?: string;
-  @IsEnum(ProviderKind) provider: ProviderKind;
-  @IsObject() config: Record<string, unknown>;
-}
-/** Fim da janela da Meta (cadastro incorporado): código de 30 s + ids que a janela devolveu. */
-class MetaSignupDto {
-  @IsString() @MaxLength(1024) code: string;
-  @Matches(/^\d{5,25}$/) wabaId: string;
-  /** coexistência: a janela pode devolver só a WABA */
-  @IsOptional() @Matches(/^\d{5,25}$/) phoneNumberId?: string;
-  @IsString() @MaxLength(60) label: string;
-  /** manter o número no aplicativo WhatsApp Business do celular (coexistência) */
-  @IsOptional() @IsBoolean() coexist?: boolean;
-  @IsOptional() @Matches(/^#[0-9a-fA-F]{6}$/) color?: string;
-  /** portfólio escolhido na janela (`business_id` do evento FINISH); sem ele, o dono da WABA */
-  @IsOptional() @Matches(/^\d{5,25}$/) businessId?: string;
-}
-class MetaRequestCodeDto {
-  @IsEnum(['SMS', 'VOICE']) method: 'SMS' | 'VOICE';
-}
-class MetaVerifyCodeDto {
-  @Matches(/^\d{6}$/, { message: 'O código tem 6 números.' }) code: string;
-}
-class SwitchProviderDto {
-  @IsEnum(ProviderKind) provider: ProviderKind;
-  @IsObject() config: Record<string, unknown>;
-}
-class NumberReceiversDto {
-  @IsArray() @ArrayMaxSize(500) @IsUUID('4', { each: true }) userIds!: string[];
-}
-
-class UpdateNumberDto {
-  @IsOptional() @IsString() @MaxLength(60) label?: string;
-  @IsOptional() @Matches(/^#[0-9a-fA-F]{6}$/) color?: string;
-  @IsOptional() @IsBoolean() isActive?: boolean;
-  /** reservado: só quem tem o número marcado em Equipe enxerga (docs/18-perfis-de-acesso.md#número-reservado). Só o admin da conta */
-  @IsOptional() @IsBoolean() reserved?: boolean;
-  /** departamento em que as conversas do número nascem (docs/departamentos.md#departamento-do-número); null tira. Só o admin da conta */
-  @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() defaultDepartmentId?: string | null;
-  /** proteção contra bloqueio: ritmo de envio e teto diário */
-  @IsOptional() @IsEnum(SendDelayProfile) sendDelay?: SendDelayProfile;
-  @IsOptional() @IsInt() @Min(0) @Max(100_000) sendDailyLimit?: number;
-  /** teto de transmissão por 24h (QR Code) — dono do sistema */
-  @IsOptional() @IsInt() @Min(0) @Max(5_000) campaignDailyLimit?: number;
-  /** `true` encerra o aquecimento (chip antigo que só é novo no Atendo). Não dá para religar. */
-  @IsOptional() @IsBoolean() endWarmup?: boolean;
-  /** limites da fila de envio (`Partial<SendLimits>`); campo ausente/null = padrão do provider. null limpa tudo */
-  @IsOptional() @IsObject() sendLimits?: Partial<SendLimits> | null;
-  /**
-   * Custo mensal desta linha (servidor, chip, taxa do provider). É o que faz a margem por
-   * cliente deixar de ser chute. Só o dono do sistema altera — para o cliente, o custo da
-   * operação não é informação dele, e deixá-lo editável permitiria "zerar" o próprio custo.
-   */
-  @IsOptional() @IsNumber() @Min(0) @Max(99_999) infraCostMonth?: number;
-}
-
-class ConnectDto {
-  /** reconectar mesmo durante a pausa após queda forçada (o usuário confirmou o risco) */
-  @IsOptional() @IsBoolean() force?: boolean;
-}
-
-class CallMutesDto {
-  @IsArray() @ArrayMaxSize(200) @IsUUID('all', { each: true }) numberIds: string[];
-}
+import { CallMutesDto, ConnectDto, CreateNumberDto, MetaRequestCodeDto, MetaSignupDto, MetaVerifyCodeDto, NumberReceiversDto, SwitchProviderDto, UpdateNumberDto } from './numbers.dto';
 
 @Controller('numbers')
 @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
