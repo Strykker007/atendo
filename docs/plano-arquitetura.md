@@ -52,6 +52,23 @@ consulta esquecida vaza dado entre clientes.
 | `reports/reports.module.ts` | 1.033 | controller, service, construtores de SQL (com teste) |
 | `budgets`, `tenants`, `internal-chat` (`*.module.ts` com tudo junto) | 560–760 | controller + service + module em arquivos separados |
 
+### Mapa do módulo de conversas (depois da Fase 2)
+
+| Service | Responsabilidade |
+|---|---|
+| `ConversationsService` | núcleo: canal/número da conversa, envio (painel, sistema, campanha), contato frio, encaminhar, reenviar, template |
+| `ConversationStartService` | nova conversa pelo painel (orquestra os outros) |
+| `ConversationAssignmentService` | assumir, tomar, fila, transferir, devolver, redistribuir, departamento |
+| `ConversationLifecycleService` | status (encerrar/reabrir), encerrar em massa e pelo fluxo, pausa do robô |
+| `ConversationQueryService` | lista/abas/busca, contadores, mensagens, histórico, lida/não lida |
+| `ConversationTagsService` | tags da conversa e do contato |
+| `ConversationNotesService` | notas internas |
+| `MessageActionsService` | reagir, apagar, editar, mídia, limpar histórico, excluir conversa |
+| `MessagePresenter` | linha do banco → payload do navegador |
+| `conversation-events.ts` / `conversation-viewer.ts` / `conversation-selects.ts` | registro de evento, quem pede, seletores e regra de conversa livre |
+
+Testes montam os services por dependência nomeada (`test/helpers/`), para a ordem do construtor não importar.
+
 ## Fase 3 — Ciclos entre módulos
 
 13 `forwardRef` (whatsapp ↔ conversations ↔ flows ↔ scheduling). Entrada de mensagem passa a
@@ -76,7 +93,7 @@ e migra os dados; numa versão seguinte os filtros passam a usar só `mode`.
 |---|---|
 | 0 | **feita (01/12)**: lint no CI (API ganhou ESLint de verdade — o script existia sem o pacote), `max-lines` (aviso), `pnpm cycles` com linha de base 8, testes isolados do `.env` local e 4 testes desatualizados corrigidos. Pendente: Vitest no web |
 | 1 | a fazer |
-| 2 | a fazer |
+| 2 | em andamento. **conversations.service.ts: 2.658 → 839 linhas**, dividido em `MessagePresenter`, `MessageActionsService`, `ConversationNotesService`, `ConversationTagsService`, `ConversationQueryService`, `ConversationLifecycleService`, `ConversationAssignmentService`, `ConversationStartService` (núcleo de envio/canal fica no `ConversationsService`). Camadas: start → (núcleo, atribuição, ciclo de vida); atribuição → núcleo; núcleo → ciclo de vida, notas; nenhum ciclo. Faltam: inbound.service, flow-engine, reports, ChatPane e os `*.module.ts` com tudo junto |
 | 3 | a fazer |
 | 4 | a fazer |
 | 5 | parcial: miniatura não é mais gravada; índice sem uso removido |
