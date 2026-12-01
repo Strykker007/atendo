@@ -3,7 +3,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import type { Conversation, FlowRun, Message, WhatsAppNumber } from '@prisma/client';
-import { CONTENT_MAX_DELAY_SEC, DEPARTMENT_NONE, MAX_FLOW_HOPS, START_MAX_DELAY_SEC, RETRIES_EXHAUSTED_HANDLE, REPLY_TIMEOUT_HANDLE, WEBHOOK_ERROR_HANDLE, normalizeContent, parseMoneyText, tagScopeOf, type ContentItem, type FlowDefinition, type FlowNode, type FlowTrigger } from '@atendo/shared';
+import { DEPARTMENT_NONE, MAX_FLOW_HOPS, START_MAX_DELAY_SEC, RETRIES_EXHAUSTED_HANDLE, REPLY_TIMEOUT_HANDLE, WEBHOOK_ERROR_HANDLE, normalizeContent, parseMoneyText, tagScopeOf, type FlowDefinition, type FlowNode, type FlowTrigger } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
 import { ConversationsService } from '../conversations/conversations.service';
@@ -25,38 +25,18 @@ import { SurveyRunnerService } from '../satisfaction/survey-runner.service';
 import { TicketsService } from '../tickets/tickets.service';
 import { TenantSettingsService } from '../tenants/tenant-settings.service';
 import { SchedulesService } from '../tenants/schedules.service';
-import type { ScheduleNow } from '../tenants/schedule-clock';
 import { planInbound } from './hours-gate';
 import { pickWeighted } from './distribution';
 import { pickDefaultFlow, type InboundSituation } from './default-flows';
 import { planejarRetomada } from './flow-pause';
 import { mergedItem, quickTextRun } from './content-merge';
-import { warmupPhase } from '../whatsapp/number-warmup';
 import { ConversationLifecycleService } from '../conversations/conversation-lifecycle.service';
 import { ConversationAssignmentService } from '../conversations/conversation-assignment.service';
 import { FlowStepsService } from './flow-steps.service';
 import { FlowOutputService } from './flow-output.service';
+import { type AiRetryJob, type BotUnpauseJob, type FlowJob, QUEUE_FLOWS, type ReplyTimeoutJob, contentDelaySec } from './flow-jobs';
+import { AutoReply, AutoReplyService } from './flow-auto-reply.service';
 
-export const QUEUE_FLOWS = 'flows';
-/** `until` (ISO, opcional): só vale se o run ainda espera com esse `waitUntil` — o job reagendado ao continuar uma pausa não pode adiantar outra espera. */
-export interface FlowResumeJob { runId: string; until?: string }
-/** Fim automático da pausa do robô. `pausedAt` (ISO) identifica a pausa: pausar de novo invalida o job antigo. */
-export interface BotUnpauseJob { conversationId: string; tenantId: string; pausedAt: string }
-/**
- * Tempo limite de resposta (Salvar/Menu). `until` (ISO) identifica a espera: só vale se o run
- * ainda está esperando no mesmo nó com o mesmo `waitUntil` — resposta, nova tentativa ou parada
- * no meio tornam o job antigo inofensivo.
- */
-export interface ReplyTimeoutJob { runId: string; nodeId: string; until: string }
-/** Intervalo entre mensagens automáticas (boas-vindas, faixa de horário): o resto da sequência, já interpolado. */
-/** `waited`: o atraso do 1º item já foi esperado (vira só piso desde a entrega anterior). */
-export interface AutoContentJob { conversationId: string; items: ContentItem[]; waited?: boolean }
-/**
- * Nova tentativa do bloco Agente quando a IA está no limite do plano grátis (docs/15-ia.md#gemini-e-o-plano-grátis).
- * `token` = `vars._aiRetry`: só vale se o run ainda espera no mesmo nó e ninguém rodou o agente nesse meio-tempo.
- */
-export interface AiRetryJob { runId: string; nodeId: string; token: string }
-export type FlowJob = FlowResumeJob | BotUnpauseJob | ReplyTimeoutJob | AutoContentJob | AiRetryJob;
 
 const AI_RETRY_VAR = '_aiRetry';
 const AI_RETRY_N_VAR = '_aiRetryN';
@@ -65,8 +45,6 @@ const AI_RETRY_MAX = 5;
 /** espera máxima por tentativa: mais que isso (ex.: cota do dia) entrega para a equipe */
 const AI_RETRY_MAX_WAIT_MS = 5 * 60_000;
 
-/** Atraso antes de um item do Conteúdo, em segundos (0 a CONTENT_MAX_DELAY_SEC). */
-const contentDelaySec = (it: ContentItem) => Math.min(CONTENT_MAX_DELAY_SEC, Math.max(0, Number(it.delay) || 0));
 
 const CLOSED_REASON = 'conversa encerrada';
 type JobConv = { botPausedAt: Date | null; botPausedUntil: Date | null; status: string };
@@ -115,6 +93,7 @@ export class FlowEngineService {
     @Inject(forwardRef(() => TicketsService)) private readonly tickets: TicketsService,
     private readonly output: FlowOutputService,
     private readonly steps: FlowStepsService,
+    private readonly autoReplies: AutoReplyService,
   ) {}
 
   // ---------- entrada ----------
@@ -282,7 +261,7 @@ export class FlowEngineService {
       hoursSinceLastMessage: situation?.hoursSinceLastMessage,
     });
 
-    const auto = new AutoReply(this, conversation, now);
+    const auto = new AutoReply(this.autoReplies, conversation, now, (flowId, conversationId) => this.startBandFlow(flowId, conversationId));
     if (plan.welcome) await auto.welcome();
     if (plan.notifyFirst && (await auto.band()) === 'flow') return; // o fluxo da faixa assumiu
     await auto.flush();
@@ -324,79 +303,9 @@ export class FlowEngineService {
     return !!(await this.start(flow.id, conversation.id));
   }
 
-  /**
-   * Resposta da faixa de horário (mensagem ou fluxo), **uma vez por conversa a cada período** da
-   * faixa: a conversa guarda a chave do período (`scheduleNoticeKey`) e o update condicional
-   * garante uma só mesmo com duas mensagens chegando juntas. Devolve o que foi feito.
-   */
-  async claimBandNotice(conversation: Conversation, now: ScheduleNow): Promise<{ kind: 'flow'; flowId: string } | { kind: 'message'; items: ContentItem[] } | null> {
-    const band = now.band;
-    if (band.behavior === 'normal') return null;
-    let flowId: string | null = null;
-    if (band.reply === 'flow') {
-      const flow = band.flowId ? await this.prisma.flow.findFirst({ where: { id: band.flowId, tenantId: conversation.tenantId, isActive: true }, select: { id: true } }) : null;
-      if (!flow) {
-        this.log.warn(`Fluxo da faixa "${band.name}" (tenant ${conversation.tenantId}) não existe ou está inativo`);
-        return null;
-      }
-      flowId = flow.id;
-    } else if (!band.items.length) return null;
-    const claimed = await this.prisma.conversation.updateMany({
-      where: { id: conversation.id, OR: [{ scheduleNoticeKey: null }, { scheduleNoticeKey: { not: now.periodKey } }] },
-      data: { scheduleNoticeKey: now.periodKey },
-    });
-    if (!claimed.count) return null;
-    return flowId ? { kind: 'flow', flowId } : { kind: 'message', items: band.items };
-  }
-
-  /**
-   * Mensagens automáticas (boas-vindas, resposta da faixa) fora de um fluxo: textos já
-   * interpolados, enviados em ordem; intervalo entre mensagens vira job `auto-content`.
-   * Não cria FlowRun — não aparece em execuções de fluxo.
-   */
-  async deliverAuto(conversationId: string, items: ContentItem[], waited = false) {
-    const juntar = await this.warming(conversationId);
-    for (let i = 0; i < items.length; i++) {
-      const gap = i > 0 || waited ? contentDelaySec(items[i]) : 0;
-      if (gap > 0 && !(waited && i === 0)) {
-        await this.queue.add('auto-content', { conversationId, items: items.slice(i), waited: true }, { delay: gap * 1000, removeOnComplete: true });
-        return;
-      }
-      const n = juntar ? quickTextRun(items, i) : 1;
-      await this.output.sendItem(conversationId, mergedItem(items, i, n), null, gap * 1000).catch((err) => {
-        this.log.warn(`Mensagem automática não enviada: ${err instanceof Error ? err.message : err}`);
-      });
-      i += n - 1;
-    }
-  }
-
-  /** O número da conversa está em aquecimento (QR recém-lido)? Aí textos seguidos saem juntos (content-merge.ts). */
-  private async warming(conversationId: string) {
-    const c = await this.prisma.conversation.findUnique({ where: { id: conversationId }, select: { number: { select: { provider: true, sessionStartedAt: true } } } });
-    return !!c && !!warmupPhase(c.number);
-  }
-
-  /** Job do intervalo entre mensagens automáticas. */
-  autoContent(job: AutoContentJob) {
-    return this.deliverAuto(job.conversationId, job.items, job.waited);
-  }
-
   /** Inicia o fluxo da faixa (chamado por `AutoReply`). */
   startBandFlow(flowId: string, conversationId: string) {
     return this.start(flowId, conversationId);
-  }
-
-  nextWelcome(tenantId: string) {
-    return this.tenantSettings.nextWelcome(tenantId);
-  }
-
-  /** Contexto das variáveis das respostas automáticas (boas-vindas/faixa). */
-  async autoReplyCtx(conversation: Conversation, vars: Record<string, string>) {
-    return this.interpolation.context(conversation.tenantId, await this.contactOf(conversation), vars);
-  }
-
-  contactOf(conversation: Conversation) {
-    return this.prisma.contact.findUniqueOrThrow({ where: { id: conversation.contactId } });
   }
 
   /** Job de "Aguardar" (ou do intervalo entre mensagens do Conteúdo) venceu. */
@@ -503,7 +412,7 @@ export class FlowEngineService {
           case 'message': {
             const items = normalizeContent(node.data);
             const resumeAt = contentCursor(vars, node.id);
-            const juntar = await this.warming(run.conversationId);
+            const juntar = await this.autoReplies.warming(run.conversationId);
             let paused = false;
             for (let i = resumeAt ?? 0; i < items.length; i++) {
               // intervalo antes da mensagem i (vale também na primeira; a retomada já esperou)
@@ -941,51 +850,3 @@ export class FlowEngineService {
   }
 }
 
-/**
- * Boas-vindas + resposta da faixa de uma mensagem recebida, numa sequência só: a resposta da
- * faixa entra depois das boas-vindas com pelo menos 1 s de intervalo (ordem de chegada).
- * Variáveis: `{{contact.*}}`, `{{empresa}}`, `{{saudacao}}`, `{{faixa}}`, `{{proxima_abertura}}`.
- */
-class AutoReply {
-  private items: ContentItem[] = [];
-  private ctx?: InterpolateCtx;
-  constructor(private readonly engine: FlowEngineService, private readonly conv: Conversation, private readonly now: ScheduleNow) {}
-
-  private async push(items: ContentItem[]) {
-    this.ctx ??= await this.engine.autoReplyCtx(this.conv, { faixa: this.now.band.name, proxima_abertura: this.now.nextOpenLabel });
-    const ctx = this.ctx;
-    items.forEach((it, i) => {
-      const delay = i === 0 && this.items.length ? Math.max(1, Number(it.delay) || 0) : it.delay;
-      this.items.push({ ...it, text: it.text ? interpolate(it.text, ctx) : it.text, delay });
-    });
-  }
-
-  async welcome() {
-    const w = await this.engine.nextWelcome(this.conv.tenantId);
-    if (w) await this.push(w.items);
-  }
-
-  /** Resposta da faixa, se ainda não saiu neste período. Fluxo: envia o que estiver pendente e inicia o fluxo. */
-  async band(): Promise<'flow' | 'message' | null> {
-    const r = await this.engine.claimBandNotice(this.conv, this.now);
-    if (!r) return null;
-    if (r.kind === 'message') {
-      await this.push(r.items);
-      return 'message';
-    }
-    await this.flush();
-    try {
-      await this.engine.startBandFlow(r.flowId, this.conv.id);
-      return 'flow';
-    } catch {
-      return null;
-    }
-  }
-
-  async flush() {
-    if (!this.items.length) return;
-    const items = this.items;
-    this.items = [];
-    await this.engine.deliverAuto(this.conv.id, items);
-  }
-}
