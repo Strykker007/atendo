@@ -2689,6 +2689,9 @@ model ScheduledMessage {
   mediaType      String?
   mediaName      String?
   mediaMime      String?
+  /// template aprovado (API oficial): `TemplateChoice` (nome, idioma, valores com {{variáveis}}),
+  /// conferido na Meta e preenchido na hora do envio. Com template, `content` é só a prévia
+  template       Json?
   scheduledFor   DateTime
   status         ScheduledMessageStatus @default(pending)
   error          String?

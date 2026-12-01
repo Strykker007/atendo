@@ -112,6 +112,7 @@ export function NodePanel({ node, onChange, onDelete, vars }: { node: FlowNode; 
             items={normalizeContent(node.data)}
             vars={vars}
             delayFirst
+            allowTemplate
             // primeira edição de um bloco antigo grava no formato novo (`items`) e apaga os campos soltos
             onChange={(items) => set({ items, text: undefined, mediaKey: undefined, mediaType: undefined, mediaName: undefined })}
           />

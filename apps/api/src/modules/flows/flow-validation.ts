@@ -128,18 +128,23 @@ function conditionErrors(n: Extract<FlowNode, { type: 'condition' }>): string[] 
 function contentErrors(n: Extract<FlowNode, { type: 'message' }>): string[] {
   const items = normalizeContent(n.data);
   if (!items.length) return [`"Conteúdo" (${n.id}) está vazio.`];
-  return contentItemErrors(items, `"Conteúdo" (${n.id})`, !!(n.data as { _reconfig?: unknown })._reconfig);
+  return contentItemErrors(items, `"Conteúdo" (${n.id})`, !!(n.data as { _reconfig?: unknown })._reconfig, true);
 }
 
 /**
  * Regras de cada mensagem no formato do Conteúdo. Também usada nas mensagens automáticas
  * (faixas de horário e boas-vindas). `reconfig`: anexo que saiu na importação não trava o salvar.
  */
-export function contentItemErrors(items: ContentItem[], where: string, reconfig = false): string[] {
+export function contentItemErrors(items: ContentItem[], where: string, reconfig = false, allowTemplate = false): string[] {
   const out: string[] = [];
   items.forEach((it, i) => {
     const name = `${where}, mensagem ${i + 1}`;
-    if (it.kind === 'text') {
+    if (it.kind === 'template') {
+      // só nos fluxos: mensagem automática sai sempre dentro da janela (o contato acabou de escrever)
+      if (!allowTemplate) out.push(`${name}: template só existe nos fluxos.`);
+      else if (!it.template?.name || !it.template.language) out.push(`${name}: escolha o template.`);
+      else if (!it.templateNumberId && !reconfig) out.push(`${name}: escolha o número oficial do template.`);
+    } else if (it.kind === 'text') {
       if (!it.text?.trim()) out.push(`${name}: o texto está vazio.`);
     } else if (!it.mediaKey) {
       if (!reconfig) out.push(`${name}: envie o arquivo.`);
