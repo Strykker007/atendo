@@ -1,5 +1,5 @@
 import { ArrayMaxSize, IsArray, IsUUID, IsBoolean, IsEnum, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
-import { SendDelayProfile, WhatsAppProvider as ProviderKind } from '@prisma/client';
+import { NumberAttendanceMode, SendDelayProfile, WhatsAppProvider as ProviderKind } from '@prisma/client';
 import { type SendLimits } from '@atendo/shared';
 
 export class CreateNumberDto {
@@ -42,8 +42,15 @@ export class NumberReceiversDto {
   @IsArray() @ArrayMaxSize(500) @IsUUID('4', { each: true }) userIds!: string[];
 }
 
+/** Modo de atendimento em todos os números da conta (docs/contatos-isentos.md#modo-do-número). */
+export class AttendanceModeAllDto {
+  @IsEnum(NumberAttendanceMode) attendanceMode!: NumberAttendanceMode;
+}
+
 export class UpdateNumberDto {
   @IsOptional() @IsString() @MaxLength(60) label?: string;
+  /** modo de atendimento (docs/contatos-isentos.md#modo-do-número). Só o admin da conta */
+  @IsOptional() @IsEnum(NumberAttendanceMode) attendanceMode?: NumberAttendanceMode;
   @IsOptional() @Matches(/^#[0-9a-fA-F]{6}$/) color?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
   /** reservado: só quem tem o número marcado em Equipe enxerga (docs/18-perfis-de-acesso.md#número-reservado). Só o admin da conta */

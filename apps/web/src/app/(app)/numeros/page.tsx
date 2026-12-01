@@ -11,6 +11,7 @@ import { SendingCard } from '@/components/numbers/SendingCard';
 import { MetaBusinessLine } from '@/components/numbers/MetaBusinessLine';
 import { MetaRegistrationNotice } from '@/components/numbers/MetaRegistrationNotice';
 import { NumberReceivers } from '@/components/numbers/NumberReceivers';
+import { AttendanceModeAll, NumberAttendanceModeSelect } from '@/components/numbers/AttendanceMode';
 import { QrModal } from '@/components/numbers/QrModal';
 import { ConfirmDialog } from '@/components/ui/Confirm';
 import { NUMBER_PALETTE } from '@/components/chat/ChannelBadge';
@@ -140,6 +141,9 @@ export default function NumerosPage() {
           {podeGerenciar && <Button onClick={() => setCreating(true)} disabled={max != null && count >= max} icon={<Plus size={16} />}>Novo número</Button>}
         </header>
 
+        {/* modo de atendimento em todos os números de uma vez (docs/contatos-isentos.md#modo-do-número) */}
+        {podeReservar && (numbers.data?.length ?? 0) > 1 && <AttendanceModeAll />}
+
         {numbers.isLoading && <SkeletonCards count={2} />}
         {numbers.data?.length === 0 && (
           <div className="rounded-2xl border border-dashed border-line bg-panel p-12 text-center text-muted">
@@ -201,6 +205,8 @@ export default function NumerosPage() {
                     <span className="w-full text-muted">Toda conversa que entra por este número já nasce neste departamento (o filtro por departamento passa a funcionar). Transferir para outro continua valendo.</span>
                   </label>
                 )}
+                {/* modo de atendimento (docs/contatos-isentos.md#modo-do-número) */}
+                {podeReservar && <NumberAttendanceModeSelect number={n} />}
                 {/* quem recebe atendimento automático (docs/distribuicao-por-numero.md) */}
                 {podeReservar && <NumberReceivers number={n} />}
 

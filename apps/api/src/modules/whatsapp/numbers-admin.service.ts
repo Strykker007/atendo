@@ -18,8 +18,10 @@ import { phoneVariants } from '../conversations/phone-variants';
 import { evolutionClientConfig, type EvolutionNumberConfig } from './providers/evolution.provider';
 import { MetaProvider } from './providers/meta.provider';
 import { env } from '../../config/env';
-import { CallMutesDto, ConnectDto, CreateNumberDto, MetaRequestCodeDto, MetaSignupDto, MetaVerifyCodeDto, NumberReceiversDto, SwitchProviderDto, UpdateNumberDto } from './numbers.dto';
+import { CallMutesDto, ConnectDto, CreateNumberDto, MetaRequestCodeDto, MetaSignupDto, MetaVerifyCodeDto, NumberReceiversDto, SwitchProviderDto, UpdateNumberDto, AttendanceModeAllDto } from './numbers.dto';
 import { Injectable } from '@nestjs/common';
+import { ConversationsGateway } from '../conversations/conversations.gateway';
+import { reapplyMode } from '../ignored-contacts/ignored-contacts';
 
 /** Só as chaves conhecidas, dentro da faixa — o resto 400. Guardar lixo faria o worker cair no padrão sem ninguém saber. */
 function cleanSendLimits(input: Partial<SendLimits>): Partial<SendLimits> {
@@ -49,13 +51,15 @@ export class NumbersAdminService {
     private readonly permissions: PermissionsService,
     private readonly registry: ProviderRegistry,
     private readonly meta: MetaProvider,
+  
+    private readonly gateway: ConversationsGateway,
   ) {}
 
   async list(user: AuthUser) {
     const rows = await this.prisma.whatsAppNumber.findMany({
       // quem só atende alguns números (ex.: portaria) nem vê os outros — nem no filtro "Todos os números"
       where: { tenantId: user.tenantId, deletedAt: null, ...(numberFilter(user) && { id: numberFilter(user) }) },
-      select: { id: true, phone: true, label: true, color: true, provider: true, status: true, isActive: true, createdAt: true, waRemovedAt: true, waRemovedCount: true, reconnectBlockedUntil: true, sessionStartedAt: true, receiveStalledAt: true, syncStartedAt: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, warmupStartedAt: true, infraCostMonth: true, scheduleId: true, companyId: true, reserved: true, defaultDepartmentId: true, receivers: { select: { userId: true } } },
+      select: { id: true, phone: true, label: true, color: true, provider: true, status: true, isActive: true, createdAt: true, waRemovedAt: true, waRemovedCount: true, reconnectBlockedUntil: true, sessionStartedAt: true, receiveStalledAt: true, syncStartedAt: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, warmupStartedAt: true, infraCostMonth: true, scheduleId: true, companyId: true, reserved: true, attendanceMode: true, defaultDepartmentId: true, receivers: { select: { userId: true } } },
       orderBy: { createdAt: 'asc' },
     });
     // fase do aquecimento calculada aqui: a regra fica num lugar só (number-warmup.ts).
@@ -178,6 +182,10 @@ export class NumbersAdminService {
     const { infraCostMonth, sendLimits, endWarmup, sendDelay, sendDailyLimit, campaignDailyLimit, ...resto } = dto;
     // reservar decide quem enxerga o número: é do admin da conta, não de quem só configura conexão
     if (dto.reserved !== undefined && user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta reserva números.');
+    if (dto.attendanceMode !== undefined && user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta muda o modo de atendimento.');
+    const modoAntes = dto.attendanceMode !== undefined
+      ? (await this.prisma.whatsAppNumber.findFirst({ where: { id, tenantId: user.tenantId }, select: { attendanceMode: true } }))?.attendanceMode
+      : undefined;
     if (dto.defaultDepartmentId !== undefined) {
       if (user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta define o departamento do número.');
       // departamento de outro cliente não entra: o id vem do corpo da requisição
@@ -209,7 +217,7 @@ export class NumbersAdminService {
     const saved = await this.prisma.whatsAppNumber.update({
       where: { id, tenantId: user.tenantId, deletedAt: null },
       data: { ...resto, ...doDono },
-      select: { id: true, label: true, color: true, isActive: true, reserved: true, defaultDepartmentId: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, infraCostMonth: true, warmupStartedAt: true },
+      select: { id: true, label: true, color: true, isActive: true, reserved: true, attendanceMode: true, defaultDepartmentId: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, infraCostMonth: true, warmupStartedAt: true },
     });
     // quem enxerga o número mudou: vale na próxima requisição, não daqui a 15 s
     // reservado e departamento do número mudam quem enxerga o número (docs/departamentos.md#hierarquia)
@@ -219,8 +227,33 @@ export class NumbersAdminService {
     if (dto.defaultDepartmentId) {
       await this.prisma.conversation.updateMany({ where: { tenantId: user.tenantId, numberId: id, departmentId: null }, data: { departmentId: dto.defaultDepartmentId } });
     }
+    if (dto.attendanceMode !== undefined && dto.attendanceMode !== modoAntes) await this.reaplicarModo(user.tenantId, [id]);
     return saved;
   }
+  /**
+   * Mesmo modo de atendimento em todos os números da conta, de uma vez
+   * (docs/contatos-isentos.md#modo-do-número). Só o admin da conta.
+   */
+  async attendanceModeAll(user: AuthUser, dto: AttendanceModeAllDto) {
+    if (user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta muda o modo de atendimento.');
+    const alvo = await this.prisma.whatsAppNumber.findMany({ where: { tenantId: user.tenantId, deletedAt: null, attendanceMode: { not: dto.attendanceMode } }, select: { id: true } });
+    if (!alvo.length) return { updated: 0 };
+    const ids = alvo.map((n) => n.id);
+    await this.prisma.whatsAppNumber.updateMany({ where: { id: { in: ids }, tenantId: user.tenantId }, data: { attendanceMode: dto.attendanceMode } });
+    await this.reaplicarModo(user.tenantId, ids);
+    return { updated: ids.length };
+  }
+
+  /**
+   * Reaplica o modo às conversas ABERTAS dos números (Aguardando/Atendendo). As encerradas seguem o
+   * modo novo quando o contato voltar a falar: abrir dezenas de milhares de encerradas de uma vez
+   * pesaria no banco e não muda nada na tela (a lista sem abas mostra todas).
+   */
+  private async reaplicarModo(tenantId: string, numberIds: string[]) {
+    const alteradas = await reapplyMode(this.prisma, tenantId, { numberId: { in: numberIds }, status: { not: 'closed' } });
+    for (const c of alteradas) this.gateway.emitConversation(tenantId, c);
+  }
+
 
   /**
    * Quem recebe atendimento automático deste número (docs/distribuicao-por-numero.md). Lista vazia =

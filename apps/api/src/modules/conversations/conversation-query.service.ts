@@ -8,7 +8,7 @@ import { departmentWhere } from '../auth/department-scope';
 import { textSearch } from '../../common/text-search';
 import { MESSAGE_INCLUDE, MessagePresenter } from './message-presenter';
 import { may, type Viewer } from './conversation-viewer';
-import { LIST_INCLUDE, LIVRE } from './conversation-selects';
+import { LIST_INCLUDE, LIVRE, NUMERO_LIVRE, VISAO_LIVRE } from './conversation-selects';
 
 /** Mensagens por página no chat — igual a `PAGINA_MENSAGENS` do front (página menor = começo da conversa). */
 export const MESSAGES_PAGE = 50;
@@ -81,19 +81,21 @@ export class ConversationQueryService {
     // posse. Não com filtro de consultor/desfecho (livre não tem nenhum dos dois)
     // "Gera ticket" (filtro da lista) tira os isentos: as livres também saem, porque toda livre é isenta
     const comLivres = !q.free && !q.ticket && q.status === 'in_progress' && !q.assigneeId && !q.lastOutcome && !q.closeReasonId;
-    const fila: Prisma.ConversationWhereInput = { ...(q.status && { status: q.status }), ...ownership, NOT: LIVRE, ...(q.ticket && { ticketExempt: false }) };
+    const fila: Prisma.ConversationWhereInput = { ...(q.status && { status: q.status }), ...ownership, NOT: [LIVRE, NUMERO_LIVRE], ...(q.ticket && { ticketExempt: false }) };
     const where: Prisma.ConversationWhereInput = {
       tenantId,
       // número excluído: as conversas ficam guardadas para voltar quando ele for recadastrado
       number: { deletedAt: null },
       // visão "Livres": só os contatos isentos de ticket, em qualquer status (docs/contatos-isentos.md)
       // com as livres, fila OU livre vai no AND abaixo (junto do departamento: dois OR no mesmo nível se sobrescreveriam)
-      ...(q.free ? { ticketExempt: true } : comLivres ? {} : fila),
+      // número em modo livre (docs/contatos-isentos.md#modo-do-número) entra inteiro, em qualquer
+      // status: a tela dele não tem abas, então as encerradas de antes do modo também aparecem
+      ...(q.free || comLivres ? {} : fila),
       ...(q.origin && { origin: q.origin }),
       // o número pedido é interseccionado com o escopo do usuário; `null` = pediu um número
       // que ele não opera, e aí a lista vem vazia em vez de ignorar o pedido
       ...(scoped === null ? { numberId: '-' } : scoped !== undefined ? { numberId: scoped } : {}),
-      ...((dept || comLivres) && { AND: [...(comLivres ? [{ OR: [fila, LIVRE] }] : []), ...(dept ? [dept] : [])] }),
+      ...((dept || comLivres || q.free) && { AND: [...(q.free ? [VISAO_LIVRE] : []), ...(comLivres ? [{ OR: [fila, LIVRE] }] : []), ...(dept ? [dept] : [])] }),
       // tag da conversa OU tag do contato
       ...(q.tagIds?.length && { OR: [{ tags: { some: { tagId: { in: q.tagIds } } } }, { contact: { tags: { some: { tagId: { in: q.tagIds } } } } }] }),
       // nome/e-mail/telefone do contato, sem acento e por palavras (common/text-search.ts)
@@ -132,13 +134,13 @@ export class ConversationQueryService {
     // conversa livre (grupo, aberta sem dono) não é fila: conta só na aba "Livres". Contato
     // isento conta nas abas como qualquer atendimento (relatório é que não o vê)
     // com o filtro "Gera ticket", as abas contam só quem abre atendimento
-    const base: Prisma.ConversationWhereInput = { ...escopo, NOT: LIVRE, ...(onlyTickets && { ticketExempt: false }) };
+    const base: Prisma.ConversationWhereInput = { ...escopo, NOT: [LIVRE, NUMERO_LIVRE], ...(onlyTickets && { ticketExempt: false }) };
     const [waiting, closed, mine, all, free] = await Promise.all([
       this.prisma.conversation.count({ where: { ...base, status: 'waiting' } }),
       this.prisma.conversation.count({ where: { ...base, status: 'closed' } }),
       this.prisma.conversation.count({ where: { ...base, status: 'in_progress', assigneeId: viewer.id } }),
       this.prisma.conversation.count({ where: { ...base, status: 'in_progress' } }),
-      this.prisma.conversation.count({ where: { ...escopo, ticketExempt: true } }),
+      this.prisma.conversation.count({ where: { ...escopo, AND: [VISAO_LIVRE] } }),
     ]);
     // atendente comum conta só as suas em atendimento; admin conta todas
     return { waiting, in_progress: may(viewer, 'conversations.view_all') ? all : mine, closed, in_progress_mine: mine, in_progress_all: all, free };

@@ -21,7 +21,7 @@ import { spin } from './spin';
 import { COLD_UNOFFICIAL_MESSAGE, claimColdContact, coldQuota, coldQuotaMessage, hasColdSlot, isWarm } from './cold-send';
 import { RedisService } from '../../common/redis/redis.service';
 import { buildCloseMessage, DEFAULT_CLOSE_TEXT } from './close-message';
-import { exemptMode, isTicketExempt } from '../ignored-contacts/ignored-contacts';
+import { conversationMode } from '../ignored-contacts/ignored-contacts';
 import { clip } from '../../common/clip';
 import { outboundMediaType } from './sticker';
 import { channelConversation, channelIdOf, lastInboundOn, type ChannelFields } from './channel';
@@ -123,11 +123,17 @@ export class ConversationsService {
    * Status de uma conversa NOVA aberta pelo painel conforme a lista de isentos: conversa livre já
    * nasce aberta e sem dono (docs/contatos-isentos.md#conversa-livre); o resto nasce em Aguardando.
    */
-  async novaConversaPorModo(tenantId: string, phone: string) {
-    const modo = await exemptMode(this.prisma, tenantId, phone);
+  async novaConversaPorModo(tenantId: string, phone: string, numberId: string) {
+    const { modo, freeReported } = await conversationMode(this.prisma, tenantId, phone, numberId);
     return modo === 'free'
-      ? { status: 'in_progress' as const, assigneeId: null, ticketExempt: true }
+      ? { status: 'in_progress' as const, assigneeId: null, ticketExempt: true, freeReported }
       : { status: 'waiting' as const, ticketExempt: modo !== 'none' };
+  }
+
+  /** Conversa criada já encerrada (envio pelo sistema): só as marcas do modo, sem mexer no status. */
+  private async isencaoDaEncerrada(tenantId: string, phone: string, numberId: string) {
+    const { modo, freeReported } = await conversationMode(this.prisma, tenantId, phone, numberId);
+    return { ticketExempt: modo !== 'none', freeReported };
   }
 
   async one(tenantId: string, id: string) {
@@ -426,7 +432,7 @@ export class ConversationsService {
         ? (await channelConversation(this.prisma, number, contactId, { tenantId })) ?? (await this.prisma.conversation.findFirst({ where: { tenantId, contactId, numberId: number.id }, orderBy: { lastMessageAt: 'desc' } }))
         : null;
       conv = (doNumero && (await this.prisma.conversation.findUnique({ where: { id: doNumero.id }, include: { number: { select: { provider: true } } } })))
-        || (await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, status: 'closed', closedAt: new Date(), ticketExempt: await isTicketExempt(this.prisma, tenantId, contact.phone) }, include: { number: { select: { provider: true } } } }));
+        || (await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, status: 'closed', closedAt: new Date(), ...(await this.isencaoDaEncerrada(tenantId, contact.phone, number.id)) }, include: { number: { select: { provider: true } } } }));
     }
     // aberta: pelo número de envio dela (docs/troca-de-numero.md)
     const canal = await this.comCanal(conv, via);
@@ -466,7 +472,7 @@ export class ConversationsService {
     await this.assertHasWhatsApp(contact.id, number.id, clean, opts?.checkPhone);
     let conv = (await channelConversation(this.prisma, number, contact.id, { tenantId }))
       ?? (await this.prisma.conversation.findFirst({ where: { contactId: contact.id, numberId: number.id }, orderBy: { lastMessageAt: 'desc' } }));
-    if (!conv) conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, status: 'closed', closedAt: new Date(), ticketExempt: await isTicketExempt(this.prisma, tenantId, contact.phone) } });
+    if (!conv) conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, status: 'closed', closedAt: new Date(), ...(await this.isencaoDaEncerrada(tenantId, contact.phone, number.id)) } });
     // conversa fechada: sendAsSystem exige aberta → abre, envia, fecha de novo (não polui a fila)
     if (conv.status === 'closed') await this.prisma.conversation.update({ where: { id: conv.id }, data: { status: 'in_progress' } });
     const m = await this.sendAsSystem(conv.id, text, undefined, undefined, { idempotencyKey: opts?.idempotencyKey, allowCold: opts?.allowCold, numberId: number.id });

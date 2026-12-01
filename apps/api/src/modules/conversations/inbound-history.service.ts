@@ -11,7 +11,7 @@ import { ConversationsGateway } from './conversations.gateway';
 import { ConversationsService } from './conversations.service';
 import { MESSAGE_INCLUDE, MessagePresenter } from './message-presenter';
 import { planoDaRecuperacao } from './gap-recovery-plan';
-import { exemptMode } from '../ignored-contacts/ignored-contacts';
+import { conversationMode } from '../ignored-contacts/ignored-contacts';
 import { rawForDb } from './slim-raw';
 import { channelConversation } from './channel';
 import { ConversationLifecycleService } from './conversation-lifecycle.service';
@@ -147,13 +147,13 @@ export class InboundHistoryService {
     if (!msgs.length) return null;
 
     // conversa livre: grupo, ou contato isento marcado "Conversa livre" (docs/contatos-isentos.md#conversa-livre)
-    const modo = contact.isGroup ? 'free' : await exemptMode(this.prisma, number.tenantId, contact.phone);
+    const { modo, freeReported } = contact.isGroup ? { modo: 'free' as const, freeReported: false } : await conversationMode(this.prisma, number.tenantId, contact.phone, number.id);
     const livre = modo === 'free';
     const isento = modo !== 'none';
     const plano = planoDaRecuperacao(conversation, livre, msgs);
     if (!conversation) {
       conversation = await this.prisma.conversation.create({
-        data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: plano.status ?? 'waiting', ticketExempt: isento },
+        data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: plano.status ?? 'waiting', ticketExempt: isento, freeReported },
       });
     } else if (plano.status && plano.status !== conversation.status) {
       // chat livre (grupo) fica sempre aberto e sem dono; o resto reabre como a entrada ao vivo

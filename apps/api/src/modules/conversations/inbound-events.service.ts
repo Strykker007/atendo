@@ -15,7 +15,7 @@ import { planRemoval } from '../whatsapp/number-removal';
 import { DEFINITIVE_CLOSE } from '../whatsapp/connection-events';
 import { decifrarEdicao, jidsDaOriginal, segredoDaOriginal } from '../whatsapp/providers/evolution-edit-crypto';
 import { warmupStartOnPair } from '../whatsapp/number-warmup';
-import { exemptMode } from '../ignored-contacts/ignored-contacts';
+import { conversationMode } from '../ignored-contacts/ignored-contacts';
 import { phoneVariants } from './phone-variants';
 import type { GroupEventPerson, InboundCall, InboundGroupEvent } from '../whatsapp/providers/provider.interface';
 import { acaoDoEvento, chaveDoEvento, telefoneLegivel, textoDoEvento } from './group-event';
@@ -183,11 +183,11 @@ export class InboundEventsService {
   private async registrarLigacao(number: WhatsAppNumber, c: InboundCall, phone: string, tentativa = 0): Promise<{ contact: Contact; conversationId: string }> {
     const contact = (await this.prisma.contact.findFirst({ where: { tenantId: number.tenantId, phone: { in: phoneVariants(phone) } } }))
       ?? (await this.contacts.createContact(number, phone));
-    const modo = contact.isGroup ? 'free' : await exemptMode(this.prisma, number.tenantId, contact.phone);
+    const { modo, freeReported } = contact.isGroup ? { modo: 'free' as const, freeReported: false } : await conversationMode(this.prisma, number.tenantId, contact.phone, number.id);
     const isento = modo !== 'none';
     let conversation = (await channelConversation(this.prisma, number, contact.id, { tenantId: number.tenantId }))
       ?? (await this.prisma.conversation.findFirst({ where: { numberId: number.id, contactId: contact.id }, orderBy: { lastMessageAt: 'desc' } }))
-      ?? (await this.prisma.conversation.create({ data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: 'waiting', ticketExempt: isento } }));
+      ?? (await this.prisma.conversation.create({ data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: modo === 'free' ? 'in_progress' : 'waiting', ticketExempt: isento, freeReported } }));
     conversation = await this.support.departamentoDoNumero(conversation, number);
 
     const externalId = callExternalId(c.callId);

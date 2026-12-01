@@ -4,7 +4,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { PlanLimitGuard, RequireLimit } from '../billing/plan-limit.guard';
-import { CallMutesDto, ConnectDto, CreateNumberDto, MetaRequestCodeDto, MetaSignupDto, MetaVerifyCodeDto, NumberReceiversDto, SwitchProviderDto, UpdateNumberDto } from './numbers.dto';
+import { CallMutesDto, ConnectDto, CreateNumberDto, MetaRequestCodeDto, MetaSignupDto, MetaVerifyCodeDto, NumberReceiversDto, SwitchProviderDto, UpdateNumberDto, AttendanceModeAllDto } from './numbers.dto';
 import { NumbersAdminService } from './numbers-admin.service';
 
 @Controller('numbers')
@@ -59,6 +59,13 @@ export class NumbersController {
   @RequirePermission('numbers.manage')
   update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateNumberDto) {
     return this.svc.update(user, id, dto);
+  }
+
+  /** Mesmo modo de atendimento em todos os números (docs/contatos-isentos.md#modo-do-número). */
+  @Put('attendance-mode')
+  @RequirePermission('numbers.manage')
+  attendanceModeAll(@CurrentUser() user: AuthUser, @Body() dto: AttendanceModeAllDto) {
+    return this.svc.attendanceModeAll(user, dto);
   }
 
   @Put(':id/receivers')

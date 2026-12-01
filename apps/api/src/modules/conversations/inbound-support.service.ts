@@ -96,12 +96,12 @@ export class InboundSupportService {
     return this.prisma.conversation.update({ where: { id: conv.id }, data: { departmentId: number.defaultDepartmentId } });
   }
 
-  aplicarIsencao(conv: Conversation, isento: boolean, livre: boolean) {
+  aplicarIsencao(conv: Conversation, isento: boolean, livre: boolean, freeReported = false) {
     return this.prisma.conversation.update({
       where: { id: conv.id },
       data: livre
-        ? { ticketExempt: true, assigneeId: null, awaitingSince: null }
-        : { ticketExempt: isento, ...(conv.status === 'in_progress' && !conv.assigneeId && { status: 'waiting' as const }) },
+        ? { ticketExempt: true, freeReported, assigneeId: null, awaitingSince: null }
+        : { ticketExempt: isento, freeReported: false, ...(conv.status === 'in_progress' && !conv.assigneeId && { status: 'waiting' as const }) },
     });
   }
 }

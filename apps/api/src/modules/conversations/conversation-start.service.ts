@@ -91,7 +91,7 @@ export class ConversationStartService {
       // conversa nova nasce com quem abriu (assumida), fora da fila: vazia na fila, outro pegaria.
       // Existente fica como está — encerrada continua encerrada até alguém reabrir ou escrever.
       if (!conv) {
-        conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, lastMessageAt: new Date(), departmentId: await this.conversations.departamentoPadrao(tenantId, number.defaultDepartmentId), ...(await this.conversations.novaConversaPorModo(tenantId, contact.phone)) } });
+        conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, lastMessageAt: new Date(), departmentId: await this.conversations.departamentoPadrao(tenantId, number.defaultDepartmentId), ...(await this.conversations.novaConversaPorModo(tenantId, contact.phone, number.id)) } });
         await this.assignment.claim(tenantId, conv.id, author);
         return { conversationId: conv.id, status: 'in_progress' as const, message: null };
       }
@@ -117,7 +117,7 @@ export class ConversationStartService {
 
     if (!conv) {
       // nasce na fila sem dono: o `send` faz "responder = assumir" e põe em atendimento
-      conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, lastMessageAt: new Date(), departmentId: await this.conversations.departamentoPadrao(tenantId, number.defaultDepartmentId), ...(await this.conversations.novaConversaPorModo(tenantId, contact.phone)) } });
+      conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, lastMessageAt: new Date(), departmentId: await this.conversations.departamentoPadrao(tenantId, number.defaultDepartmentId), ...(await this.conversations.novaConversaPorModo(tenantId, contact.phone, number.id)) } });
     } else if (conv.status === 'closed') {
       conv = await this.lifecycle.setStatus(tenantId, conv.id, 'in_progress', author.id);
     }

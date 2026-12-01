@@ -3,7 +3,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { type AuthUser } from '../auth/current-user.decorator';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { phoneVariants } from '../conversations/phone-variants';
-import { exemptMode, normalizeExemptPhone } from './ignored-contacts';
+import { normalizeExemptPhone, reapplyMode } from './ignored-contacts';
 import { CreateIgnoredDto, UpdateIgnoredDto } from './ignored-contacts.dto';
 import { Injectable } from '@nestjs/common';
 
@@ -82,30 +82,10 @@ export class IgnoredContactsService {
     return { ok: true };
   }
 
-  /**
-   * Aplica a regra (depois de mexer na lista) às conversas que já existem com este telefone:
-   * - isento comum: só troca a marca. Status, dono e espera ficam — aguardando continua aguardando
-   *   até alguém assumir, e segue Atendendo → Encerrado; a marca só tira dos relatórios;
-   * - conversa livre: todas ficam abertas e sem dono, inclusive as encerradas (ninguém mais encerra);
-   * - saiu da lista ou deixou de ser livre: a conversa livre (aberta sem dono) volta para a fila.
-   */
+  /** Reaplica a regra às conversas que já existem com este telefone (ver `reapplyMode`). */
   private async marcarConversas(tenantId: string, phone: string) {
-    const modo = await exemptMode(this.prisma, tenantId, phone);
-    const convs = await this.prisma.conversation.findMany({
-      where: { tenantId, contact: { phone: { in: phoneVariants(phone) }, isGroup: false } },
-      select: { id: true, status: true, assigneeId: true, ticketExempt: true },
-    });
-    for (const c of convs) {
-      const livreHoje = c.ticketExempt && c.status === 'in_progress' && !c.assigneeId;
-      let data: { ticketExempt: boolean; status?: 'in_progress' | 'waiting'; assigneeId?: null; awaitingSince?: null } | null = null;
-      if (modo === 'free') {
-        if (!livreHoje) data = { ticketExempt: true, status: 'in_progress', assigneeId: null, awaitingSince: null };
-      } else if (c.ticketExempt !== (modo === 'exempt') || livreHoje) {
-        data = { ticketExempt: modo === 'exempt', ...(livreHoje && { status: 'waiting' as const }) };
-      }
-      if (!data) continue;
-      const updated = await this.prisma.conversation.update({ where: { id: c.id }, data });
-      this.gateway.emitConversation(tenantId, updated);
-    }
+    const alteradas = await reapplyMode(this.prisma, tenantId, { contact: { phone: { in: phoneVariants(phone) } } });
+    for (const c of alteradas) this.gateway.emitConversation(tenantId, c);
   }
+
 }

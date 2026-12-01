@@ -11,3 +11,7 @@ export const LIVRE = { ticketExempt: true, status: 'in_progress', assigneeId: nu
 /** o que a lista de conversas traz de cada linha (abas, busca em todas as abas e conversa aberta) */
 export const LIST_INCLUDE = { contact: { include: { tags: { include: { tag: true } } } }, tags: { include: { tag: true } }, assignee: { select: { id: true, name: true } }, botPausedBy: { select: { id: true, name: true } }, department: { select: DEPARTMENT_SELECT }, number: { select: { id: true, label: true, phone: true, color: true, provider: true, status: true } }, lastCloseReason: { select: { id: true, name: true, color: true } }, budgets: { where: { status: 'PAID', closeEventId: null }, select: { id: true, totalValue: true, paidAt: true } } } satisfies Prisma.ConversationInclude;
 export const ehLivre = (c: { ticketExempt: boolean; status: string; assigneeId: string | null }) => c.ticketExempt && c.status === 'in_progress' && !c.assigneeId;
+/** Conversa de número em modo livre (docs/contatos-isentos.md#modo-do-número): fora das abas da fila. */
+export const NUMERO_LIVRE = { number: { attendanceMode: { in: ['free', 'free_reported'] } } } satisfies Prisma.ConversationWhereInput;
+/** Visão "Conversas livres": contatos isentos e tudo dos números em modo livre. */
+export const VISAO_LIVRE = { OR: [{ ticketExempt: true }, NUMERO_LIVRE] } satisfies Prisma.ConversationWhereInput;
