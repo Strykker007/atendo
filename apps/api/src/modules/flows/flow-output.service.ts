@@ -4,7 +4,7 @@ import { type ContentItem } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ConversationsService } from '../conversations/conversations.service';
 import { ConversationNotesService } from '../conversations/conversation-notes.service';
-import { interpolate, type InterpolateCtx } from './answer';
+import { interpolate, type InterpolateCtx } from '../../common/interpolation/answer';
 import { NumbersService } from '../whatsapp/numbers.service';
 
 /**

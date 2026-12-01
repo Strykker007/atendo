@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choose, interpolate, jsonEscape, validAnswer } from '../src/modules/flows/answer';
+import { choose, interpolate, jsonEscape, validAnswer } from '../src/common/interpolation/answer';
 
 const SERVICOS = [
   { id: 'svc-1', title: 'Corte' },

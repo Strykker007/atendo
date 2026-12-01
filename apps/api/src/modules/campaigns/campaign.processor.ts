@@ -5,7 +5,7 @@ import { ConversationsService } from '../conversations/conversations.service';
 import { NumbersService } from '../whatsapp/numbers.service';
 import { TrackedWorkerHost } from '../../common/observability/tracked-worker.host';
 import { enrichContext } from '../../common/observability/request-context';
-import { interpolate } from '../flows/answer';
+import { interpolate } from '../../common/interpolation/answer';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
 import { CampaignsService, type CampaignTemplate } from './campaigns.service';
 import { afterBatch, decideDispatch, eligible, failureStreak, FAILURE_STREAK, qrDelay, type CampaignStatus } from './dispatch';

@@ -5,7 +5,7 @@ import type { Conversation } from '@prisma/client';
 import { type ContentItem } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
-import { interpolate, type InterpolateCtx } from './answer';
+import { interpolate, type InterpolateCtx } from '../../common/interpolation/answer';
 import { TenantSettingsService } from '../tenants/tenant-settings.service';
 import type { ScheduleNow } from '../tenants/schedule-clock';
 import { mergedItem, quickTextRun } from './content-merge';

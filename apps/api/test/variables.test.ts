@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { attributeVarKey, firstName, greetingAt, greetingForHour } from '@atendo/shared';
-import { interpolate, type InterpolateCtx } from '../src/modules/flows/answer';
+import { interpolate, type InterpolateCtx } from '../src/common/interpolation/answer';
 
 const ctx: InterpolateCtx = {
   contact: { name: 'Maria Clara Souza', phone: '5500000000000', attributes: { placa_do_carro: 'ABC1D23', cpf: '000' } },

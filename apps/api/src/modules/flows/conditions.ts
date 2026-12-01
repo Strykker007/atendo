@@ -1,5 +1,5 @@
 import { bandKey, CONDITION_ELSE, CONDITION_OPERANDS, CONDITION_OPS, type ConditionBranch, type ConditionOperand, type ConditionRule } from '@atendo/shared';
-import { interpolate, type InterpolateCtx } from './answer';
+import { interpolate, type InterpolateCtx } from '../../common/interpolation/answer';
 
 /**
  * Avaliador da Condição. Isolado (sem Nest/Prisma): o que precisa de banco ou de

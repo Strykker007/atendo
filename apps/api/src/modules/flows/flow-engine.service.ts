@@ -13,7 +13,7 @@ import { botPaused } from '../conversations/bot-pause';
 import { conflictMap } from '../tags/conflicts';
 import { SchedulingService } from '../scheduling/scheduling.service';
 import { Inject, forwardRef } from '@nestjs/common';
-import { choose, interpolate, validAnswer, type InterpolateCtx } from './answer';
+import { choose, interpolate, validAnswer, type InterpolateCtx } from '../../common/interpolation/answer';
 import { runHttpRequest } from './http-request';
 import { applyAssignments } from './variables';
 import { AiService } from '../ai/ai.service';

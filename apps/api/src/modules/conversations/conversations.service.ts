@@ -16,7 +16,7 @@ import { buildTemplateSend } from '../whatsapp/templates';
 import { departmentWhere } from '../auth/department-scope';
 import { BOT_PAUSE_CLEAR } from './bot-pause';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
-import { interpolate } from '../flows/answer';
+import { interpolate } from '../../common/interpolation/answer';
 import { spin } from './spin';
 import { COLD_UNOFFICIAL_MESSAGE, claimColdContact, coldQuota, coldQuotaMessage, hasColdSlot, isWarm } from './cold-send';
 import { RedisService } from '../../common/redis/redis.service';

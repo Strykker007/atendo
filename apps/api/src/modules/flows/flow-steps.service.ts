@@ -6,7 +6,7 @@ import { InterpolationService } from '../../common/interpolation/interpolation.s
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { SchedulingService } from '../scheduling/scheduling.service';
 import { Inject, forwardRef } from '@nestjs/common';
-import { choose, interpolate, jsonEscape, type InterpolateCtx } from './answer';
+import { choose, interpolate, jsonEscape, type InterpolateCtx } from '../../common/interpolation/answer';
 import { pickBranch, type RuleEnv } from './conditions';
 import { afterAiAnswer } from './ai-turns';
 import { onScheduleMiss } from './schedule-misses';
