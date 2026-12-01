@@ -1,7 +1,7 @@
 import { Injectable, Logger, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { MessageStatus, MessageType, NumberStatus, BillingCategory, templateParams } from '@atendo/shared';
-import type { InboundMessage, MessageTemplate, OutboundMessage, SendResult, StatusUpdate } from '@atendo/shared';
+import type { InboundMessage, MessageTemplate, OutboundMessage, SendResult } from '@atendo/shared';
 import { env } from '../../../config/env';
 import type { MediaPayload, NumberContext, OutboundReaction, ParsedWebhook, WhatsAppProvider } from './provider.interface';
 import { describeMetaError, ProviderSendError } from './provider-error';

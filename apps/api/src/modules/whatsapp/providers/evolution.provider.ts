@@ -1,7 +1,7 @@
 import { Injectable, Logger, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { BillingCategory, MessageStatus, MessageType, NumberStatus } from '@atendo/shared';
-import type { InboundMessage, OutboundMessage, SendResult, StatusUpdate } from '@atendo/shared';
+import type { InboundMessage, OutboundMessage, SendResult } from '@atendo/shared';
 import { env } from '../../../config/env';
 import { bytesEmBase64, contextoDaCitacao, lerCitacao } from './quoted';
 import { desembrulhar, eventoCifrado, lerConteudo, lerEdicao, mensagemTecnica } from './evolution-content';

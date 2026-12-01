@@ -22,6 +22,13 @@ com comportamento idêntico ao anterior (refatoração), typecheck e testes verd
 | Checagem de ciclos entre módulos (`madge --circular` no CI, com a lista atual como linha de base) | os ciclos só podem diminuir |
 | Vitest no `apps/web` para regras puras (filtros da lista, `isFreeChat`, montagem de query) | hoje o front tem zero testes |
 
+### Linha de base (01/12/2026)
+
+- API: 0 erros de lint, 122 avisos (120 `any`, quase todos lendo payload nos adapters; 2 `max-lines`).
+- Web: 0 erros, ~190 avisos.
+- 8 ciclos de import (`pnpm cycles`), 13 `forwardRef`.
+- 1.279 testes na API, 0 no web.
+
 ## Fase 1 — Isolamento de tenant
 
 Hoje 46 de 63 controllers usam `this.prisma` direto e cada consulta repete `tenantId` à mão; uma
@@ -67,7 +74,7 @@ e migra os dados; numa versão seguinte os filtros passam a usar só `mode`.
 
 | Fase | Estado |
 |---|---|
-| 0 | a fazer |
+| 0 | **feita (01/12)**: lint no CI (API ganhou ESLint de verdade — o script existia sem o pacote), `max-lines` (aviso), `pnpm cycles` com linha de base 8, testes isolados do `.env` local e 4 testes desatualizados corrigidos. Pendente: Vitest no web |
 | 1 | a fazer |
 | 2 | a fazer |
 | 3 | a fazer |

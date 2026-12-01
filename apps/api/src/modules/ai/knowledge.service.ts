@@ -3,6 +3,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Prisma } from '@prisma/client';
 import type { Queue } from 'bullmq';
 // mammoth é `export =` e o projeto não liga esModuleInterop
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- forma TS de importar `export =`
 import mammoth = require('mammoth');
 import { KNOWLEDGE_MAX_CHARS, KNOWLEDGE_MAX_DOCS, type AgentKnowledgeDoc, type KnowledgeHit } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';

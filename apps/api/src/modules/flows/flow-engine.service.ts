@@ -683,7 +683,7 @@ export class FlowEngineService {
       void _hops;
       run = await this.prisma.flowRun.update({ where: { id: run.id }, data: { vars: rest } });
     }
-    const { def, node } = await this.load(run.id);
+    const { node } = await this.load(run.id);
     if (!node) return this.finish(run.id, 'failed', 'nó atual inexistente');
     const answer = (message.text ?? '').trim();
     const replyId = (message.raw as { interactiveReplyId?: string } | null)?.interactiveReplyId;

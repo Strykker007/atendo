@@ -9,6 +9,8 @@ const config = [
   // .next-build = distDir do build de produção
   { ignores: ['.next/**', '.next-build/**', 'node_modules/**', 'next-env.d.ts'] },
   ...compat.extends('next/core-web-vitals', 'next/typescript'),
+  // arquivo grande é dívida (ChatPane com 2.000 linhas): aviso, e o número só pode cair (docs/plano-arquitetura.md)
+  { rules: { 'max-lines': ['warn', { max: 800, skipBlankLines: true, skipComments: true }] } },
 ];
 
 export default config;
