@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { inicioDaEspera, tipoDaTransicao } from '../src/modules/conversations/conversations.service';
+import { inicioDaEspera } from '../src/modules/conversations/conversations.service';
+import { tipoDaTransicao } from '../src/modules/conversations/conversation-lifecycle.service';
 
 describe('tipoDaTransicao', () => {
   it('encerrar é sempre "closed", de onde quer que venha', () => {

@@ -37,6 +37,7 @@ import { pickDefaultFlow, type InboundSituation } from './default-flows';
 import { planejarRetomada } from './flow-pause';
 import { mergedItem, quickTextRun } from './content-merge';
 import { warmupPhase } from '../whatsapp/number-warmup';
+import { ConversationLifecycleService } from '../conversations/conversation-lifecycle.service';
 
 export const QUEUE_FLOWS = 'flows';
 /** `until` (ISO, opcional): só vale se o run ainda espera com esse `waitUntil` — o job reagendado ao continuar uma pausa não pode adiantar outra espera. */
@@ -107,6 +108,7 @@ export class FlowEngineService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly conversations: ConversationsService,
+    private readonly lifecycle: ConversationLifecycleService,
     private readonly notes: ConversationNotesService,
     private readonly gateway: ConversationsGateway,
     @Inject(forwardRef(() => SchedulingService)) private readonly scheduling: SchedulingService,
@@ -174,7 +176,7 @@ export class FlowEngineService {
      * lugar dele, não no lugar de ninguém.
      */
     if (startedById && conv.status === 'waiting') {
-      await this.conversations.setStatus(conv.tenantId, conversationId, 'in_progress', startedById);
+      await this.lifecycle.setStatus(conv.tenantId, conversationId, 'in_progress', startedById);
     }
     await this.advance(run.id);
     if (startedById) {
@@ -217,7 +219,7 @@ export class FlowEngineService {
    * automático; `minutes` nulo = até continuar manualmente.
    */
   async pauseBot(tenantId: string, conversationId: string, by: { id: string }, minutes: number | null) {
-    const conv = await this.conversations.setBotPause(tenantId, conversationId, by, minutes);
+    const conv = await this.lifecycle.setBotPause(tenantId, conversationId, by, minutes);
     await this.freezeRun(conversationId);
     if (conv.botPausedUntil && conv.botPausedAt) {
       await this.queue.add('unpause', { conversationId, tenantId, pausedAt: conv.botPausedAt.toISOString() }, {
@@ -231,7 +233,7 @@ export class FlowEngineService {
 
   /** Continuar pelo botão: libera a automação e o fluxo pausado segue de onde parou. */
   async resumeBot(tenantId: string, conversationId: string, by: { id: string }) {
-    const conv = await this.conversations.clearBotPause(tenantId, conversationId, by);
+    const conv = await this.lifecycle.clearBotPause(tenantId, conversationId, by);
     if (conv && !botPaused(conv)) await this.thawRun(conversationId);
     return conv;
   }
@@ -239,13 +241,13 @@ export class FlowEngineService {
   /** Cancelar pelo menu: encerra o fluxo (pausado ou não) e libera a automação da conversa. */
   async cancelFlow(tenantId: string, conversationId: string, by: { id: string }) {
     const run = await this.stop(conversationId, 'cancelado pelo atendente');
-    await this.conversations.clearBotPause(tenantId, conversationId, by);
+    await this.lifecycle.clearBotPause(tenantId, conversationId, by);
     return { stopped: !!run };
   }
 
   /** Job do fim automático da pausa. Pausa nova depois desta (outro `pausedAt`) continua valendo. */
   async autoResumeBot(job: BotUnpauseJob) {
-    const conv = await this.conversations.clearBotPause(job.tenantId, job.conversationId, null, new Date(job.pausedAt));
+    const conv = await this.lifecycle.clearBotPause(job.tenantId, job.conversationId, null, new Date(job.pausedAt));
     if (conv && !botPaused(conv)) await this.thawRun(job.conversationId);
   }
 
@@ -290,7 +292,7 @@ export class FlowEngineService {
     const paused = botPaused(conversation);
     // pausa vencida e o job do fim ainda não rodou (fila atrasada): encerra aqui e segue normal
     if (!paused && conversation.botPausedAt) {
-      await this.conversations.clearBotPause(conversation.tenantId, conversation.id, null, conversation.botPausedAt);
+      await this.lifecycle.clearBotPause(conversation.tenantId, conversation.id, null, conversation.botPausedAt);
       await this.thawRun(conversation.id);
     }
     const [now, active] = await Promise.all([
@@ -616,7 +618,7 @@ export class FlowEngineService {
             continue;
           }
           case 'end':
-            if (node.data.closeConversation) await this.conversations.setStatusSystem(run.conversationId, 'closed');
+            if (node.data.closeConversation) await this.lifecycle.setStatusSystem(run.conversationId, 'closed');
             return this.finish(runId, 'done');
           case 'ai': {
             const out = node.data.mode === 'agent' ? await this.agentStep(runId, node) : await this.aiStep(run, node, ctx);
@@ -1069,7 +1071,7 @@ export class FlowEngineService {
         const dono = d.status === 'closed' && d.surveyId ? (await this.prisma.conversation.findUnique({ where: { id: run.conversationId }, select: { assigneeId: true } }))?.assigneeId ?? null : null;
         if (d.status !== 'closed' || !d.outcome) {
           // "Sem resultado e fora dos relatórios": só encerra, o atendimento não conta em nada
-          await this.conversations.setStatusSystem(run.conversationId, d.status, { ignoreInReports: d.status === 'closed' && !!d.ignoreInReports });
+          await this.lifecycle.setStatusSystem(run.conversationId, d.status, { ignoreInReports: d.status === 'closed' && !!d.ignoreInReports });
           if (d.status === 'closed' && d.surveyId) await this.surveyAfterClose(run, d.surveyId, dono);
           break;
         }
@@ -1080,7 +1082,7 @@ export class FlowEngineService {
           value = parseMoneyText(texto);
           if (value == null) await this.warnTeam(run, `Encerrar conversa: o valor da venda (“${texto.slice(0, 60)}”) não é um valor válido. Encerrou como venda sem valor (não soma no faturamento).`);
         }
-        const avisos = await this.conversations.closeByFlow(run.conversationId, { outcome: d.outcome, value, closeReasonId: d.closeReasonId ?? null, flowName: run.flow.name });
+        const avisos = await this.lifecycle.closeByFlow(run.conversationId, { outcome: d.outcome, value, closeReasonId: d.closeReasonId ?? null, flowName: run.flow.name });
         for (const a of avisos) await this.warnTeam(run, a);
         if (d.surveyId) await this.surveyAfterClose(run, d.surveyId, dono);
         break;
@@ -1274,7 +1276,7 @@ export class FlowEngineService {
     // chegada e respeitando o limite por atendente. O bloco só põe na fila (com o departamento acima).
     const fila = await this.prisma.tenantSettings.findUnique({ where: { tenantId: run.tenantId }, select: { autoDistribute: true } });
     if (node.data.mode === 'queue' || fila?.autoDistribute) {
-      await this.conversations.setStatusSystem(conv.id, 'waiting');
+      await this.lifecycle.setStatusSystem(conv.id, 'waiting');
       return true;
     }
     // número reservado (docs/18-perfis-de-acesso.md#número-reservado): "sem marcação = todos" não vale para ele

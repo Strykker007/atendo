@@ -23,6 +23,7 @@ import { env } from '../../config/env';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { SurveyRunnerService } from '../satisfaction/survey-runner.service';
 import type { SetPrimaryTagInput } from '@atendo/shared';
+import { ConversationLifecycleService } from './conversation-lifecycle.service';
 
 class ListDto {
   @IsOptional() @IsEnum(ConversationStatus) status?: ConversationStatus;
@@ -218,7 +219,7 @@ class TypingDto {
 @Controller('conversations')
 @UseGuards(JwtAuthGuard, PermissionsGuard, ConversationScopeGuard)
 export class ConversationsController {
-  constructor(private readonly conversations: ConversationsService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService, private readonly conversationTags: ConversationTagsService, private readonly queries: ConversationQueryService) {}
+  constructor(private readonly conversations: ConversationsService, private readonly lifecycle: ConversationLifecycleService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService, private readonly conversationTags: ConversationTagsService, private readonly queries: ConversationQueryService) {}
 
   /** nome dos resultados na empresa (Configurações → Encerramento), para as mensagens de erro */
   private async outcomeLabels(tenantId: string) {
@@ -248,7 +249,7 @@ export class ConversationsController {
       if (dto.outcome === 'won' && vendas) throw new BadRequestException(`“${labels.won}” é encerrado um a um, com o valor de cada venda.`);
       assertOutcome(dto, true, labels);
     }
-    return this.conversations.closeMany(u.tenantId, u, dto.ids, { outcome: dto.outcome ?? 'none', tagIds: dto.tagIds, closeReasonId: dto.closeReasonId, internal: dto.internal });
+    return this.lifecycle.closeMany(u.tenantId, u, dto.ids, { outcome: dto.outcome ?? 'none', tagIds: dto.tagIds, closeReasonId: dto.closeReasonId, internal: dto.internal });
   }
 
   /** Busca do "Nova conversa": contatos da base + agenda do aparelho (Evolution). */
@@ -523,14 +524,14 @@ export class ConversationsController {
       // sem venda (empresa de atendimento): o resultado continua obrigatório, mas valor, itens e
       // observação de venda não existem — descartados aqui para nenhum caminho gravar venda
       if (s && !s.salesEnabled) Object.assign(dto, { value: undefined, items: undefined, products: undefined, notes: undefined });
-      const pago = dto.outcome === 'won' && s?.salesEnabled !== false ? (await this.conversations.pagosAbertos(id)).total : 0;
+      const pago = dto.outcome === 'won' && s?.salesEnabled !== false ? (await this.lifecycle.pagosAbertos(id)).total : 0;
       assertOutcome(dto, (s?.requireSaleValue ?? true) && s?.salesEnabled !== false, s ? { won: s.wonLabel, lost: s.lostLabel } : undefined, pago);
     }
     // pesquisa: conferida ANTES de encerrar (id inválido não pode fechar sem ela). Interno não tem
     const pesquisa = dto.status === 'closed' && !interno && !isento ? await this.surveys.resolve(u.tenantId, dto.surveyId) : null;
     // consultor do atendimento: o dono antes de encerrar (gerente encerrando pelo time não leva a nota)
     const dono = pesquisa ? await this.prisma.conversation.findFirst({ where: { id, tenantId: u.tenantId }, select: { assigneeId: true } }) : null;
-    const conv = await this.conversations.setStatus(u.tenantId, id, dto.status, u.id, dto.status === 'closed' ? { outcome: dto.outcome ?? 'none', value: dto.value, tagIds: dto.tagIds, products: dto.products, items: dto.items, notes: dto.notes, closeReasonId: dto.closeReasonId, internal: interno } : undefined);
+    const conv = await this.lifecycle.setStatus(u.tenantId, id, dto.status, u.id, dto.status === 'closed' ? { outcome: dto.outcome ?? 'none', value: dto.value, tagIds: dto.tagIds, products: dto.products, items: dto.items, notes: dto.notes, closeReasonId: dto.closeReasonId, internal: interno } : undefined);
     // Fluxo de encerramento roda depois de fechar (a conversa reabre sozinha se ele falar).
     // Sem escolha no modal, vale o fluxo padrão configurado — é o caso comum: pesquisa de
     // satisfação que precisa sair em TODO encerramento, e depender de alguém lembrar de

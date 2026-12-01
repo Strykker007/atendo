@@ -30,6 +30,7 @@ import { acaoDoEvento, chaveDoEvento, telefoneLegivel, textoDoEvento } from './g
 import { callExternalId, desfechoDaLigacao, ficouSemResposta, textoDaLigacao, type CallContent } from './call-record';
 import { clip } from '../../common/clip';
 import { channelConversation } from './channel';
+import { ConversationLifecycleService } from './conversation-lifecycle.service';
 
 const isGroupJid = (jid: string) => jid.endsWith('@g.us');
 
@@ -60,6 +61,7 @@ export class InboundService {
     private readonly usage: UsageService,
     private readonly gateway: ConversationsGateway,
     private readonly conversations: ConversationsService,
+    private readonly lifecycle: ConversationLifecycleService,
     private readonly presenter: MessagePresenter,
     private readonly messageActions: MessageActionsService,
     private readonly surveys: SurveyRunnerService,
@@ -156,7 +158,7 @@ export class InboundService {
     if (decisao.acao === 'reabrir' && !quieta) {
       // atendimento novo na mesma conversa: volta para a fila, sem dono e sem o desfecho do
       // atendimento anterior — aquele já está congelado no histórico (conversation_events)
-      conversation = await this.conversations.setStatusSystem(conversation!.id, 'waiting');
+      conversation = await this.lifecycle.setStatusSystem(conversation!.id, 'waiting');
     }
     if (conversation && conversation.ticketExempt !== isento) conversation = await this.aplicarIsencao(conversation, isento, livre);
     // "em atendimento" sem dono (legado da resposta pelo celular): ninguém a via — volta para a fila
@@ -294,7 +296,7 @@ export class InboundService {
     if (livre && conversation && (conversation.status !== 'in_progress' || conversation.assigneeId)) conversation = await this.prisma.conversation.update({ where: { id: conversation.id }, data: { status: 'in_progress', assigneeId: null } });
     // encerrada e respondida pelo celular: atendimento novo, vai para Aguardando sem dono (com o selo
     // abaixo). Antes voltava para o último atendente, inclusive desativado (16/11/2026)
-    else if (conversation?.status === 'closed' && !naCarencia(conversation.closedAt, msg.timestamp)) conversation = await this.conversations.setStatusSystem(conversation.id, 'waiting');
+    else if (conversation?.status === 'closed' && !naCarencia(conversation.closedAt, msg.timestamp)) conversation = await this.lifecycle.setStatusSystem(conversation.id, 'waiting');
     else if (!livre && conversation?.status === 'in_progress' && !conversation.assigneeId) conversation = await this.prisma.conversation.update({ where: { id: conversation.id }, data: { status: 'waiting' } });
     conversation ??= await this.prisma.conversation.create({
       data: { tenantId: number.tenantId, numberId: number.id, contactId: contact.id, status: livre ? 'in_progress' : 'waiting', ticketExempt: isento },
@@ -466,7 +468,7 @@ export class InboundService {
       // chat livre (grupo) fica sempre aberto e sem dono; o resto reabre como a entrada ao vivo
       conversation = livre
         ? await this.prisma.conversation.update({ where: { id: conversation.id }, data: { status: 'in_progress', assigneeId: null } })
-        : await this.conversations.setStatusSystem(conversation.id, plano.status);
+        : await this.lifecycle.setStatusSystem(conversation.id, plano.status);
     }
     conversation = await this.departamentoDoNumero(conversation, number);
 
@@ -953,7 +955,7 @@ export class InboundService {
 
     const semResposta = ficouSemResposta(outcome) && !ficouSemResposta(antes ?? 'ringing');
     // conversa livre (grupo ou "Conversa livre" do isento) não reabre atendimento
-    if (semResposta && conversation.status === 'closed' && modo !== 'free') conversation = await this.conversations.setStatusSystem(conversation.id, 'waiting');
+    if (semResposta && conversation.status === 'closed' && modo !== 'free') conversation = await this.lifecycle.setStatusSystem(conversation.id, 'waiting');
     // a conversa sobe na lista como no WhatsApp; nunca volta o relógio se já houve mensagem depois
     const quando = conversation.lastMessageAt && conversation.lastMessageAt > message.createdAt ? conversation.lastMessageAt : message.createdAt;
     conversation = await this.prisma.conversation.update({

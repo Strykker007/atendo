@@ -7,6 +7,7 @@ import { departmentWhere } from '../auth/department-scope';
 import { ConversationsService } from '../conversations/conversations.service';
 import { ConversationNotesService } from '../conversations/conversation-notes.service';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
+import { ConversationLifecycleService } from '../conversations/conversation-lifecycle.service';
 
 /** Antecedência mínima: menos que isso é "enviar agora". */
 export const SCHEDULE_MIN_AHEAD_MS = 60_000;
@@ -63,6 +64,7 @@ export class ScheduledMessagesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly conversations: ConversationsService,
+    private readonly lifecycle: ConversationLifecycleService,
     private readonly notes: ConversationNotesService,
     private readonly gateway: ConversationsGateway,
   ) {}
@@ -214,7 +216,7 @@ export class ScheduledMessagesService {
     if (!s || s.status !== 'pending') return;
     try {
       // conversa encerrada: quem agendou está "voltando a falar" com o cliente — reabre com ele
-      if (s.conversation.status === 'closed') await this.conversations.setStatus(s.tenantId, s.conversationId, 'in_progress', s.userId);
+      if (s.conversation.status === 'closed') await this.lifecycle.setStatus(s.tenantId, s.conversationId, 'in_progress', s.userId);
       const media = s.mediaKey && s.mediaType ? (s.mediaType as ScheduledMediaType) : null;
       const message = await this.conversations.send(s.tenantId, { id: s.userId, role: 'agent' }, s.conversationId, {
         type: media ?? 'text',
