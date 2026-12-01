@@ -5,7 +5,7 @@ import { resolveSendLimits, SEND_LIMIT_DEFAULTS, SEND_RETRY } from '@atendo/shar
 import { DISCONNECTED_RECHECK_MS, TURN_RECHECK_MS, enqueueOutbound, outboundJobId, planSend, type PlanInput } from '../src/modules/whatsapp/send-queue';
 import { ProviderSendError, isTransientSendError, retryDelayMs } from '../src/modules/whatsapp/providers/provider-error';
 import { MessagePresenter } from '../src/modules/conversations/message-presenter';
-import { ConversationsService } from '../src/modules/conversations/conversations.service';
+import { makeConversationsService } from './helpers/conversations-service';
 
 const now = Date.parse('2026-10-06T12:00:00Z');
 const at = (msAgo: number) => new Date(now - msAgo);
@@ -228,7 +228,7 @@ describe('deduplicação', () => {
 
   function service(prisma: Record<string, unknown>) {
     const queue = { add: vi.fn() };
-    const svc = new ConversationsService(prisma as never, { canSend: vi.fn().mockResolvedValue({ ok: true }) } as never, { emitMessage: vi.fn(), emitConversation: vi.fn() } as never, { signedUrl: (k: string) => k } as never, {} as never, {} as never, {} as never, {} as never, queue as never, {} as never, new MessagePresenter({ signedUrl: (k: string) => k } as never));
+    const svc = makeConversationsService({ prisma, usage: { canSend: vi.fn().mockResolvedValue({ ok: true }) }, gateway: { emitMessage: vi.fn(), emitConversation: vi.fn() }, storage: { signedUrl: (k: string) => k }, outbound: queue, presenter: new MessagePresenter({ signedUrl: (k: string) => k } as never) });
     return { svc, queue };
   }
 

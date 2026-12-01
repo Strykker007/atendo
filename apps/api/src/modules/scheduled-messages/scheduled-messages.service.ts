@@ -5,6 +5,7 @@ import type { AuthUser } from '../auth/current-user.decorator';
 import { numberFilter } from '../auth/number-scope';
 import { departmentWhere } from '../auth/department-scope';
 import { ConversationsService } from '../conversations/conversations.service';
+import { ConversationNotesService } from '../conversations/conversation-notes.service';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 
 /** Antecedência mínima: menos que isso é "enviar agora". */
@@ -62,6 +63,7 @@ export class ScheduledMessagesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly conversations: ConversationsService,
+    private readonly notes: ConversationNotesService,
     private readonly gateway: ConversationsGateway,
   ) {}
 
@@ -231,7 +233,7 @@ export class ScheduledMessagesService {
       await this.prisma.scheduledMessage.update({ where: { id }, data: { status: 'failed', error: error.slice(0, 500) } });
       // nota interna: quem abrir a conversa vê o motivo no histórico, não só na faixa
       const quando = await this.formatWhen(s.tenantId, s.scheduledFor);
-      await this.conversations.systemNote(s.conversationId, `⏰ A mensagem agendada para ${quando} não foi enviada: ${error}`).catch(() => undefined);
+      await this.notes.systemNote(s.conversationId, `⏰ A mensagem agendada para ${quando} não foi enviada: ${error}`).catch(() => undefined);
     }
     this.gateway.emitScheduledMessages(s.tenantId, s.conversationId);
   }

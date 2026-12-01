@@ -4,6 +4,7 @@ import { Transform, Type } from 'class-transformer';
 import { ConversationOrigin, ConversationOutcome, ConversationStatus } from '@prisma/client';
 import { ConversationsService, FORWARD_MAX_TARGETS, MESSAGES_PAGE } from './conversations.service';
 import { DELETE_NOTICE, MessageActionsService } from './message-actions.service';
+import { ConversationNotesService } from './conversation-notes.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { FlowEngineService } from '../flows/flow-engine.service';
 import { FeatureGuard, RequireFeature } from '../billing/feature.guard';
@@ -215,7 +216,7 @@ class TypingDto {
 @Controller('conversations')
 @UseGuards(JwtAuthGuard, PermissionsGuard, ConversationScopeGuard)
 export class ConversationsController {
-  constructor(private readonly conversations: ConversationsService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService) {}
+  constructor(private readonly conversations: ConversationsService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService) {}
 
   /** nome dos resultados na empresa (Configurações → Encerramento), para as mensagens de erro */
   private async outcomeLabels(tenantId: string) {
@@ -281,7 +282,7 @@ export class ConversationsController {
     // mediaKey só pode apontar para o storage do próprio tenant (mesma regra do envio)
     if (dto.mediaKey && !dto.mediaKey.startsWith(`media/${u.tenantId}/`)) throw new BadRequestException('mediaKey inválida');
     if (dto.mediaKey && !dto.mediaMime) throw new BadRequestException('Informe o tipo da imagem.');
-    return this.conversations.note(u.tenantId, u, id, dto.text ?? '', dto.mediaKey ? { key: dto.mediaKey, mime: dto.mediaMime!, name: dto.mediaName } : undefined);
+    return this.notes.note(u.tenantId, u, id, dto.text ?? '', dto.mediaKey ? { key: dto.mediaKey, mime: dto.mediaMime!, name: dto.mediaName } : undefined);
   }
 
   /** Troca o número de envio (só API oficial) — docs/troca-de-numero.md */
@@ -306,7 +307,7 @@ export class ConversationsController {
   /** Quem abriu a conversa leu as notas internas endereçadas a ele (docs/notas-internas.md#leitura). */
   @Post(':id/notes/read')
   readNotes(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.conversations.readNotes(u.tenantId, u.id, id);
+    return this.notes.readNotes(u.tenantId, u.id, id);
   }
 
   /** Quem pode receber a transferência desta conversa (mesmo número/filial ou acesso a ele). */

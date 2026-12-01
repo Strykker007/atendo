@@ -12,7 +12,7 @@ import { UsageService } from '../billing/usage.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { AuthUser } from '../auth/current-user.decorator';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
-import { ConversationsService } from '../conversations/conversations.service';
+import { ConversationNotesService } from '../conversations/conversation-notes.service';
 import { canUseNumber } from '../auth/number-scope';
 import { canSeeDepartment } from '../auth/department-scope';
 
@@ -128,7 +128,7 @@ export class TicketsService {
     private readonly prisma: PrismaService,
     // forwardRef: Fluxos → Tickets → Conversas → Fluxos (o bloco "Abrir ticket")
     @Inject(forwardRef(() => ConversationsGateway)) private readonly gateway: ConversationsGateway,
-    @Inject(forwardRef(() => ConversationsService)) private readonly conversations: ConversationsService,
+    @Inject(forwardRef(() => ConversationNotesService)) private readonly notes: ConversationNotesService,
     private readonly usage: UsageService,
   ) {}
 
@@ -353,7 +353,7 @@ export class TicketsService {
   /** Marco na conversa (nota interna): nunca derruba a ação do ticket. */
   private markConversation(t: { id: string; number: number; conversationId: string | null }, text: string, content: Extract<MessageContent, { kind: 'ticket' }>) {
     if (!t.conversationId) return;
-    void this.conversations.systemNote(t.conversationId, text, content).catch(() => undefined);
+    void this.notes.systemNote(t.conversationId, text, content).catch(() => undefined);
   }
 
   /** O que o formulário precisa: equipe ativa, setores (com quem está em cada) e motivos de espera. */

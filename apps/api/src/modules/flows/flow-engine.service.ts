@@ -7,6 +7,7 @@ import { CONTENT_MAX_DELAY_SEC, DEPARTMENT_NONE, MAX_FLOW_HOPS, START_MAX_DELAY_
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
 import { ConversationsService } from '../conversations/conversations.service';
+import { ConversationNotesService } from '../conversations/conversation-notes.service';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { botPaused } from '../conversations/bot-pause';
 import { conflictMap } from '../tags/conflicts';
@@ -106,6 +107,7 @@ export class FlowEngineService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly conversations: ConversationsService,
+    private readonly notes: ConversationNotesService,
     private readonly gateway: ConversationsGateway,
     @Inject(forwardRef(() => SchedulingService)) private readonly scheduling: SchedulingService,
     private readonly ai: AiService,
@@ -811,7 +813,7 @@ export class FlowEngineService {
    */
   private async agentStep(runId: string, node: Extract<FlowNode, { type: 'ai' }>): Promise<'wait' | 'done' | 'fallback' | 'ended'> {
     const run = await this.prisma.flowRun.findUniqueOrThrow({ where: { id: runId }, include: { flow: true, conversation: { include: { contact: true } } } });
-    const nota = (t: string) => this.conversations.systemNote(run.conversationId, t).catch(() => undefined);
+    const nota = (t: string) => this.notes.systemNote(run.conversationId, t).catch(() => undefined);
     // a rodada que roda agora consome a nova tentativa pendente (o job antigo fica sem efeito)
     const { [AI_RETRY_VAR]: _pendente, [AI_RETRY_N_VAR]: retriesRaw, ...vars } = run.vars as Record<string, string>;
     void _pendente;
@@ -1351,7 +1353,7 @@ export class FlowEngineService {
   private async warnTeam(run: FlowRun & { flow: { name: string } }, text: string) {
     this.log.warn(`fluxo ${run.flowId} run ${run.id}: ${text}`);
     await this.prisma.flowRun.update({ where: { id: run.id }, data: { error: `aviso — ${text}`.slice(0, 1000) } });
-    await this.conversations.systemNote(run.conversationId, `Fluxo "${run.flow.name}" — ${text}`).catch((err) => {
+    await this.notes.systemNote(run.conversationId, `Fluxo "${run.flow.name}" — ${text}`).catch((err) => {
       this.log.warn(`nota de aviso do fluxo não gravada: ${err instanceof Error ? err.message : err}`);
     });
   }

@@ -17,7 +17,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { ConversationsModule } from '../conversations/conversations.module';
-import { ConversationsService } from '../conversations/conversations.service';
+import { ConversationNotesService } from '../conversations/conversation-notes.service';
 import { MESSAGE_INCLUDE, MessagePresenter } from '../conversations/message-presenter';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 
@@ -96,7 +96,7 @@ export class ReviewsService {
   private readonly log = new AppLogger(ReviewsService.name);
   constructor(
     private readonly prisma: PrismaService,
-    private readonly conversations: ConversationsService,
+    private readonly notes: ConversationNotesService,
     private readonly presenter: MessagePresenter,
     private readonly gateway: ConversationsGateway,
   ) {}
@@ -267,7 +267,7 @@ export class ReviewsService {
   async attention(u: AuthUser) {
     const [pendentes, notes] = await Promise.all([
       this.prisma.attendanceReview.findMany({ where: pendingWhere(u.tenantId, u.id), orderBy: { createdAt: 'desc' }, take: 50, include: this.include }),
-      this.conversations.pendingNotes(u.tenantId, u.id),
+      this.notes.pendingNotes(u.tenantId, u.id),
     ]);
     return {
       reviews: { pending: pendentes.length, blocking: pendentes.filter((r) => r.blocksClaim && !r.acknowledgedAt).length, items: pendentes.slice(0, 5).map((r) => this.present(r)) },

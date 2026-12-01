@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { MessagePresenter } from './message-presenter';
 import { MessageActionsService } from './message-actions.service';
+import { ConversationNotesService } from './conversation-notes.service';
 import { ConversationsService } from './conversations.service';
 import { InboundService } from './inbound.service';
 import { ConversationsController } from './conversations.controller';
@@ -19,7 +20,7 @@ import { SurveyRunnerService } from '../satisfaction/survey-runner.service';
 @Module({
   imports: [BullModule.registerQueue({ name: QUEUE_OUTBOUND }, { name: QUEUE_GAP_RECOVERY }), AuthModule, BillingModule, CloseReasonsModule, AuditModule, forwardRef(() => WhatsAppModule), forwardRef(() => FlowsModule)],
   controllers: [ConversationsController],
-  providers: [ConversationsService, MessagePresenter, MessageActionsService, InboundService, ConversationsGateway, ConversationScopeGuard, SurveyRunnerService],
-  exports: [ConversationsService, MessagePresenter, MessageActionsService, InboundService, ConversationsGateway, SurveyRunnerService],
+  providers: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, InboundService, ConversationsGateway, ConversationScopeGuard, SurveyRunnerService],
+  exports: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, InboundService, ConversationsGateway, SurveyRunnerService],
 })
 export class ConversationsModule {}

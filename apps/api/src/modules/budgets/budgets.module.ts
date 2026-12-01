@@ -24,7 +24,7 @@ import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { ConversationsModule } from '../conversations/conversations.module';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
-import { ConversationsService } from '../conversations/conversations.service';
+import { ConversationNotesService } from '../conversations/conversation-notes.service';
 import { ConversationScopeGuard } from '../conversations/conversation-scope.guard';
 import { numberFilter } from '../auth/number-scope';
 import { departmentWhere } from '../auth/department-scope';
@@ -109,7 +109,7 @@ export class BudgetsService {
     private readonly storage: StorageService,
     private readonly gateway: ConversationsGateway,
     private readonly payments: PaymentGatewayService,
-    private readonly conversations: ConversationsService,
+    private readonly notes: ConversationNotesService,
   ) {}
 
   /**
@@ -147,7 +147,7 @@ export class BudgetsService {
     const total = Number(b.totalValue);
     // dinheiro recebido sempre vale, mesmo depois do vencimento — mas a equipe precisa saber
     const atrasado = agora.getTime() > b.expiresAt.getTime();
-    await this.conversations.systemNote(b.conversationId, `💰 Pagamento confirmado: ${brl(total)} ${via === 'asaas' ? 'via Pix automático (Asaas)' : '(marcado como pago)'} — orçamento de ${agente?.name ?? 'atendente'}.${atrasado ? ' ⚠️ Pago após o vencimento — confira se o pedido ainda vale.' : ''} Já conta como venda; ao encerrar como venda, este valor entra sozinho.`).catch(() => undefined);
+    await this.notes.systemNote(b.conversationId, `💰 Pagamento confirmado: ${brl(total)} ${via === 'asaas' ? 'via Pix automático (Asaas)' : '(marcado como pago)'} — orçamento de ${agente?.name ?? 'atendente'}.${atrasado ? ' ⚠️ Pago após o vencimento — confira se o pedido ainda vale.' : ''} Já conta como venda; ao encerrar como venda, este valor entra sozinho.`).catch(() => undefined);
     this.gateway.emitBudgets(b.tenantId, b.conversationId, { total, contactName: contato?.name || contato?.phone || '' });
     return true;
   }
@@ -158,7 +158,7 @@ export class BudgetsService {
     const ok = await this.prisma.budget.updateMany({ where: { id: b.id, status: 'PAID' }, data: { status: 'REFUNDED', refundedAt: agora } });
     if (!ok.count) return false;
     await this.prisma.sale.updateMany({ where: { budgetId: b.id, refundedAt: null }, data: { refundedAt: agora } });
-    await this.conversations.systemNote(b.conversationId, `↩️ Estorno de ${brl(Number(b.totalValue))} ${origem}. A venda saiu da meta e do faturamento.`).catch(() => undefined);
+    await this.notes.systemNote(b.conversationId, `↩️ Estorno de ${brl(Number(b.totalValue))} ${origem}. A venda saiu da meta e do faturamento.`).catch(() => undefined);
     this.gateway.emitBudgets(b.tenantId, b.conversationId);
     return true;
   }
@@ -578,7 +578,7 @@ export class BudgetsService {
       if (await this.registrarEstorno(b, 'feito no Asaas')) this.log.log(`orçamento ${b.id} estornado no Asaas (${paymentId})`);
     } else if ((ASAAS_REFUND_EVENTS as readonly string[]).includes(evento)) {
       // estorno parcial / em andamento: avisa a equipe; a venda só muda no estorno total
-      await this.conversations.systemNote(b.conversationId, `⚠️ Asaas: ${evento === 'PAYMENT_PARTIALLY_REFUNDED' ? 'estorno parcial' : 'estorno em andamento'} do orçamento de ${brl(Number(b.totalValue))}. Confira no Asaas — a venda não foi alterada.`).catch(() => undefined);
+      await this.notes.systemNote(b.conversationId, `⚠️ Asaas: ${evento === 'PAYMENT_PARTIALLY_REFUNDED' ? 'estorno parcial' : 'estorno em andamento'} do orçamento de ${brl(Number(b.totalValue))}. Confira no Asaas — a venda não foi alterada.`).catch(() => undefined);
     }
     return { ok: true };
   }
