@@ -16,7 +16,6 @@ import { BoardQuery } from './kanban.dto';
  */
 const BOARD_LIMIT = 500;
 
-export const lista = ({ value }: { value: unknown }) => (Array.isArray(value) ? value : String(value).split(',').filter(Boolean));
 
 type BoardFilters = Partial<BoardQuery>;
 

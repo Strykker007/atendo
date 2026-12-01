@@ -2,7 +2,9 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsIn, IsOptional, IsString, I
 import { Transform } from 'class-transformer';
 import { ConversationOrigin } from '@prisma/client';
 import { type ReorderColumnsInput } from '@atendo/shared';
-import { lista } from './kanban.service';
+
+/** query `?a=1,2` ou `?a=1&a=2` → lista */
+export const lista = ({ value }: { value: unknown }) => (Array.isArray(value) ? value : String(value).split(',').filter(Boolean));
 
 const booleano = ({ value }: { value: unknown }) => value === true || value === '1' || value === 'true';
 
@@ -25,3 +27,4 @@ export class BoardQuery {
 export class ReorderDto implements ReorderColumnsInput {
   @IsArray() @ArrayMaxSize(200) @IsUUID('4', { each: true }) tagIds: string[];
 }
+
