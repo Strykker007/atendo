@@ -5,6 +5,7 @@ import { ConversationOrigin, ConversationOutcome, ConversationStatus } from '@pr
 import { ConversationsService, FORWARD_MAX_TARGETS, MESSAGES_PAGE } from './conversations.service';
 import { DELETE_NOTICE, MessageActionsService } from './message-actions.service';
 import { ConversationNotesService } from './conversation-notes.service';
+import { ConversationTagsService } from './conversation-tags.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { FlowEngineService } from '../flows/flow-engine.service';
 import { FeatureGuard, RequireFeature } from '../billing/feature.guard';
@@ -216,7 +217,7 @@ class TypingDto {
 @Controller('conversations')
 @UseGuards(JwtAuthGuard, PermissionsGuard, ConversationScopeGuard)
 export class ConversationsController {
-  constructor(private readonly conversations: ConversationsService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService) {}
+  constructor(private readonly conversations: ConversationsService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService, private readonly conversationTags: ConversationTagsService) {}
 
   /** nome dos resultados na empresa (Configurações → Encerramento), para as mensagens de erro */
   private async outcomeLabels(tenantId: string) {
@@ -572,13 +573,13 @@ export class ConversationsController {
 
   @Patch(':id/tags')
   tags(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: TagsDto) {
-    return this.conversations.setTags(u.tenantId, id, dto.tagIds);
+    return this.conversationTags.setTags(u.tenantId, id, dto.tagIds);
   }
 
   /** Tag principal = coluna no Kanban. Arrastar o card e promover pílula caem aqui. */
   @Patch(':id/primary-tag')
   primaryTag(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: PrimaryTagDto) {
-    return this.conversations.setPrimaryTag(u.tenantId, id, dto.tagId);
+    return this.conversationTags.setPrimaryTag(u.tenantId, id, dto.tagId);
   }
 
   /** Ficha do contato: nome, e-mail, endereço e observações. */
@@ -590,7 +591,7 @@ export class ConversationsController {
 
   @Patch('contacts/:contactId/tags')
   contactTags(@CurrentUser() u: AuthUser, @Param('contactId') contactId: string, @Body() dto: TagsDto) {
-    return this.conversations.setContactTags(u.tenantId, contactId, dto.tagIds);
+    return this.conversationTags.setContactTags(u.tenantId, contactId, dto.tagIds);
   }
 
   /**
