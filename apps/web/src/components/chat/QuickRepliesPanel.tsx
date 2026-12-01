@@ -1,10 +1,10 @@
 'use client';
 import { createContext, useContext, useState } from 'react';
-import { Image as ImageIcon, Mic, Video, FileText, Folder, FolderOpen, Zap, Workflow, Play, Lock, ChevronDown, ChevronRight, Copy, PanelRightClose, QrCode } from 'lucide-react';
-import { PIX_KEY_TYPE_LABEL } from '@atendo/shared';
+import { Image as ImageIcon, Mic, Video, FileText, Folder, FolderOpen, Zap, Workflow, Play, Lock, ChevronDown, ChevronRight, Copy, PanelRightClose, QrCode, FileCheck2 } from 'lucide-react';
+import { PIX_KEY_TYPE_LABEL, type MessageTemplate } from '@atendo/shared';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
-import { type QuickReplyItem, type PixKey, useFlows, useHasFeature, useActiveRun, usePixKeys } from '@/lib/hooks';
+import { type QuickReplyItem, type PixKey, useFlows, useHasFeature, useActiveRun, usePixKeys, useTemplates } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { useQuickReplies, useConversation, useMe, useContactAttributes } from '@/lib/hooks';
@@ -13,6 +13,7 @@ import { Settings2 } from 'lucide-react';
 import { usePersistedState } from '@/lib/persisted';
 import { useStartFlowConfirm } from './useStartFlowConfirm';
 import { QUICK_REPLY_EVENT, type QuickReplyEventDetail } from './quick-reply-event';
+import { TemplateSendModal } from './TemplateSendModal';
 
 /**
  * Conversa do painel: a aberta na tela de conversas (store) ou, no mini-chat do Kanban, a que
@@ -196,6 +197,44 @@ function PixFolder({ keys, aberta, alternar }: { keys: PixKey[]; aberta: boolean
   );
 }
 
+/** id da pasta de templates no estado das pastas fechadas */
+const TEMPLATES_FOLDER = 'templates-meta';
+
+/**
+ * Templates aprovados do número oficial (Meta) como respostas rápidas
+ * (docs/envio.md#templates-nas-respostas-rápidas). Só aparece quando a conversa é de número Meta:
+ * no QR Code não existe template. Clique abre o envio já com o template escolhido (variáveis e
+ * prévia), porque template sai pela API de template, não como texto no campo.
+ */
+function TemplatesFolder({ conversationId, numberId, q, aberta, alternar }: { conversationId: string; numberId: string; q: string; aberta: boolean; alternar: () => void }) {
+  const templates = useTemplates(numberId);
+  const [escolhido, setEscolhido] = useState<MessageTemplate | null>(null);
+  const termo = q.toLowerCase();
+  const lista = (templates.data ?? []).filter((t) => !termo || t.name.toLowerCase().includes(termo) || (t.body ?? '').toLowerCase().includes(termo));
+  if (!templates.data?.length || (q && !lista.length)) return null;
+  return (
+    <div>
+      <button onClick={alternar} className="w-full flex items-center gap-2 px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-field">
+        <FileCheck2 size={14} className="text-meta-ink shrink-0" />
+        <span className="flex-1 text-left truncate">Templates da Meta</span>
+        <span className="text-[11px] text-faint tnum">{templates.data.length}</span>
+      </button>
+      {aberta && lista.map((t) => (
+        <button
+          key={`${t.name}|${t.language}`}
+          onClick={() => setEscolhido(t)}
+          disabled={!!t.unsupported}
+          title={t.unsupported ? `Não dá para enviar pelo painel: ${t.unsupported}` : t.body || t.name}
+          className="w-full text-left pl-8 pr-3 py-1 hover:bg-accent-soft border-l-2 border-transparent hover:border-accent disabled:opacity-50 disabled:hover:bg-transparent"
+        >
+          <div className="text-[12.5px] font-medium truncate">{t.name} <span className="text-[10.5px] text-faint">{t.language}</span></div>
+        </button>
+      ))}
+      {escolhido && <TemplateSendModal conversationId={conversationId} numberId={numberId} template={escolhido} onClose={() => setEscolhido(null)} />}
+    </div>
+  );
+}
+
 /** Ícone do tipo de anexo, para o atendente saber o que vai mandar antes de clicar. */
 function MediaIcon({ type }: { type: NonNullable<QuickReplyItem['mediaType']> }) {
   const props = { size: 12, className: 'text-accent shrink-0' };
@@ -270,7 +309,10 @@ function RepliesTab() {
           );
         })}
         <PixFolder keys={(pix.data ?? []).filter((k) => !q || match(k.title) || match(k.key))} aberta={!!q || !fechadas.includes(PIX_FOLDER)} alternar={() => setFechadas((a) => (a.includes(PIX_FOLDER) ? a.filter((x) => x !== PIX_FOLDER) : [...a, PIX_FOLDER]))} />
-        {folders.data?.length === 0 && !pix.data?.length && <p className="p-6 text-sm text-faint text-center">Nenhuma resposta ainda. <Link href="/respostas" className="text-accent underline">Criar</Link></p>}
+        {conv?.number.provider === 'meta' && conversationId && (
+          <TemplatesFolder conversationId={conversationId} numberId={conv.number.id} q={q} aberta={!!q || !fechadas.includes(TEMPLATES_FOLDER)} alternar={() => setFechadas((a) => (a.includes(TEMPLATES_FOLDER) ? a.filter((x) => x !== TEMPLATES_FOLDER) : [...a, TEMPLATES_FOLDER]))} />
+        )}
+        {folders.data?.length === 0 && !pix.data?.length && conv?.number.provider !== 'meta' && <p className="p-6 text-sm text-faint text-center">Nenhuma resposta ainda. <Link href="/respostas" className="text-accent underline">Criar</Link></p>}
       </div>
     </>
   );

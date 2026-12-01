@@ -185,6 +185,15 @@ envio devolve o texto ao campo. Fora do modo de responder (nota interna, número
 conversa encerrada…) a resposta só entra no campo. A contagem com Cancelar/Editar e a
 configuração `quickReplyDelaySec` foram retiradas (migração `20261112000000_drop_quick_reply_delay`).
 
+#### Templates nas respostas rápidas
+Conversa de número **oficial (Meta)**: o painel de respostas rápidas ganha a pasta **Templates da
+Meta**, com os templates aprovados do número da conversa (`GET /numbers/:id/templates`, mesmo cache
+do envio de template). A busca do painel também procura neles (nome e corpo). Clicar abre o envio de
+template (`TemplateSendModal`) já com o template escolhido e o `{{1}}` preenchido com o primeiro nome;
+a pessoa confere variáveis e prévia e envia. Sai como template (cobrado pela Meta como template), com a
+janela de 24h aberta ou fechada. Template com formato que o painel não envia (`unsupported`) aparece
+desabilitado. No QR Code (Evolution) a pasta não existe.
+
 ### Figurinhas (.webp)
 O painel anexa `.webp` como imagem, mas a API grava e envia **como figurinha** quando não há
 legenda (`outboundMediaType`, `apps/api/src/modules/conversations/sticker.ts`). A Evolution manda pelo
