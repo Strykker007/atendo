@@ -75,9 +75,7 @@ Feita — ver Andamento. Camadas resultantes: `WhatsAppCoreModule` ← conversas
 
 ## Fase 4 — Regras explícitas no modelo
 
-"Conversa livre" hoje é a combinação `ticketExempt + in_progress + sem dono` (`LIVRE`). Vira coluna
-`conversations.mode` (`ticket | exempt | free | free_reported`), em duas etapas: grava as duas formas
-e migra os dados; numa versão seguinte os filtros passam a usar só `mode`.
+Feita de outro jeito — ver Andamento: regra derivada com fonte única no shared, sem coluna nova.
 
 ## Fase 5 — Dados
 
@@ -93,7 +91,7 @@ e migra os dados; numa versão seguinte os filtros passam a usar só `mode`.
 | 1 | **estrutura feita (01/12)**: nenhum controller acessa o banco (fora o health check) — eram **555 chamadas em 38 arquivos**. Regra de lint `no-restricted-syntax` em `*.controller.ts` impede voltar (pegou 2 casos que a contagem por texto deixava passar: o Prisma passado como argumento). Padrões: service de domínio (`XService`) e, onde o controller orquestrava autorização + domínio, *application service* (`NumbersAdminService`, `SchedulingAdminService`, `CompaniesAdminService`, `CompaniesSystemAdminService`, `ConversationCommandsService`). DTOs em `*.dto.ts`. **Isolamento de tenant ainda aberto**: 371 consultas por `id` sem `tenantId` (maioria interna); recomendação: Row Level Security no Postgres como rede de proteção — aguarda aval |
 | 2 | **feita (01/12)**: nenhum arquivo do projeto passa de 800 linhas de código (lint com erro). Principais: `conversations.service` 2.658 → 839 (+8 services), `inbound.service` 1.087 → 330 (+4), `flow-engine` 1.417 → 852 (+saída, passos, automáticas, jobs), `reports.module` → controller/service/diário, 30 `*.module.ts` separados. Web: `ChatPane` 2.018 → 986 (hooks `useInternalNoteDraft`, `useConversationTicketsState`, `useJumpToMessage`, `useComposerAttachment`; componentes `ChatHeader`, `ChatPaneDialogs`, `MessageBubble`, `TimelineMarkers`), fechamento 1.240 → 200, chat interno 936 → 330, clientes 788 → 422, editor de modelos 774 → 124 |
 | 3 | **feita (01/12)**: ciclos de import 8 → **0** na API e 1 → 0 no web; `forwardRef` 13 → **0**. Como: `answer.ts` (interpolação) para `common/`; rotas de pausar/retomar robô para o módulo de fluxos (mesmos guards, inclusive `ConversationScopeGuard`); fluxo de encerramento por gancho (`ConversationHooks`, o módulo de fluxos se inscreve); `HistorySyncService` para o módulo de conversas; `WhatsAppCoreModule` (adapters, `NumbersService`, `SendPacer`) separado dos processadores — conversas, fluxos, agenda, agendadas, campanhas, custos e ciclo de vida do cliente importam só o núcleo. Linha de base 0 no CI: qualquer ciclo novo falha |
-| 4 | a fazer |
+| 4 | **feita (01/12), com decisão revista**: em vez de uma coluna `conversations.mode`, a regra ficou **derivada e com fonte única** — `conversationModeOf`/`isFreeConversation` em `packages/shared/src/conversation-mode.ts`, usada pela API (`ehLivre`, reaplicar modo) e pelo painel (`isFreeChat`). O filtro do banco `LIVRE` tem teste de equivalência com a função em todas as combinações (`test/conversation-mode.test.ts`). Motivo: uma coluna teria de ser mantida em cada caminho que muda status ou dono (~15: entrada, assumir, transferir, encerrar, reabrir…) e um esquecido deixaria conversa "livre" com dono — risco maior que o benefício. Sem migration |
 | 5 | parcial: miniatura não é mais gravada; índice sem uso removido |
 
 ## Como cada fatia é validada

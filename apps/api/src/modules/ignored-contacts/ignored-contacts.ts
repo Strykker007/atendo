@@ -1,3 +1,4 @@
+import { isFreeConversation } from '@atendo/shared';
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import { phoneVariants } from '../conversations/phone-variants';
@@ -76,7 +77,7 @@ export function conversationPatchForMode(
   c: { status: string; assigneeId: string | null; ticketExempt: boolean; freeReported: boolean },
   m: { modo: ContactMode; freeReported: boolean },
 ) {
-  const livreHoje = c.ticketExempt && c.status === 'in_progress' && !c.assigneeId;
+  const livreHoje = isFreeConversation(c);
   if (m.modo === 'free') {
     if (livreHoje && c.freeReported === m.freeReported) return null;
     return { ticketExempt: true, freeReported: m.freeReported, status: 'in_progress' as const, assigneeId: null, awaitingSince: null };
