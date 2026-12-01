@@ -13,7 +13,7 @@ import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { ConversationNotesService } from '../conversations/conversation-notes.service';
 import { numberFilter } from '../auth/number-scope';
 import { departmentWhere } from '../auth/department-scope';
-import { ASAAS_PAID_EVENTS, ASAAS_PAID_STATUSES, ASAAS_REFUND_EVENTS, PaymentGatewayService, type AsaasAccount, type AsaasPayment } from '../payments/payments.module';
+import { ASAAS_PAID_EVENTS, ASAAS_PAID_STATUSES, ASAAS_REFUND_EVENTS, PaymentGatewayService, type AsaasAccount, type AsaasPayment } from '../payments/payments.service';
 import { CreateBudgetDto, ListBudgetsDto, UpdateBudgetDto } from './budgets.dto';
 
 export const QUEUE_BUDGETS = 'budgets';
