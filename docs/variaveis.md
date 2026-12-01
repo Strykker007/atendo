@@ -4,6 +4,9 @@ Um formato só, resolvido **na hora do envio** pela API. Vale em: textos dos flu
 Menu, Perguntar, IA — instruções e base de conhecimento —, webhook, Manipulador, condições), boas-vindas e resposta por faixa de
 horário, campanhas, respostas rápidas, mensagens digitadas no chat e mensagens agendadas.
 
+`{{campo.<chave>}}` não é variável do sistema: é um **campo para preencher** de uma resposta rápida
+modelo, trocado pelo formulário antes do envio ([Respostas rápidas](respostas-rapidas.md#campos-para-preencher)).
+
 ## Variáveis disponíveis
 
 | Variável | Vira |

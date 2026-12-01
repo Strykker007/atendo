@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useContext, useState } from 'react';
 import { Image as ImageIcon, Mic, Video, FileText, Folder, FolderOpen, Zap, Workflow, Play, Lock, ChevronDown, ChevronRight, Copy, PanelRightClose, QrCode, FileCheck2 } from 'lucide-react';
-import { PIX_KEY_TYPE_LABEL, type MessageTemplate } from '@atendo/shared';
+import { PIX_KEY_TYPE_LABEL, replyNeedsForm, type MessageTemplate } from '@atendo/shared';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
 import { type QuickReplyItem, type PixKey, useFlows, useHasFeature, useActiveRun, usePixKeys, useTemplates } from '@/lib/hooks';
@@ -14,6 +14,7 @@ import { usePersistedState } from '@/lib/persisted';
 import { useStartFlowConfirm } from './useStartFlowConfirm';
 import { QUICK_REPLY_EVENT, type QuickReplyEventDetail } from './quick-reply-event';
 import { TemplateSendModal } from './TemplateSendModal';
+import { FormBadge, openQuickReplyForm } from './QuickReplyFill';
 
 /**
  * Conversa do painel: a aberta na tela de conversas (store) ou, no mini-chat do Kanban, a que
@@ -261,6 +262,8 @@ function RepliesTab() {
    * entra no campo.
    */
   const insert = (r: QuickReplyItem) => {
+    // modelo com campos: o formulário monta a mensagem (docs/respostas-rapidas.md#campos-para-preencher)
+    if (replyNeedsForm(r)) { openQuickReplyForm(r); return; }
     const contactName = conv?.contact.name ?? conv?.contact.phone ?? '';
     const agentName = me.data?.name ?? '';
     const text = r.body.replace(/\{\{\s*contact\.name\s*\}\}/g, contactName).replace(/\{\{\s*agent\.name\s*\}\}/g, agentName);
@@ -302,6 +305,7 @@ function RepliesTab() {
                     <div className="text-[12.5px] font-medium truncate flex items-center gap-1.5">
                       {r.mediaType && <MediaIcon type={r.mediaType} />}
                       <span className="truncate">{r.title}</span>
+                      <FormBadge r={r} />
                     </div>
                   </button>
                 ))}

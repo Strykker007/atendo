@@ -1705,11 +1705,44 @@ model QuickReply {
   mediaName String?
   mediaMime String?
   position Int     @default(0)
+  /// campos para preencher na hora do envio (`ReplyField[]` de @atendo/shared); vazio/null = resposta comum.
+  /// docs/respostas-rapidas.md#campos-para-preencher
+  fields   Json?
+  /// pede foto/arquivo na hora do envio (no lugar de um anexo fixo)
+  askMedia Boolean @default(false)
 
   folder QuickReplyFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  uses   QuickReplyUse[]
 
   @@index([folderId])
   @@map("quick_replies")
+}
+
+/// Cada envio de um modelo com campos: o que foi preenchido, sobre quem e por quem. Serve para
+/// "Usar um envio anterior" (segunda via, mandar para a administração). docs/respostas-rapidas.md
+model QuickReplyUse {
+  id             String   @id @default(uuid())
+  tenantId       String
+  quickReplyId   String
+  userId         String?
+  /// conversa onde foi enviado
+  conversationId String?
+  /// de quem era a ficha usada nos atalhos ("Ficha de")
+  aboutContactId String?
+  /// `ReplyFieldValues`
+  values         Json
+  /// mensagem já preenchida (antes das variáveis do sistema) — para listar e buscar
+  text           String
+  mediaKey       String?
+  mediaType      String?
+  mediaName      String?
+  mediaMime      String?
+  createdAt      DateTime @default(now())
+
+  quickReply QuickReply @relation(fields: [quickReplyId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, quickReplyId, createdAt])
+  @@map("quick_reply_uses")
 }
 
 // ============================================================
