@@ -23,6 +23,7 @@ import { FlowsModule } from '../flows/flows.module';
 import { SchedulingModule } from '../scheduling/scheduling.module';
 import { GroupsService } from './groups.service';
 import { WhatsAppCoreModule } from './whatsapp-core.module';
+import { NumbersAdminService } from './numbers-admin.service';
 
 @Module({
   imports: [
@@ -42,7 +43,7 @@ import { WhatsAppCoreModule } from './whatsapp-core.module';
     SchedulingModule,
   ],
   controllers: [NumbersController, WebhooksController, GroupsController],
-  providers: [GroupsService, InboundProcessor, OutboundProcessor, NumbersHealthScheduler, NumbersHealthProcessor, ContactsSyncScheduler, ContactsSyncProcessor, HistoryMediaProcessor, GapRecoveryProcessor, ConnectionEventsService, SessionProbe, GroupInboxRegistry, OutboundSweeper],
+  providers: [NumbersAdminService, GroupsService, InboundProcessor, OutboundProcessor, NumbersHealthScheduler, NumbersHealthProcessor, ContactsSyncScheduler, ContactsSyncProcessor, HistoryMediaProcessor, GapRecoveryProcessor, ConnectionEventsService, SessionProbe, GroupInboxRegistry, OutboundSweeper],
   // o núcleo (adapters, NumbersService, SendPacer) segue exportado para quem ainda importa este módulo
   exports: [WhatsAppCoreModule, BullModule],
 })
