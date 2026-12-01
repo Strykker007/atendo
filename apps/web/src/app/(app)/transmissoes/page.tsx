@@ -166,6 +166,7 @@ const AUDIENCIA = (c: Campaign, labels: { won: string; lost: string }) => {
   if (a.tagIds?.length) partes.push(`${a.tagIds.length} tag(s) atuais`);
   if (a.closingTagIds?.length) partes.push(`${a.closingTagIds.length} tag(s) de encerramento`);
   if (a.lastOutcome) partes.push(`último atendimento: ${labels[a.lastOutcome]}`);
+  if (a.lastCloseReasonIds?.length) partes.push(`${a.lastCloseReasonIds.length} motivo(s) do último atendimento`);
   if (a.closingFrom && a.closingTo) partes.push(`${new Date(a.closingFrom).toLocaleDateString('pt-BR')} a ${new Date(new Date(a.closingTo).getTime() - 86_400_000).toLocaleDateString('pt-BR')}`);
   if (a.agentId) partes.push('atendente filtrado');
   if (a.phones?.length) partes.push(`${a.phones.length} telefone(s) colados`);

@@ -28,6 +28,7 @@ class AudienceDto implements Audience {
   @IsOptional() @IsISO8601() closingFrom?: string;
   @IsOptional() @IsISO8601() closingTo?: string;
   @IsOptional() @IsIn(['won', 'lost']) lastOutcome?: 'won' | 'lost';
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsUUID('4', { each: true }) lastCloseReasonIds?: string[];
   @IsOptional() @IsUUID() agentId?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(AUDIENCE_MAX) @IsUUID('4', { each: true }) contactIds?: string[];
   /** telefones colados/importados (um por item) */

@@ -15,6 +15,8 @@ export interface CampaignAudience {
   closingTo?: string;
   /** resultado do último atendimento encerrado */
   lastOutcome?: 'won' | 'lost';
+  /** motivo do último atendimento encerrado (algum dos escolhidos) */
+  lastCloseReasonIds?: string[];
   agentId?: string;
   contactIds?: string[];
   phones?: string[];
