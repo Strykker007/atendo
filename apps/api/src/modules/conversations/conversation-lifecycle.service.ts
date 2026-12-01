@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { Prisma } from '@prisma/client';
 import type { ConversationEventType, ConversationOutcome, ConversationStatus } from '@prisma/client';
 import { CloseReasonsService } from '../close-reasons/close-reasons.service';
-import { AuditService } from '../audit/audit.module';
+import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ConversationsGateway } from './conversations.gateway';
 import { numberFilter } from '../auth/number-scope';
