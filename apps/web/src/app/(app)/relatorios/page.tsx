@@ -130,7 +130,7 @@ export default function RelatoriosPage() {
           <div className="flex flex-wrap gap-2">
             {temSatisfacao && <Link href="/relatorios/satisfacao" className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium text-ink hover:bg-field"><ThumbsUp size={15} className="text-accent" /> Satisfação</Link>}
             {vendas && <Link href="/relatorios/pagamentos" className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium text-ink hover:bg-field"><Wallet size={15} className="text-accent" /> Pagamentos</Link>}
-            {podeAuditar && <Link href="/relatorios/atendimentos-internos" title="Conversas fora dos relatórios (gestor com a equipe, fornecedor): quem encerrou assim e quando" className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium text-ink hover:bg-field"><EyeOff size={15} className="text-accent" /> Atendimentos internos</Link>}
+            {podeAuditar && <Link href="/relatorios/atendimentos-internos" title="Conversas fora dos relatórios (gestor com a equipe, fornecedor): quem encerrou assim e quando" className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium text-ink hover:bg-field"><EyeOff size={15} className="text-accent" /> Sem relatório</Link>}
             {temRanking && <Link href="/relatorios/ranking" className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium text-ink hover:bg-field"><Trophy size={15} className="text-accent" /> Ranking e metas</Link>}
           </div>
         }

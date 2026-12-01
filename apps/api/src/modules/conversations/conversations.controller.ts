@@ -164,7 +164,7 @@ function assertOutcome(o: { outcome?: ConversationOutcome; value?: number; items
  */
 function assertCanCloseInternal(u: AuthUser) {
   if (u.role !== 'super_admin' && !u.permissions?.includes('conversations.close_internal')) {
-    throw new ForbiddenException('Seu perfil não pode encerrar como atendimento interno.');
+    throw new ForbiddenException('Seu perfil não pode encerrar sem gerar relatório.');
   }
 }
 

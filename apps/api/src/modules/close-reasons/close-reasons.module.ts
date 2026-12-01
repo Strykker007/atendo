@@ -63,7 +63,7 @@ export class CloseReasonsService {
       const s = internal ? null : await this.prisma.tenantSettings.findUnique({ where: { tenantId }, select: { wonLabel: true, lostLabel: true, requireReasonOnWon: true, requireReasonOnLost: true } });
       // a empresa pode dispensar o motivo em cada resultado (Configurações → Atendimento → Encerramento)
       if (s && ((outcome === 'won' && !s.requireReasonOnWon) || (outcome === 'lost' && !s.requireReasonOnLost))) return null;
-      const rotulo = internal ? 'Atendimento interno' : outcome === 'won' ? (s?.wonLabel ?? 'Comprou') : (s?.lostLabel ?? 'Não comprou');
+      const rotulo = internal ? 'Não gerar relatório' : outcome === 'won' ? (s?.wonLabel ?? 'Comprou') : (s?.lostLabel ?? 'Não comprou');
       throw new BadRequestException({ code: 'close_reason_required', message: `Escolha o motivo do encerramento (“${rotulo}”).` });
     }
     return null;

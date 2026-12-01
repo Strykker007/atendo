@@ -36,7 +36,7 @@ export const PERMISSIONS = {
   'conversations.delete_conversation': 'Excluir conversas (some do painel e dos relatórios)',
   // trava contra maquiar métrica: atendimento interno sai do TMR, do volume e da conversão, então
   // só gestão encerra assim — e cada uso fica na auditoria (docs/06-modelo-de-dados.md#encerramento-interno)
-  'conversations.close_internal': 'Encerrar como atendimento interno (fora dos relatórios de desempenho)',
+  'conversations.close_internal': 'Encerrar sem gerar relatório (fora dos relatórios de desempenho)',
   'conversations.view_deleted': 'Ver o conteúdo original de mensagens apagadas',
   // vendida à parte: o cliente só tem se o perfil dele tiver (docs/agendamento-de-mensagens.md)
   'conversations.schedule_message': 'Agendar mensagens para o cliente',
