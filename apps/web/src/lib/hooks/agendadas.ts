@@ -2,6 +2,7 @@
 /** Mensagens agendadas da conversa (docs/agendamento-de-mensagens.md). */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
+import type { TemplateChoice } from '@atendo/shared';
 
 export interface ScheduledMessage {
   id: string;
@@ -10,6 +11,8 @@ export interface ScheduledMessage {
   mediaKey: string | null;
   mediaType: 'image' | 'audio' | 'video' | 'document' | null;
   mediaName: string | null;
+  /** template aprovado (API oficial); `content` é a prévia */
+  template?: TemplateChoice | null;
   scheduledFor: string;
   status: 'pending' | 'sent' | 'cancelled' | 'failed';
   error: string | null;
@@ -27,7 +30,7 @@ export const useScheduledMessages = (conversationId: string | null) =>
 export const useScheduleMessage = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ conversationId, ...body }: { conversationId: string; content: string; scheduledFor: string; mediaKey?: string; mediaType?: string; mediaName?: string; mediaMime?: string }) =>
+    mutationFn: ({ conversationId, ...body }: { conversationId: string; content: string; scheduledFor: string; mediaKey?: string; mediaType?: string; mediaName?: string; mediaMime?: string; template?: TemplateChoice }) =>
       api<ScheduledMessage>(`/conversations/${conversationId}/scheduled-messages`, { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: (_, v) => qc.invalidateQueries({ queryKey: ['scheduled-messages', v.conversationId] }),
   });

@@ -1,3 +1,4 @@
+import type { TemplateChoice } from './templates';
 /**
  * Definição de um fluxo de automação (o que o editor salva e o motor executa).
  * Um fluxo é um grafo: nós + arestas. Cada nó tem um tipo e dados próprios.
@@ -24,7 +25,8 @@ export type MessageNode = FlowNodeBase<'message', { items?: ContentItem[] } & Le
 export interface LegacyContentData { text?: string; mediaKey?: string; mediaType?: ContentMediaKind; mediaName?: string }
 
 export type ContentMediaKind = 'image' | 'video' | 'document' | 'audio';
-export type ContentItemKind = 'text' | ContentMediaKind;
+/** `template`: template aprovado da API oficial (só nos fluxos) — docs/fluxos.md#template */
+export type ContentItemKind = 'text' | ContentMediaKind | 'template';
 
 export interface ContentItem {
   id: string;
@@ -42,6 +44,14 @@ export interface ContentItem {
   voice?: boolean;
   /** segundos de espera antes desta mensagem (na primeira: só nos fluxos; nas mensagens automáticas é ignorado) */
   delay?: number;
+  /**
+   * kind `template`: o template escolhido (nome, idioma e valores, que aceitam {{variáveis}}).
+   * Conversa em número oficial: sai como template, conferido na Meta no número de envio. Conversa
+   * em QR Code: sai o TEXTO do template (lido no número `templateNumberId`), como mensagem comum.
+   */
+  template?: TemplateChoice;
+  /** número oficial em que o template foi escolhido (de onde vem o texto quando a conversa é QR) */
+  templateNumberId?: string;
 }
 
 /** Limites do WhatsApp por formato (os mesmos na Meta e na Evolution, que usam o mesmo app do contato). */

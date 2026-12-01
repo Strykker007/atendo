@@ -8,6 +8,9 @@ import { ConversationsService } from '../conversations/conversations.service';
 import { ConversationNotesService } from '../conversations/conversation-notes.service';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { ConversationLifecycleService } from '../conversations/conversation-lifecycle.service';
+import { NumbersService } from '../whatsapp/numbers.service';
+import { renderTemplatePreview, type TemplateChoice } from '@atendo/shared';
+import { clip } from '../../common/clip';
 
 /** Antecedência mínima: menos que isso é "enviar agora". */
 export const SCHEDULE_MIN_AHEAD_MS = 60_000;
@@ -26,6 +29,8 @@ export interface ScheduleInput {
   mediaType?: ScheduledMediaType;
   mediaName?: string;
   mediaMime?: string;
+  /** template aprovado (API oficial): conferido agora, preenchido na hora do envio */
+  template?: TemplateChoice;
 }
 
 const USER_SELECT = { user: { select: { id: true, name: true } } } as const;
@@ -67,6 +72,7 @@ export class ScheduledMessagesService {
     private readonly lifecycle: ConversationLifecycleService,
     private readonly notes: ConversationNotesService,
     private readonly gateway: ConversationsGateway,
+    private readonly numbers: NumbersService,
   ) {}
 
   /** Pendentes e as que falharam (para a pessoa ver o motivo), da mais próxima para a mais distante. */
@@ -138,8 +144,12 @@ export class ScheduledMessagesService {
     if (!achada) throw new NotFoundException('Conversa não encontrada');
     // janela e provider do número de ENVIO (docs/troca-de-numero.md)
     const conv = await this.conversations.comCanal(achada);
-    const content = input.content.trim();
+    // template (docs/agendamento-de-mensagens.md#template): só API oficial; existe aprovado no número
+    // de envio AGORA (na hora sai do mesmo número, conferido de novo). `content` vira a prévia
+    const tpl = input.template ? await this.templatePreview(conv.number, input.template) : null;
+    const content = tpl ? tpl.preview : input.content.trim();
     if (!content && !input.mediaKey) throw new BadRequestException('Escreva a mensagem ou anexe um arquivo');
+    if (tpl && input.mediaKey) throw new BadRequestException('Template não leva anexo separado: a mídia vai no cabeçalho do template.');
     if (input.mediaKey && !input.mediaKey.startsWith(`media/${tenantId}/`)) throw new BadRequestException('mediaKey inválida');
     if (input.mediaKey && !input.mediaType) throw new BadRequestException('Informe o tipo do anexo');
 
@@ -152,8 +162,8 @@ export class ScheduledMessagesService {
     if (conv.assigneeId && conv.assigneeId !== userId) {
       throw new ConflictException('Outra pessoa está atendendo esta conversa. Transfira para você antes de agendar.');
     }
-    // Meta: fora da janela de 24h só template — e agendamento de template não existe ainda
-    if (conv.number.provider === 'meta') {
+    // Meta: fora da janela de 24h só template — com template agendado, a janela não importa
+    if (conv.number.provider === 'meta' && !tpl) {
       const fim = conv.lastInboundAt ? conv.lastInboundAt.getTime() + META_WINDOW_MS : 0;
       if (when >= fim) {
         const ate = await this.formatWhen(tenantId, new Date(fim));
@@ -174,6 +184,7 @@ export class ScheduledMessagesService {
         mediaType: input.mediaType,
         mediaName: input.mediaName,
         mediaMime: input.mediaMime,
+        ...(tpl && { template: input.template as unknown as Prisma.InputJsonValue }),
         scheduledFor: input.scheduledFor,
       },
       include: USER_SELECT,
@@ -217,6 +228,12 @@ export class ScheduledMessagesService {
     try {
       // conversa encerrada: quem agendou está "voltando a falar" com o cliente — reabre com ele
       if (s.conversation.status === 'closed') await this.lifecycle.setStatus(s.tenantId, s.conversationId, 'in_progress', s.userId);
+      if (s.template) {
+        const message = await this.sendTemplate(s.tenantId, s.userId, s.conversationId, s.contactId, s.template as unknown as TemplateChoice, `scheduled-${s.id}`);
+        await this.prisma.scheduledMessage.update({ where: { id }, data: { status: 'sent', sentAt: new Date(), messageId: message.id, error: null } });
+        this.gateway.emitScheduledMessages(s.tenantId, s.conversationId);
+        return;
+      }
       const media = s.mediaKey && s.mediaType ? (s.mediaType as ScheduledMediaType) : null;
       const message = await this.conversations.send(s.tenantId, { id: s.userId, role: 'agent' }, s.conversationId, {
         type: media ?? 'text',
@@ -238,5 +255,26 @@ export class ScheduledMessagesService {
       await this.notes.systemNote(s.conversationId, `⏰ A mensagem agendada para ${quando} não foi enviada: ${error}`).catch(() => undefined);
     }
     this.gateway.emitScheduledMessages(s.tenantId, s.conversationId);
+  }
+
+  /** Confere o template no número de envio e devolve a prévia (corpo com os valores) para a lista. */
+  private async templatePreview(number: { id: string; provider: string }, choice: TemplateChoice) {
+    if (number.provider !== 'meta') throw new BadRequestException('Template só existe na API oficial (Meta). Neste número, agende uma mensagem de texto.');
+    const definition = await this.numbers.template(number.id, choice.name, choice.language);
+    return { preview: `📋 ${clip(renderTemplatePreview(definition, choice.header ?? {}, choice.body ?? {}), 4000)}` };
+  }
+
+  /**
+   * Envia o template agendado como se quem agendou apertasse "Enviar template" no composer: conferido
+   * na Meta no número de envio da conversa NA HORA (a troca de número muda os templates), variáveis
+   * do contato preenchidas agora, mesmo `send` (quota de templates, posse, ledger).
+   */
+  private async sendTemplate(tenantId: string, userId: string, conversationId: string, contactId: string, choice: TemplateChoice, idempotencyKey: string) {
+    const canal = await this.conversations.channelNumberOf(tenantId, conversationId);
+    if (canal.provider !== 'meta') throw new BadRequestException('A conversa passou a enviar por um número QR Code: template só existe na API oficial. Envie uma mensagem de texto.');
+    const definition = await this.numbers.template(canal.id, choice.name, choice.language);
+    const autor = await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    const { systemMedia: _m, ...msg } = await this.conversations.templateMessage(tenantId, contactId, definition, choice, { agentName: autor?.name });
+    return this.conversations.send(tenantId, { id: userId, role: 'agent' }, conversationId, { ...msg, idempotencyKey });
   }
 }
