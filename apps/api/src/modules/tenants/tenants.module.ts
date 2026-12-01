@@ -11,11 +11,12 @@ import { TenantTemplatesController } from './tenant-templates.controller';
 import { SystemOwnersController } from './system-owners.controller';
 import { TemplateRolloutService } from './template-rollout.service';
 import { TenantsController } from './tenants.controller';
+import { TenantsService } from './tenants.service';
 
 @Module({
   imports: [AuthModule, BillingModule],
   controllers: [TenantsController, TenantSettingsController, ProfilesController, TenantTemplatesController, SystemOwnersController],
-  providers: [TenantSettingsService, SchedulesService, TenantProvisioningService, TemplateRolloutService, TenantCreationService],
+  providers: [TenantsService, TenantSettingsService, SchedulesService, TenantProvisioningService, TemplateRolloutService, TenantCreationService],
   exports: [TenantSettingsService, SchedulesService, TenantProvisioningService, TenantCreationService],
 })
 export class TenantsModule {}
