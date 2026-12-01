@@ -3,6 +3,18 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.28.0 — 2026-12-01
+
+- feat(números): modo de atendimento por número (sem relatório / livre / livre com relatório)
+- docs(claude): como o Claude sobe a API local com segurança (banco descartável, sem Evolution)
+- feat(templates): template no bloco Conteúdo dos fluxos e em mensagens agendadas; resposta rápida no agendamento
+- test: testes isolados do .env local e 4 testes desatualizados corrigidos
+- feat(conversas): troca do número de envio também para QR Code
+- perf(banco): raw sem miniatura base64, índice sem uso removido e tsbuildinfo fora do git
+- feat(respostas rápidas): templates da Meta no painel quando o número é oficial
+- feat(grupos): aviso de quem entrou/saiu/adicionou no grupo e fim das bolhas técnicas
+- docs: plano da auditoria automática de atendimentos (sinais + IA com calibração)
+
 ## 1.27.0 — 2026-11-27
 
 - feat(mídia): servir do R2 por redirecionamento e migrar o disco sem buraco
