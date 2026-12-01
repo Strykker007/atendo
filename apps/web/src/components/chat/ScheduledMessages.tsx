@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { replyNeedsForm } from '@atendo/shared';
 import { AlarmClock, ChevronDown, ChevronRight, X, AlertTriangle, Paperclip, FileCheck2, Zap } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -128,7 +129,8 @@ export function ScheduleMessageModal({ open, onClose, conversationId, textoInici
                     <option value="">Escolher uma resposta rápida…</option>
                     {respostas.data?.filter((f) => f.replies.length).map((f) => (
                       <optgroup key={f.id} label={f.name}>
-                        {f.replies.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+                        {/* modelo com campos precisa do formulário do chat: no agendamento ainda não */}
+                        {f.replies.map((r) => <option key={r.id} value={r.id} disabled={replyNeedsForm(r)}>{r.title}{replyNeedsForm(r) ? ' (modelo com campos: use no chat)' : ''}</option>)}
                       </optgroup>
                     ))}
                   </select>

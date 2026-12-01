@@ -1,8 +1,8 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
-import { FolderDto, IdsDto, ReorderDto, ReplyDto } from './quick-replies.dto';
+import { FolderDto, IdsDto, ReorderDto, ReplyDto, ReplyUseDto } from './quick-replies.dto';
 import { QuickRepliesService } from './quick-replies.service';
 
 /** Painel direito: pastas -> mensagens pré-configuradas. */
@@ -80,6 +80,18 @@ export class QuickRepliesController {
   @RequirePermission('quick_replies.manage')
   update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: Partial<ReplyDto>) {
     return this.svc.update(u, id, dto);
+  }
+
+  /** Envios anteriores de um modelo com campos (docs/respostas-rapidas.md#envios-anteriores). */
+  @Get(':id/uses')
+  uses(@CurrentUser() u: AuthUser, @Param('id') id: string, @Query('q') q?: string) {
+    return this.svc.uses(u, id, q);
+  }
+
+  /** Registra o envio de um modelo (quem envia não precisa de `quick_replies.manage`). */
+  @Post(':id/uses')
+  recordUse(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: ReplyUseDto) {
+    return this.svc.recordUse(u, id, dto);
   }
 
   @Delete(':id')

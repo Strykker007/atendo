@@ -1,4 +1,4 @@
-import { parsePortableFile, toBundle, type PortableBundle } from '@atendo/shared';
+import { parsePortableFile, replyFieldErrors, sanitizeReplyFields, toBundle, type PortableBundle, type ReplyField } from '@atendo/shared';
 
 /**
  * Levar respostas rápidas de um cliente para outro. Envelope, lote e nomes vêm do módulo comum
@@ -17,14 +17,19 @@ export interface PortableQuickReply {
   folder: string;
   title: string;
   body: string;
+  /** campos para preencher (opcional: arquivos antigos não têm) */
+  fields?: ReplyField[];
+  /** pede foto na hora do envio */
+  askMedia?: boolean;
 }
 
 /** Lote: cada item é exatamente o arquivo individual. */
 export type PortableQuickReplyBundle = PortableBundle<'quick-reply', PortableQuickReply>;
 
-export function toPortableReply(r: { title: string; body: string; mediaKey: string | null }, folderName: string): { portable: PortableQuickReply; warnings: string[] } {
+export function toPortableReply(r: { title: string; body: string; mediaKey: string | null; fields?: unknown; askMedia?: boolean }, folderName: string): { portable: PortableQuickReply; warnings: string[] } {
+  const fields = sanitizeReplyFields(r.fields);
   return {
-    portable: { atendo: 'quick-reply', version: PORTABLE_QR_VERSION, folder: folderName, title: r.title, body: r.body },
+    portable: { atendo: 'quick-reply', version: PORTABLE_QR_VERSION, folder: folderName, title: r.title, body: r.body, ...(fields?.length && { fields }), ...(r.askMedia && { askMedia: true }) },
     warnings: r.mediaKey ? [`"${r.title}": o anexo não vai no arquivo — reenvie no destino.`] : [],
   };
 }
@@ -42,8 +47,12 @@ export function parsePortableReply(raw: unknown): PortableQuickReply {
   const title = str(o.title, 80).trim();
   if (!title) throw new Error('Há uma resposta sem título.');
   const body = str(o.body, 4096);
-  if (!body.trim()) throw new Error(`A resposta "${title}" está sem texto.`);
-  return { atendo: 'quick-reply', version: PORTABLE_QR_VERSION, folder: str(o.folder, 60).trim() || 'Importadas', title, body };
+  const askMedia = o.askMedia === true;
+  if (!body.trim() && !askMedia) throw new Error(`A resposta "${title}" está sem texto.`);
+  const fields = sanitizeReplyFields(o.fields) ?? [];
+  const erros = replyFieldErrors(body, fields);
+  if (erros.length) throw new Error(`"${title}": ${erros[0]}`);
+  return { atendo: 'quick-reply', version: PORTABLE_QR_VERSION, folder: str(o.folder, 60).trim() || 'Importadas', title, body, ...(fields.length && { fields }), ...(askMedia && { askMedia: true }) };
 }
 
 /** Aceita o arquivo individual ou o lote (até 500); devolve sempre a lista. */

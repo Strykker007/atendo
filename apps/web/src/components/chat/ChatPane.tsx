@@ -23,6 +23,7 @@ import { BudgetModal, OrcamentosAguardando } from './BudgetModal';
 import { ScheduledMessagesBar } from './ScheduledMessages';
 import { useAutoResize } from './useAutoResize';
 import { QUICK_REPLY_EVENT, type QuickReplyEventDetail } from './quick-reply-event';
+import { QuickReplyFillHost } from './QuickReplyFill';
 import { MESSAGE_EDIT_WINDOW_MS, OWN_MESSAGE_DELETE_WINDOW_MS, SECURE_MEDIA_VALIDITY_HOURS, secureMediaValidityLabel } from '@atendo/shared';
 import { AudioRecorder } from './AudioRecorder';
 import { usePersistedState } from '@/lib/persisted';
@@ -551,7 +552,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   useEffect(() => {
     const h = (e: Event) => {
       const d = (e as CustomEvent<QuickReplyEventDetail>).detail;
-      if (!podeResponderRef.current) {
+      if (!podeResponderRef.current || d.insertOnly) {
         if (d.media) setAttachment(d.media);
         setText((t) => (d.media ? d.text : (t ? `${t} ` : '') + d.text));
         return;
@@ -914,6 +915,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
             </div>
           )}
           <div className="relative flex items-end gap-2">
+          {/* formulário dos modelos com campos (painel e atalho `/` pedem por evento) */}
+          <QuickReplyFillHost conversationId={conv.id} />
           {barra !== null && (
             <QuickReplyPopover
               conversationId={conv.id}

@@ -452,6 +452,10 @@ forçado pela API (`?dl=nome` → `Content-Disposition: attachment`). A aba de "
 próprio clique e só depois recebe o link, senão o navegador bloqueia como pop-up.
 
 
+## Respostas rápidas com campos para preencher
+
+Modelo com campos (`replyNeedsForm`): painel e atalho `/` disparam `openQuickReplyForm`; o `QuickReplyFillHost` (no `ChatPane`, perto do composer) abre o `QuickReplyFillModal`, que monta a mensagem e dispara o `QUICK_REPLY_EVENT` de sempre (`insertOnly` = "Colocar no campo"). Editor dos campos: `components/settings/ReplyFieldsEditor.tsx`. Regras em [Respostas rápidas](respostas-rapidas.md#campos-para-preencher).
+
 ## Respostas rápidas com anexo
 
 Cada resposta pode ter **um arquivo** (áudio gravado, foto, vídeo ou documento) além do

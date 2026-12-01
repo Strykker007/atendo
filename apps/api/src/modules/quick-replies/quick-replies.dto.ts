@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
+import { REPLY_FIELDS_MAX } from '@atendo/shared';
 
 
 export class FolderDto {
@@ -18,6 +19,22 @@ export class ReplyDto {
   @IsOptional() @IsIn(['image', 'audio', 'video', 'document']) mediaType?: string | null;
   @IsOptional() @IsString() @MaxLength(200) mediaName?: string | null;
   @IsOptional() @IsString() @MaxLength(100) mediaMime?: string | null;
+  /** campos para preencher (`ReplyField[]`, normalizados por `sanitizeReplyFields`); `null`/[] = resposta comum */
+  @IsOptional() @IsArray() @ArrayMaxSize(REPLY_FIELDS_MAX) fields?: unknown[] | null;
+  /** pede foto/arquivo na hora do envio — tira o anexo fixo */
+  @IsOptional() @IsBoolean() askMedia?: boolean;
+}
+
+/** Envio de um modelo com campos (docs/respostas-rapidas.md#envios-anteriores). */
+export class ReplyUseDto {
+  @IsOptional() @IsUUID() conversationId?: string;
+  @IsOptional() @IsUUID() aboutContactId?: string;
+  @IsObject() values: Record<string, string | string[]>;
+  @IsString() @MaxLength(8000) text: string;
+  @IsOptional() @IsString() @MaxLength(300) mediaKey?: string;
+  @IsOptional() @IsIn(['image', 'audio', 'video', 'document']) mediaType?: string;
+  @IsOptional() @IsString() @MaxLength(200) mediaName?: string;
+  @IsOptional() @IsString() @MaxLength(100) mediaMime?: string;
 }
 
 class ReorderItemDto {

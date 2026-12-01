@@ -155,7 +155,8 @@ Access token expira em 15 min (`JWT_ACCESS_TTL`). O front renova sozinho em 401 
 | **Respostas rápidas** | | | |
 | GET | `/quick-replies` | todos | Pastas com respostas |
 | POST / PATCH / DELETE | `/quick-replies/folders[/:id]` | todos | Pastas |
-| POST / PATCH / DELETE | `/quick-replies[/:id]` | todos | Respostas |
+| POST / PATCH / DELETE | `/quick-replies[/:id]` | todos | Respostas. `fields` (`ReplyField[]` ou `null`) e `askMedia` fazem dela um modelo com campos — conferidos com o texto (400) — [Respostas rápidas](respostas-rapidas.md#campos-para-preencher) |
+| GET / POST | `/quick-replies/:id/uses` | todos | Envios anteriores de um modelo (`?q=` busca no texto; últimos 30) / registrar um envio `{values, text, conversationId?, aboutContactId?, mediaKey?…}` |
 | PATCH | `/quick-replies/folders/reorder` | `quick_replies.manage` | `{ items: [{ id, position }] }` — ordem das pastas |
 | PATCH | `/quick-replies/reorder` | `quick_replies.manage` | `{ items: [{ id, position, folderId? }] }` — ordem das respostas (arraste ou setas ↑↓ na tela); `folderId` move para outra pasta (do mesmo tenant) |
 | POST | `/quick-replies/duplicate` | `quick_replies.manage` | `{ ids }` → `{ replies }` — cópia na mesma pasta, título com " (cópia)", anexo mantido (mesmo cliente) |

@@ -53,7 +53,7 @@ const WA_MARKS: { mark: string; label: string; title: string; cls: string }[] = 
  * as criadas pelo fluxo (Salvar / Menu / Manipulador).
  * `formatting`: botões de negrito/itálico/tachado do WhatsApp (envolvem a seleção).
  */
-export function TextWithVars({ value, onChange, vars, multiline = true, placeholder, className, formatting, flowVarsGroup = true, required, maxLength }: { value: string; onChange: (v: string) => void; vars: FlowVar[]; multiline?: boolean; placeholder?: string; className?: string; formatting?: boolean; /** fora do editor de fluxos (respostas rápidas) não existe "criadas neste fluxo" */ flowVarsGroup?: boolean; required?: boolean; maxLength?: number }) {
+export function TextWithVars({ value, onChange, vars, multiline = true, placeholder, className, formatting, flowVarsGroup = true, required, maxLength, extraGroup }: { value: string; onChange: (v: string) => void; vars: FlowVar[]; multiline?: boolean; placeholder?: string; className?: string; formatting?: boolean; /** fora do editor de fluxos (respostas rápidas) não existe "criadas neste fluxo" */ flowVarsGroup?: boolean; required?: boolean; maxLength?: number; /** grupo próprio no topo do menu (ex.: "Campos para preencher" das respostas rápidas) */ extraGroup?: [string, FlowVar[]] }) {
   const ref = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -93,6 +93,7 @@ export function TextWithVars({ value, onChange, vars, multiline = true, placehol
 
   const attributeVars = useAttributeVars();
   const groups: [string, FlowVar[]][] = [
+    ...(extraGroup && extraGroup[1].length ? [extraGroup] : []),
     ['Mais usadas', SHORTCUT_VARS],
     ['Do sistema', [...MENU_SYSTEM_VARS, ...vars.filter((v) => v.source === 'system')]],
     ...(attributeVars.length ? [['Campos da ficha', attributeVars] as [string, FlowVar[]]] : []),

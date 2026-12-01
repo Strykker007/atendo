@@ -1,11 +1,12 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { StorageService } from '../../common/storage/storage.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { UsageService } from '../billing/usage.service';
 import { type AuthUser } from '../auth/current-user.decorator';
-import { copyName } from '@atendo/shared';
+import { copyName, replyFieldErrors, sanitizeReplyFields, type ReplyField } from '@atendo/shared';
 import { parsePortableReplyFile, toPortableReply, toReplyBundle, type PortableQuickReply } from './portable';
-import { FolderDto, IdsDto, ReorderDto, ReplyDto } from './quick-replies.dto';
+import { FolderDto, IdsDto, ReorderDto, ReplyDto, ReplyUseDto } from './quick-replies.dto';
 import { Injectable } from '@nestjs/common';
 
 /** Regras das rotas de QuickRepliesController (docs/plano-arquitetura.md, Fase 1: controller só recebe e delega). */
@@ -55,7 +56,8 @@ export class QuickRepliesService {
     this.assertOwnMedia(u.tenantId, dto.mediaKey);
     await this.usage.assertRoom(u.tenantId, 'maxQuickReplies');
     const last = await this.prisma.quickReply.aggregate({ where: { folderId: dto.folderId }, _max: { position: true } });
-    return this.present(await this.prisma.quickReply.create({ data: { position: (last._max.position ?? -1) + 1, ...dto } }));
+    const { fields, ...rest } = this.prepare(dto, { body: dto.body, fields: null, askMedia: false });
+    return this.present(await this.prisma.quickReply.create({ data: { position: (last._max.position ?? -1) + 1, ...rest, folderId: dto.folderId, title: dto.title, body: dto.body, ...(fields !== undefined && { fields }) } }));
   }
   /**
    * Ordem das respostas após arrastar — inclusive para outra pasta (`folderId`). Antes de
@@ -86,7 +88,7 @@ export class QuickRepliesService {
       const taken = (await this.prisma.quickReply.findMany({ where: { folderId: r.folderId }, select: { title: true } })).map((x) => x.title);
       const last = await this.prisma.quickReply.aggregate({ where: { folderId: r.folderId }, _max: { position: true } });
       created.push(await this.prisma.quickReply.create({
-        data: { folderId: r.folderId, title: copyName(r.title, taken), body: r.body, mediaKey: r.mediaKey, mediaType: r.mediaType, mediaName: r.mediaName, mediaMime: r.mediaMime, position: (last._max.position ?? -1) + 1 },
+        data: { folderId: r.folderId, title: copyName(r.title, taken), body: r.body, mediaKey: r.mediaKey, mediaType: r.mediaType, mediaName: r.mediaName, mediaMime: r.mediaMime, fields: r.fields ?? Prisma.DbNull, askMedia: r.askMedia, position: (last._max.position ?? -1) + 1 },
       }));
     }
     return { replies: created.map((r) => this.present(r)) };
@@ -131,7 +133,7 @@ export class QuickRepliesService {
         }
         const title = f.titles.includes(it.title) ? copyName(it.title, f.titles) : it.title;
         f.titles.push(title);
-        created.push(await tx.quickReply.create({ data: { folderId: f.id, title, body: it.body, position: f.next++ } }));
+        created.push(await tx.quickReply.create({ data: { folderId: f.id, title, body: it.body, position: f.next++, ...(it.fields?.length && { fields: it.fields as unknown as Prisma.InputJsonValue }), ...(it.askMedia && { askMedia: true }) } }));
       }
       return { replies: created.map((r) => this.present(r)), warnings: [] as string[] };
     });
@@ -150,13 +152,92 @@ export class QuickRepliesService {
 
   async update(u: AuthUser, id: string, dto: Partial<ReplyDto>) {
     this.assertOwnMedia(u.tenantId, dto.mediaKey);
-    return this.present(await this.prisma.quickReply.update({ where: { id, folder: { tenantId: u.tenantId } }, data: dto }));
+    const atual = await this.prisma.quickReply.findFirst({ where: { id, folder: { tenantId: u.tenantId } }, select: { body: true, fields: true, askMedia: true } });
+    if (!atual) throw new NotFoundException('Resposta não encontrada.');
+    if (dto.folderId) await this.prisma.quickReplyFolder.findFirstOrThrow({ where: { id: dto.folderId, tenantId: u.tenantId } });
+    const { fields, ...rest } = this.prepare(dto, { body: atual.body, fields: sanitizeReplyFields(atual.fields), askMedia: atual.askMedia });
+    return this.present(await this.prisma.quickReply.update({ where: { id, folder: { tenantId: u.tenantId } }, data: { ...rest, ...(fields !== undefined && { fields }) } }));
+  }
+
+  /**
+   * Campos e texto conferidos juntos (o PATCH pode mandar só um dos dois): campo no texto sem
+   * ter sido criado, criado e não usado, lista sem opção — 400 com a lista de problemas.
+   * Foto pedida na hora tira o anexo fixo (são excludentes).
+   */
+  private prepare(dto: Partial<ReplyDto>, atual: { body: string; fields: ReplyField[] | null; askMedia: boolean }) {
+    const { fields: rawFields, ...rest } = dto;
+    const fields = rawFields === undefined ? atual.fields : rawFields === null ? [] : (sanitizeReplyFields(rawFields) ?? []);
+    const body = dto.body ?? atual.body;
+    const erros = replyFieldErrors(body, fields ?? []);
+    if (erros.length) throw new BadRequestException(erros.join(' '));
+    const askMedia = dto.askMedia ?? atual.askMedia;
+    return {
+      ...rest,
+      ...(askMedia && { askMedia: true, mediaKey: null, mediaType: null, mediaName: null, mediaMime: null }),
+      fields: rawFields === undefined ? undefined : fields?.length ? (fields as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+    };
+  }
+
+  // ---------- envios anteriores de um modelo com campos ----------
+
+  /** Últimos envios do modelo (mais recentes primeiro), com busca no texto já preenchido. */
+  async uses(u: AuthUser, id: string, q?: string) {
+    await this.ownReply(u.tenantId, id);
+    const rows = await this.prisma.quickReplyUse.findMany({
+      where: { tenantId: u.tenantId, quickReplyId: id, ...(q?.trim() && { text: { contains: q.trim().slice(0, 100), mode: 'insensitive' as const } }) },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+    const userIds = [...new Set(rows.flatMap((r) => (r.userId ? [r.userId] : [])))];
+    const contactIds = [...new Set(rows.flatMap((r) => (r.aboutContactId ? [r.aboutContactId] : [])))];
+    const [users, contacts] = await Promise.all([
+      userIds.length ? this.prisma.user.findMany({ where: { id: { in: userIds }, tenantId: u.tenantId }, select: { id: true, name: true } }) : [],
+      contactIds.length ? this.prisma.contact.findMany({ where: { id: { in: contactIds }, tenantId: u.tenantId }, select: { id: true, name: true, phone: true } }) : [],
+    ]);
+    const nomeUser = new Map(users.map((x) => [x.id, x.name]));
+    const contato = new Map(contacts.map((x) => [x.id, x]));
+    return rows.map((r) => ({
+      id: r.id,
+      createdAt: r.createdAt,
+      values: r.values,
+      text: r.text,
+      userName: r.userId ? (nomeUser.get(r.userId) ?? null) : null,
+      about: r.aboutContactId && contato.get(r.aboutContactId) ? { id: r.aboutContactId, name: contato.get(r.aboutContactId)!.name, phone: contato.get(r.aboutContactId)!.phone } : null,
+      ...this.present({ mediaKey: r.mediaKey }),
+      mediaType: r.mediaType,
+      mediaName: r.mediaName,
+      mediaMime: r.mediaMime,
+    }));
+  }
+
+  /** Registra o envio de um modelo (quem envia não precisa de `quick_replies.manage`). */
+  async recordUse(u: AuthUser, id: string, dto: ReplyUseDto) {
+    await this.ownReply(u.tenantId, id);
+    this.assertOwnMedia(u.tenantId, dto.mediaKey);
+    if (dto.conversationId) await this.prisma.conversation.findFirstOrThrow({ where: { id: dto.conversationId, tenantId: u.tenantId }, select: { id: true } });
+    if (dto.aboutContactId) await this.prisma.contact.findFirstOrThrow({ where: { id: dto.aboutContactId, tenantId: u.tenantId }, select: { id: true } });
+    // só texto ou lista de textos, com tamanho limitado — o resto é descartado
+    const values = Object.fromEntries(Object.entries(dto.values ?? {}).slice(0, 40).flatMap(([k, v]): [string, string | string[]][] => {
+      if (typeof v === 'string') return [[k.slice(0, 40), v.slice(0, 2000)]];
+      if (Array.isArray(v)) return [[k.slice(0, 40), v.filter((x) => typeof x === 'string').slice(0, 50).map((x) => x.slice(0, 80))]];
+      return [];
+    }));
+    const r = await this.prisma.quickReplyUse.create({
+      data: { tenantId: u.tenantId, quickReplyId: id, userId: u.id, conversationId: dto.conversationId ?? null, aboutContactId: dto.aboutContactId ?? null, values, text: dto.text, mediaKey: dto.mediaKey ?? null, mediaType: dto.mediaType ?? null, mediaName: dto.mediaName ?? null, mediaMime: dto.mediaMime ?? null },
+    });
+    return { id: r.id };
+  }
+
+  private async ownReply(tenantId: string, id: string) {
+    const r = await this.prisma.quickReply.findFirst({ where: { id, folder: { tenantId } }, select: { id: true } });
+    if (!r) throw new NotFoundException('Resposta não encontrada.');
   }
 
   /** Mídia de outro tenant não entra: a chave carrega o tenantId no caminho. */
   private assertOwnMedia(tenantId: string, key?: string | null) {
     if (key && !key.startsWith(`media/${tenantId}/`)) throw new BadRequestException('mediaKey inválida');
   }
+
   remove(u: AuthUser, id: string) {
     return this.prisma.quickReply.delete({ where: { id, folder: { tenantId: u.tenantId } } });
   }
