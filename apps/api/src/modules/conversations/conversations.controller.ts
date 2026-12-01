@@ -2,7 +2,8 @@ import { BadRequestException, ForbiddenException, NotFoundException, Unprocessab
 import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsInt, IsEnum, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ConversationOrigin, ConversationOutcome, ConversationStatus } from '@prisma/client';
-import { ConversationsService, DELETE_NOTICE, FORWARD_MAX_TARGETS, MESSAGES_PAGE } from './conversations.service';
+import { ConversationsService, FORWARD_MAX_TARGETS, MESSAGES_PAGE } from './conversations.service';
+import { DELETE_NOTICE, MessageActionsService } from './message-actions.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { FlowEngineService } from '../flows/flow-engine.service';
 import { FeatureGuard, RequireFeature } from '../billing/feature.guard';
@@ -214,7 +215,7 @@ class TypingDto {
 @Controller('conversations')
 @UseGuards(JwtAuthGuard, PermissionsGuard, ConversationScopeGuard)
 export class ConversationsController {
-  constructor(private readonly conversations: ConversationsService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService) {}
+  constructor(private readonly conversations: ConversationsService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService) {}
 
   /** nome dos resultados na empresa (Configurações → Encerramento), para as mensagens de erro */
   private async outcomeLabels(tenantId: string) {
@@ -351,7 +352,7 @@ export class ConversationsController {
   /** Figurinhas recentes da empresa para o seletor do campo de mensagem. */
   @Get('stickers')
   stickers(@CurrentUser() u: AuthUser) {
-    return this.conversations.recentStickers(u.tenantId, u);
+    return this.messageActions.recentStickers(u.tenantId, u);
   }
 
   @Get(':id')
@@ -419,9 +420,9 @@ export class ConversationsController {
    */
   @Post(':id/messages/:messageId/react')
   async react(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('messageId') messageId: string, @Body() dto: ReactDto) {
-    const alvo = await this.conversations.reactionTarget(u.tenantId, u, id, messageId);
+    const alvo = await this.messageActions.reactionTarget(u.tenantId, u, id, messageId);
     await this.numbers.react(alvo.numberId, { to: alvo.to, targetExternalId: alvo.targetExternalId, targetFromMe: alvo.targetFromMe, emoji: dto.emoji });
-    return this.conversations.setReaction(u.tenantId, alvo.messageId, { fromMe: true, emoji: dto.emoji, at: new Date() });
+    return this.messageActions.setReaction(u.tenantId, alvo.messageId, { fromMe: true, emoji: dto.emoji, at: new Date() });
   }
 
   /**
@@ -431,7 +432,7 @@ export class ConversationsController {
    */
   @Delete(':id/messages/:messageId')
   async deleteMessage(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('messageId') messageId: string) {
-    const plan = await this.conversations.deletionPlan(u.tenantId, u, id, messageId);
+    const plan = await this.messageActions.deletionPlan(u.tenantId, u, id, messageId);
     let forEveryone = false;
     let notice = plan.notice;
     if (plan.revoke) {
@@ -442,7 +443,7 @@ export class ConversationsController {
         notice = DELETE_NOTICE.refused(err instanceof Error ? err.message : String(err));
       }
     }
-    return this.conversations.markDeleted(u.tenantId, u, plan, { forEveryone, notice });
+    return this.messageActions.markDeleted(u.tenantId, u, plan, { forEveryone, notice });
   }
 
   /**
@@ -453,7 +454,7 @@ export class ConversationsController {
   @Patch(':id/messages/:messageId')
   @RequirePermission('conversations.edit_message')
   async editMessage(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('messageId') messageId: string, @Body() dto: EditMessageDto) {
-    const plan = await this.conversations.editPlan(u.tenantId, u, id, messageId, dto.text);
+    const plan = await this.messageActions.editPlan(u.tenantId, u, id, messageId, dto.text);
     if (plan.provider) {
       try {
         const ok = await this.numbers.editMessage(plan.provider.numberId, { ...plan.provider, text: dto.text.trim() });
@@ -463,14 +464,14 @@ export class ConversationsController {
         throw new UnprocessableEntityException(`O WhatsApp recusou a edição: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    return this.conversations.markEdited(u.tenantId, u, plan, dto.text);
+    return this.messageActions.markEdited(u.tenantId, u, plan, dto.text);
   }
 
   /** Conteúdo original de uma mensagem apagada — só para quem audita. */
   @Get(':id/messages/:messageId/original')
   @RequirePermission('conversations.view_deleted')
   deletedOriginal(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('messageId') messageId: string) {
-    return this.conversations.deletedOriginal(u.tenantId, id, messageId);
+    return this.messageActions.deletedOriginal(u.tenantId, id, messageId);
   }
 
   /**
@@ -480,21 +481,21 @@ export class ConversationsController {
    */
   @Get(':id/messages/:messageId/media')
   mediaLink(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('messageId') messageId: string, @Query('download') download?: string) {
-    return this.conversations.mediaLink(u.tenantId, id, messageId, download === '1' || download === 'true');
+    return this.messageActions.mediaLink(u.tenantId, id, messageId, download === '1' || download === 'true');
   }
 
   /** Excluir a conversa inteira (só no painel; o contato fica e uma nova nasce se ele escrever). */
   @Delete(':id')
   @RequirePermission('conversations.delete_conversation')
   deleteConversation(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.conversations.deleteConversation(u.tenantId, u, id);
+    return this.messageActions.deleteConversation(u.tenantId, u, id);
   }
 
   /** Limpar o histórico da conversa (só no painel; a conversa continua existindo). */
   @Delete(':id/messages')
   @RequirePermission('conversations.delete_chat')
   clearHistory(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.conversations.clearHistory(u.tenantId, u, id);
+    return this.messageActions.clearHistory(u.tenantId, u, id);
   }
 
   /**

@@ -13,6 +13,7 @@ import { UsageService } from '../billing/usage.service';
 import { ConversationsGateway } from './conversations.gateway';
 import { ConversationsService, inicioDaEspera } from './conversations.service';
 import { MESSAGE_INCLUDE, MessagePresenter } from './message-presenter';
+import { MessageActionsService } from './message-actions.service';
 import { SurveyRunnerService, type SurveyClaim } from '../satisfaction/survey-runner.service';
 import { decidirEntrada, ehConfirmacao, naCarencia, voltandoDepoisDeEncerrado } from './reopen';
 import { planoDaRecuperacao } from './gap-recovery-plan';
@@ -60,6 +61,7 @@ export class InboundService {
     private readonly gateway: ConversationsGateway,
     private readonly conversations: ConversationsService,
     private readonly presenter: MessagePresenter,
+    private readonly messageActions: MessageActionsService,
     private readonly surveys: SurveyRunnerService,
     @InjectQueue(QUEUE_OUTBOUND) private readonly outbound: Queue<OutboundJob>,
     @InjectQueue(QUEUE_GAP_RECOVERY) private readonly gapRecovery: Queue<GapRecoveryJob>,
@@ -651,7 +653,7 @@ export class InboundService {
     // filtra pelo número: o mesmo externalId existe nos dois lados quando um número nosso fala com outro
     const m = await this.prisma.message.findFirst({ where: { numberId: number.id, externalId: r.targetExternalId }, select: { id: true } });
     if (!m) return;
-    await this.conversations.setReaction(number.tenantId, m.id, { fromMe: r.fromMe, emoji: r.emoji, at: r.timestamp });
+    await this.messageActions.setReaction(number.tenantId, m.id, { fromMe: r.fromMe, emoji: r.emoji, at: r.timestamp });
   }
 
   /**
