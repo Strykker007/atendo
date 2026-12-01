@@ -50,7 +50,7 @@ export default function AtendimentosInternosPage() {
   return (
     <PageShell width="max-w-4xl">
       <PageHeader
-        title="Atendimentos internos"
+        title="Encerrados sem relatório"
         subtitle="Conversas que não são atendimento ao público (gestor com a equipe, fornecedor, teste): não entram em nenhum relatório. Aqui fica quem encerrou assim e quando — o registro não pode ser alterado."
         action={<Link href="/relatorios" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink"><ArrowLeft size={15} /> Relatórios</Link>}
       />
@@ -68,12 +68,12 @@ export default function AtendimentosInternosPage() {
           <option value="">Toda a equipe</option>
           {agents.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
-        {d && <span className="ml-auto text-sm text-muted tnum">{d.total} atendimento{d.total === 1 ? '' : 's'} interno{d.total === 1 ? '' : 's'}</span>}
+        {d && <span className="ml-auto text-sm text-muted tnum">{d.total} atendimento{d.total === 1 ? '' : 's'} sem relatório</span>}
       </div>
 
       <div className="mt-3">
         {audit.isLoading && <SkeletonRows />}
-        {d && d.rows.length === 0 && <Empty icon={<EyeOff size={24} />} title="Nenhum atendimento interno" text="Ninguém encerrou como interno neste período." />}
+        {d && d.rows.length === 0 && <Empty icon={<EyeOff size={24} />} title="Nenhum atendimento sem relatório" text="Ninguém encerrou com “Não gerar relatório” neste período." />}
         {d && d.rows.length > 0 && (
           <ul className="rounded-xl border border-line bg-panel divide-y divide-line text-[13px]">
             {d.rows.map((r) => (

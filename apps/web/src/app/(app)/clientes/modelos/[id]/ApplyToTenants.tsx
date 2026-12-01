@@ -109,7 +109,7 @@ export function ApplyToTenantsModal({ open, onClose, templateId, profiles, tags,
             </Check>
             {motivos && (
               <div className="pl-6 space-y-1">
-                <p className="text-xs text-muted">Mesmo nome (ignorando maiúsculas) = atualiza o resultado e a cor e reativa; o que faltar é criado. Motivos de atendimento interno não são tocados.</p>
+                <p className="text-xs text-muted">Mesmo nome (ignorando maiúsculas) = atualiza o resultado e a cor e reativa; o que faltar é criado. Motivos de “Não gerar relatório” não são tocados.</p>
                 <Check checked={substituir} onChange={mexer(setSubstituir)}>
                   Deixar idêntico ao modelo <span className="text-muted">— desativa os motivos do cliente que não estão no modelo</span>
                 </Check>

@@ -332,7 +332,7 @@ export function NodePanel({ node, onChange, onDelete, vars }: { node: FlowNode; 
                     {oc
                       ? <>Conta nos relatórios, no ranking e nas metas em nome do <b>dono da conversa</b> (sem dono, só no total da empresa). Para registrar tags, use <b>Aplicar etiqueta</b> antes deste bloco.</>
                       : d.ignoreInReports
-                        ? <>Só encerra: o atendimento fica <b>fora de todos os relatórios</b> (início, tempo de resposta, encerramentos, {vendas ? 'vendas, conversão' : 'resultados'} e ranking), como o encerramento interno.</>
+                        ? <>Só encerra: o atendimento fica <b>fora de todos os relatórios</b> (início, tempo de resposta, encerramentos, {vendas ? 'vendas, conversão' : 'resultados'} e ranking), como o encerramento “Não gerar relatório”.</>
                         : <>Encerra sem resultado: não entra {vendas ? 'em vendas, conversão' : `em “${outcomeLabels.won}”, taxa`} nem ranking, mas conta como atendimento encerrado.</>}
                     {' '}Não dispara fluxo de encerramento{d.surveyId ? '' : ' nem pesquisa'}. Depois disso, Atraso e tempo limite deste fluxo param — a conversa está encerrada.
                   </p>
