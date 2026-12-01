@@ -2,7 +2,8 @@ import { BadRequestException, ForbiddenException, NotFoundException, Unprocessab
 import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsInt, IsEnum, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ConversationOrigin, ConversationOutcome, ConversationStatus } from '@prisma/client';
-import { ConversationsService, FORWARD_MAX_TARGETS, MESSAGES_PAGE } from './conversations.service';
+import { ConversationsService, FORWARD_MAX_TARGETS } from './conversations.service';
+import { ConversationQueryService, MESSAGES_PAGE } from './conversation-query.service';
 import { DELETE_NOTICE, MessageActionsService } from './message-actions.service';
 import { ConversationNotesService } from './conversation-notes.service';
 import { ConversationTagsService } from './conversation-tags.service';
@@ -217,7 +218,7 @@ class TypingDto {
 @Controller('conversations')
 @UseGuards(JwtAuthGuard, PermissionsGuard, ConversationScopeGuard)
 export class ConversationsController {
-  constructor(private readonly conversations: ConversationsService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService, private readonly conversationTags: ConversationTagsService) {}
+  constructor(private readonly conversations: ConversationsService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService, private readonly conversationTags: ConversationTagsService, private readonly queries: ConversationQueryService) {}
 
   /** nome dos resultados na empresa (Configurações → Encerramento), para as mensagens de erro */
   private async outcomeLabels(tenantId: string) {
@@ -227,7 +228,7 @@ export class ConversationsController {
 
   @Get()
   list(@CurrentUser() u: AuthUser, @Query() q: ListDto) {
-    return this.conversations.list(u.tenantId, u, q);
+    return this.queries.list(u.tenantId, u, q);
   }
 
   /**
@@ -254,12 +255,12 @@ export class ConversationsController {
   /** Tela Contatos: base no escopo de quem pede, com a conversa mais recente de cada um. */
   @Get('contacts')
   listContacts(@CurrentUser() u: AuthUser, @Query('q') q = '', @Query('cursor') cursor?: string) {
-    return this.conversations.listContacts(u.tenantId, u, { search: String(q).slice(0, 100), cursor: cursor || undefined });
+    return this.queries.listContacts(u.tenantId, u, { search: String(q).slice(0, 100), cursor: cursor || undefined });
   }
 
   @Get('start/contacts')
   startCandidates(@CurrentUser() u: AuthUser, @Query('q') q = '') {
-    return this.conversations.startCandidates(u.tenantId, u, String(q).slice(0, 100));
+    return this.queries.startCandidates(u.tenantId, u, String(q).slice(0, 100));
   }
 
   /**
@@ -348,7 +349,7 @@ export class ConversationsController {
     // fora do DTO: valida aqui o mesmo formato do filtro da lista
     const dept = departmentId === 'none' || (departmentId && /^[0-9a-f-]{36}$/i.test(departmentId)) ? departmentId : undefined;
     const numeros = numberId && /^[0-9a-f-]{36}(,[0-9a-f-]{36}){0,49}$/i.test(numberId) ? numberId : undefined;
-    return this.conversations.counts(u.tenantId, u, numeros, dept, ticket === '1');
+    return this.queries.counts(u.tenantId, u, numeros, dept, ticket === '1');
   }
 
   /** Figurinhas recentes da empresa para o seletor do campo de mensagem. */
@@ -369,20 +370,20 @@ export class ConversationsController {
       const fim = new Date(until);
       const ini = after ? new Date(after) : null;
       if (Number.isNaN(fim.getTime()) || (ini && Number.isNaN(ini.getTime()))) throw new BadRequestException('Período inválido');
-      return this.conversations.messagesInWindow(u.tenantId, id, ini, fim);
+      return this.queries.messagesInWindow(u.tenantId, id, ini, fim);
     }
-    const page = await this.conversations.messages(u.tenantId, id, cursor);
+    const page = await this.queries.messages(u.tenantId, id, cursor);
     // chegou ao começo do que temos: completa a página com o histórico guardado no provider
     // (docs/historico-de-mensagens.md). Rolar mais para cima continua de onde parou.
     if (page.length >= MESSAGES_PAGE) return page;
     const imported = await this.history.syncOlder(u.tenantId, id, MESSAGES_PAGE - page.length);
-    return imported ? this.conversations.messages(u.tenantId, id, cursor) : page;
+    return imported ? this.queries.messages(u.tenantId, id, cursor) : page;
   }
 
   /** Histórico do atendimento: quem assumiu, transferiu, encerrou e quando. */
   @Get(':id/events')
   events(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.conversations.events(u.tenantId, id);
+    return this.queries.events(u.tenantId, id);
   }
 
   @Post(':id/messages')
@@ -611,7 +612,7 @@ export class ConversationsController {
 
   @Post(':id/read')
   async read(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    const conv = await this.conversations.markRead(u.tenantId, id);
+    const conv = await this.queries.markRead(u.tenantId, id);
     // abrir a conversa = estar olhando: assina o "digitando…" do contato, sem esperar o provider
     void this.prisma.contact.findUnique({ where: { id: conv.contactId }, select: { phone: true } })
       .then((c) => c && this.numbers.subscribePresence(conv.numberId, c.phone))
@@ -622,6 +623,6 @@ export class ConversationsController {
   /** Marcar como não lida (a conversa toda ou a partir de uma mensagem). Só no painel. */
   @Patch(':id/unread')
   markUnread(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: UnreadDto) {
-    return this.conversations.markUnread(u.tenantId, id, dto.messageId);
+    return this.queries.markUnread(u.tenantId, id, dto.messageId);
   }
 }

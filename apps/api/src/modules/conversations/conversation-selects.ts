@@ -1,0 +1,13 @@
+import type { Prisma } from '@prisma/client';
+
+/** O que a lista e o cabeçalho do chat mostram do departamento (etiqueta com cor). */
+export const DEPARTMENT_SELECT = { id: true, name: true, color: true, isActive: true } as const;
+/**
+ * Conversa livre: aberta e sem dono, fora da fila — o grupo (docs/grupos.md) e as de contato isento
+ * marcadas antes de o isento passar a seguir a fila. Contato isento hoje é atendimento comum, só
+ * fora dos relatórios (docs/contatos-isentos.md).
+ */
+export const LIVRE = { ticketExempt: true, status: 'in_progress', assigneeId: null } satisfies Prisma.ConversationWhereInput;
+/** o que a lista de conversas traz de cada linha (abas, busca em todas as abas e conversa aberta) */
+export const LIST_INCLUDE = { contact: { include: { tags: { include: { tag: true } } } }, tags: { include: { tag: true } }, assignee: { select: { id: true, name: true } }, botPausedBy: { select: { id: true, name: true } }, department: { select: DEPARTMENT_SELECT }, number: { select: { id: true, label: true, phone: true, color: true, provider: true, status: true } }, lastCloseReason: { select: { id: true, name: true, color: true } }, budgets: { where: { status: 'PAID', closeEventId: null }, select: { id: true, totalValue: true, paidAt: true } } } satisfies Prisma.ConversationInclude;
+export const ehLivre = (c: { ticketExempt: boolean; status: string; assigneeId: string | null }) => c.ticketExempt && c.status === 'in_progress' && !c.assigneeId;

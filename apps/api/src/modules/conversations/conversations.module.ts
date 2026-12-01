@@ -4,6 +4,7 @@ import { MessagePresenter } from './message-presenter';
 import { MessageActionsService } from './message-actions.service';
 import { ConversationNotesService } from './conversation-notes.service';
 import { ConversationTagsService } from './conversation-tags.service';
+import { ConversationQueryService } from './conversation-query.service';
 import { ConversationsService } from './conversations.service';
 import { InboundService } from './inbound.service';
 import { ConversationsController } from './conversations.controller';
@@ -21,7 +22,7 @@ import { SurveyRunnerService } from '../satisfaction/survey-runner.service';
 @Module({
   imports: [BullModule.registerQueue({ name: QUEUE_OUTBOUND }, { name: QUEUE_GAP_RECOVERY }), AuthModule, BillingModule, CloseReasonsModule, AuditModule, forwardRef(() => WhatsAppModule), forwardRef(() => FlowsModule)],
   controllers: [ConversationsController],
-  providers: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, InboundService, ConversationsGateway, ConversationScopeGuard, SurveyRunnerService],
-  exports: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, InboundService, ConversationsGateway, SurveyRunnerService],
+  providers: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, InboundService, ConversationsGateway, ConversationScopeGuard, SurveyRunnerService],
+  exports: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, InboundService, ConversationsGateway, SurveyRunnerService],
 })
 export class ConversationsModule {}
