@@ -18,6 +18,7 @@ import { runHttpRequest } from './http-request';
 import { Throttle } from '@nestjs/throttler';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
 import { applyAssignments } from './variables';
+import { FlowStopService } from './flow-stop.service';
 
 /** contato que não existe: o teste da API externa não lê ficha de ninguém */
 const TEST_CONTACT_ID = '00000000-0000-0000-0000-000000000000';
@@ -416,29 +417,20 @@ export class FlowsController {
 @Controller('conversations')
 @UseGuards(JwtAuthGuard)
 export class FlowStopController {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly engine: FlowEngineService,
-  ) {}
+  constructor(private readonly svc: FlowStopService) {}
 
   @Post(':id/flow/stop')
-  async stop(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    await this.prisma.conversation.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
-    const run = await this.engine.stop(id);
-    return { stopped: !!run };
+  stop(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.svc.stop(u, id);
   }
 
-  /** Cancelar (menu de pausa): encerra o fluxo, pausado ou não, e libera a automação da conversa. */
   @Post(':id/flow/cancel')
-  async cancel(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    await this.prisma.conversation.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
-    return this.engine.cancelFlow(u.tenantId, id, u);
+  cancel(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.svc.cancel(u, id);
   }
 
-  /** Fluxo da conversa: rodando, esperando ou pausado (`paused`, com `pausedFrom`). */
   @Get(':id/flow')
-  async active(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    const run = await this.prisma.flowRun.findFirst({ where: { conversationId: id, tenantId: u.tenantId, status: { in: ['running', 'waiting', 'paused'] } }, include: { flow: { select: { id: true, name: true } } } });
-    return run ? { id: run.id, status: run.status, pausedFrom: run.pausedFrom, currentNodeId: run.currentNodeId, flow: run.flow, startedAt: run.startedAt, waitUntil: run.waitUntil } : null;
+  active(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.svc.active(u, id);
   }
 }
