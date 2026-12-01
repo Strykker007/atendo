@@ -9,6 +9,7 @@ import { NoTenantOk } from '../auth/tenant.guard';
 import { UsageService } from '../billing/usage.service';
 import { CompanyBillingDto, CompanyDto } from './companies.dto';
 import { CompaniesService } from './companies.service';
+import { CompaniesAdminService } from './companies-admin.service';
 
 /**
  * Empresas/unidades do cliente (docs/empresas.md). Cadastrar, renomear e decidir quais números
@@ -19,18 +20,16 @@ import { CompaniesService } from './companies.service';
 @Controller('companies')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class CompaniesController {
-  constructor(private readonly prisma: PrismaService, private readonly companies: CompaniesService) {}
+  constructor(private readonly svc: CompaniesAdminService) {}
 
   @Get()
   list(@CurrentUser() u: AuthUser) {
-    return this.companies.list(u.tenantId);
+    return this.svc.list(u);
   }
 
-  /** O que o seletor do topo oferece: só as empresas que a pessoa opera. */
   @Get('mine')
-  async mine(@CurrentUser() u: AuthUser) {
-    if (!u.companyIds?.length) return [];
-    return this.prisma.company.findMany({ where: { tenantId: u.tenantId, id: { in: u.companyIds }, deletedAt: null }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
+  mine(@CurrentUser() u: AuthUser) {
+    return this.svc.mine(u);
   }
 
   @Post()
@@ -38,19 +37,19 @@ export class CompaniesController {
   @UseGuards(PlanLimitGuard)
   @RequireLimit('maxCompanies')
   create(@CurrentUser() u: AuthUser, @Body() dto: CompanyDto) {
-    return this.companies.create(u.tenantId, dto);
+    return this.svc.create(u, dto);
   }
 
   @Patch(':id')
   @RequirePermission('settings.manage')
   update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: Partial<CompanyDto>) {
-    return this.companies.update(u.tenantId, id, dto);
+    return this.svc.update(u, id, dto);
   }
 
   @Delete(':id')
   @RequirePermission('settings.manage')
   remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.companies.remove(u.tenantId, id);
+    return this.svc.remove(u, id);
   }
 }
 
