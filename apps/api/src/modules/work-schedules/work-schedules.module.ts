@@ -7,7 +7,7 @@ import { ConversationsModule } from '../conversations/conversations.module';
 import { AccessRequestsController, PublicAccessRequestsController } from './access-requests.controller';
 import { ShiftController } from './shift.controller';
 import { ScheduleCalendarController } from './calendar.controller';
-import { QUEUE_WORK_SCHEDULES, WorkSchedulesProcessor, WorkSchedulesScheduler } from './work-schedules.service';
+import { QUEUE_WORK_SCHEDULES, WorkSchedulesProcessor, WorkSchedulesScheduler, WorkSchedulesService } from './work-schedules.service';
 import { UsersScheduleController, WorkSchedulesController } from './work-schedules.controller';
 import { ShiftService } from './shift.service';
 import { ScheduleCalendarService } from './schedule-calendar.service';
@@ -23,6 +23,6 @@ import { AccessRequestsService } from './access-requests.service';
     ConversationsModule,
   ],
   controllers: [ScheduleCalendarController, WorkSchedulesController, UsersScheduleController, AccessRequestsController, PublicAccessRequestsController, ShiftController],
-  providers: [AccessRequestsService, PublicAccessRequestsService, ScheduleCalendarService, ShiftService, WorkSchedulesScheduler, WorkSchedulesProcessor],
+  providers: [WorkSchedulesService, AccessRequestsService, PublicAccessRequestsService, ScheduleCalendarService, ShiftService, WorkSchedulesScheduler, WorkSchedulesProcessor],
 })
 export class WorkSchedulesModule {}
