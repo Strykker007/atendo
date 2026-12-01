@@ -38,6 +38,7 @@ import { planejarRetomada } from './flow-pause';
 import { mergedItem, quickTextRun } from './content-merge';
 import { warmupPhase } from '../whatsapp/number-warmup';
 import { ConversationLifecycleService } from '../conversations/conversation-lifecycle.service';
+import { ConversationAssignmentService } from '../conversations/conversation-assignment.service';
 
 export const QUEUE_FLOWS = 'flows';
 /** `until` (ISO, opcional): só vale se o run ainda espera com esse `waitUntil` — o job reagendado ao continuar uma pausa não pode adiantar outra espera. */
@@ -108,6 +109,7 @@ export class FlowEngineService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly conversations: ConversationsService,
+    private readonly assignment: ConversationAssignmentService,
     private readonly lifecycle: ConversationLifecycleService,
     private readonly notes: ConversationNotesService,
     private readonly gateway: ConversationsGateway,
@@ -1093,7 +1095,7 @@ export class FlowEngineService {
       case 'set_department': {
         // sem departamento escolhido = card importado ainda não reconfigurado: não mexe
         if (!d.departmentId) break;
-        const ok = await this.conversations.setDepartmentSystem(run.conversationId, d.departmentId === DEPARTMENT_NONE ? null : d.departmentId);
+        const ok = await this.assignment.setDepartmentSystem(run.conversationId, d.departmentId === DEPARTMENT_NONE ? null : d.departmentId);
         if (!ok) await this.warnTeam(run, 'Definir departamento: o departamento não existe mais ou está desativado. A conversa ficou no departamento em que estava.');
         break;
       }
@@ -1267,7 +1269,7 @@ export class FlowEngineService {
     if (departmentId) {
       // departamento excluído/desativado: não distribui para ninguém de fora dele — vai pela
       // saída "Ninguém disponível", com aviso para a equipe
-      if (!(await this.conversations.setDepartmentSystem(conv.id, departmentId))) {
+      if (!(await this.assignment.setDepartmentSystem(conv.id, departmentId))) {
         await this.warnTeam(run, 'Distribuidor: o departamento escolhido não existe mais ou está desativado.');
         return false;
       }
@@ -1299,7 +1301,7 @@ export class FlowEngineService {
     // sem atendentes escolhidos no bloco: vale a lista "quem recebe automaticamente" do número
     // (docs/distribuicao-por-numero.md). Escolhidos no bloco = decisão de quem montou o fluxo
     if (!node.data.agentIds?.length) {
-      const lista = await this.conversations.numberReceivers(conv.numberId);
+      const lista = await this.assignment.numberReceivers(conv.numberId);
       if (lista) ids = ids.filter((id) => lista.has(id));
     }
     // só quem está com o painel aberto e no turno (presença no Redis — o fluxo roda no worker).

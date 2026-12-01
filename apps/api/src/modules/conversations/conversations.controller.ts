@@ -24,6 +24,8 @@ import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { SurveyRunnerService } from '../satisfaction/survey-runner.service';
 import type { SetPrimaryTagInput } from '@atendo/shared';
 import { ConversationLifecycleService } from './conversation-lifecycle.service';
+import { ConversationAssignmentService } from './conversation-assignment.service';
+import { ConversationStartService } from './conversation-start.service';
 
 class ListDto {
   @IsOptional() @IsEnum(ConversationStatus) status?: ConversationStatus;
@@ -219,7 +221,7 @@ class TypingDto {
 @Controller('conversations')
 @UseGuards(JwtAuthGuard, PermissionsGuard, ConversationScopeGuard)
 export class ConversationsController {
-  constructor(private readonly conversations: ConversationsService, private readonly lifecycle: ConversationLifecycleService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService, private readonly conversationTags: ConversationTagsService, private readonly queries: ConversationQueryService) {}
+  constructor(private readonly conversations: ConversationsService, private readonly assignment: ConversationAssignmentService, private readonly starter: ConversationStartService, private readonly lifecycle: ConversationLifecycleService, private readonly flows: FlowEngineService, private readonly prisma: PrismaService, private readonly numbers: NumbersService, private readonly surveys: SurveyRunnerService, private readonly history: HistorySyncService, private readonly messageActions: MessageActionsService, private readonly notes: ConversationNotesService, private readonly conversationTags: ConversationTagsService, private readonly queries: ConversationQueryService) {}
 
   /** nome dos resultados na empresa (Configurações → Encerramento), para as mensagens de erro */
   private async outcomeLabels(tenantId: string) {
@@ -276,7 +278,7 @@ export class ConversationsController {
       await this.prisma.whatsAppNumber.findFirstOrThrow({ where: { id: dto.numberId, tenantId: u.tenantId, deletedAt: null }, select: { id: true } });
       template = { ...dto.template, definition: await this.numbers.template(dto.numberId, dto.template.name, dto.template.language) };
     }
-    return this.conversations.start(u.tenantId, u, { numberId: dto.numberId, contactId: dto.contactId, phone: dto.phone, name: dto.name, text: dto.text, template, idempotencyKey: dto.idempotencyKey }, (numberId, phone) => this.numbers.hasWhatsApp(numberId, phone));
+    return this.starter.start(u.tenantId, u, { numberId: dto.numberId, contactId: dto.contactId, phone: dto.phone, name: dto.name, text: dto.text, template, idempotencyKey: dto.idempotencyKey }, (numberId, phone) => this.numbers.hasWhatsApp(numberId, phone));
   }
 
   /** Nota interna (cadeado) — só equipe vê. */
@@ -298,13 +300,13 @@ export class ConversationsController {
   @Post(':id/claim')
   async claim(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     // está com outra pessoa e quem pede tem `conversations.take_over`: assume direto
-    const assumida = await this.conversations.takeOver(u.tenantId, id, u);
+    const assumida = await this.assignment.takeOver(u.tenantId, id, u);
     if (assumida) return assumida;
     // fila travada: atendente não puxa (docs/fila-de-atendimento.md#quem-pode-puxar)
     await this.conversations.assertQueueAllows(u.tenantId, u);
     // feedback pendente que trava (docs/feedback-de-atendimento.md#trava): dá ciência antes de pegar outro
-    await this.conversations.assertNoBlockingReviews(u.tenantId, u.id, id);
-    return this.conversations.claim(u.tenantId, id, u);
+    await this.assignment.assertNoBlockingReviews(u.tenantId, u.id, id);
+    return this.assignment.claim(u.tenantId, id, u);
   }
 
   /** Quem abriu a conversa leu as notas internas endereçadas a ele (docs/notas-internas.md#leitura). */
@@ -316,23 +318,23 @@ export class ConversationsController {
   /** Quem pode receber a transferência desta conversa (mesmo número/filial ou acesso a ele). */
   @Get(':id/transfer-targets')
   transferTargets(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.conversations.transferTargets(u.tenantId, id);
+    return this.assignment.transferTargets(u.tenantId, id);
   }
 
   @Post(':id/transfer')
   transfer(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: TransferDto) {
-    return this.conversations.transfer(u.tenantId, id, dto.agentId, u);
+    return this.assignment.transfer(u.tenantId, id, dto.agentId, u);
   }
 
   /** Transferir para outro departamento: vai para a fila (Aguardando) dele. */
   @Patch(':id/department')
   department(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: DepartmentDto) {
-    return this.conversations.setDepartment(u.tenantId, id, dto.departmentId ?? null, u);
+    return this.assignment.setDepartment(u.tenantId, id, dto.departmentId ?? null, u);
   }
 
   @Post(':id/release')
   release(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.conversations.release(u.tenantId, id, u);
+    return this.assignment.release(u.tenantId, id, u);
   }
 
   /**

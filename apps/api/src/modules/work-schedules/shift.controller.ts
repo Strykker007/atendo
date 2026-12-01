@@ -4,7 +4,7 @@ import { JwtAuthGuard, ShiftLockOk } from '../auth/jwt-auth.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { ShiftAccessService } from '../auth/shift-access.service';
 import { shiftDuration, type ShiftRule } from '../auth/shift-window';
-import { ConversationsService } from '../conversations/conversations.service';
+import { ConversationAssignmentService } from '../conversations/conversation-assignment.service';
 
 /**
  * Tela de fim de turno (docs/escalas.md#fim-de-turno). Funciona com a sessão travada: é tudo
@@ -18,7 +18,7 @@ export class ShiftController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly shift: ShiftAccessService,
-    private readonly conversations: ConversationsService,
+    private readonly assignment: ConversationAssignmentService,
   ) {}
 
   @Get()
@@ -62,7 +62,7 @@ export class ShiftController {
     }
     const abertos = await this.prisma.conversation.findMany({ where: { tenantId: u.tenantId, assigneeId: u.id, status: { not: 'closed' }, ...(auto === '1' && { ticketExempt: false }) }, select: { id: true } });
     // pelo mesmo caminho do "Devolver" do chat: registra no histórico e avisa as telas
-    for (const c of abertos) await this.conversations.release(u.tenantId, c.id, u);
+    for (const c of abertos) await this.assignment.release(u.tenantId, c.id, u);
     return { released: abertos.length };
   }
 }

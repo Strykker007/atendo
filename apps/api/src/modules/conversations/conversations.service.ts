@@ -16,20 +16,16 @@ import { QUEUE_OUTBOUND, type OutboundJob } from '../whatsapp/queues';
 import { enqueueOutbound, promoteNext, removeOutboundJob, requeueSeq } from '../whatsapp/send-queue';
 import { canUseNumber, numberFilter } from '../auth/number-scope';
 import { buildTemplateSend } from '../whatsapp/templates';
-import { phoneVariants } from './phone-variants';
-import { canSeeDepartment, departmentWhere } from '../auth/department-scope';
+import { departmentWhere } from '../auth/department-scope';
 import { BOT_PAUSE_CLEAR } from './bot-pause';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
 import { interpolate } from '../flows/answer';
 import { spin } from './spin';
 import { COLD_UNOFFICIAL_MESSAGE, claimColdContact, coldQuota, coldQuotaMessage, hasColdSlot, isWarm } from './cold-send';
 import { RedisService } from '../../common/redis/redis.service';
-import { buildTransferMessage, DEFAULT_DEPARTMENT_TRANSFER_TEXT, DEFAULT_TRANSFER_TEXT, type TransferVars } from './transfer-message';
 import { buildCloseMessage, DEFAULT_CLOSE_TEXT } from './close-message';
-import { canReceiveConversation } from './transfer-scope';
 import { PermissionsService } from '../auth/permissions.service';
 import { exemptMode, isTicketExempt } from '../ignored-contacts/ignored-contacts';
-import type { Principal } from '../auth/permissions';
 import { clip } from '../../common/clip';
 import { outboundMediaType } from './sticker';
 import { channelConversation, channelIdOf, lastInboundOn, type ChannelFields } from './channel';
@@ -41,7 +37,7 @@ import { ConversationLifecycleService } from './conversation-lifecycle.service';
 import { LIST_INCLUDE, ehLivre } from './conversation-selects';
 
 /** Consulta "este telefone tem WhatsApp?" no provider do número (null = não sabe). */
-type PhoneCheck = (numberId: string, phone: string) => Promise<boolean | null>;
+export type PhoneCheck = (numberId: string, phone: string) => Promise<boolean | null>;
 
 /**
  * Vagas de contato frio por dia no número QR: o `coldPerDay` que o dono ajustou, senão o padrão.
@@ -64,7 +60,7 @@ export function signText(text: string, name: string): string {
 }
 
 /** O contato escreveu nas últimas 24h? Fora disso a Meta só aceita template. */
-const inMetaWindow = (lastInboundAt: Date | null | undefined) => !!lastInboundAt && Date.now() - lastInboundAt.getTime() < META_WINDOW_MS;
+export const inMetaWindow = (lastInboundAt: Date | null | undefined) => !!lastInboundAt && Date.now() - lastInboundAt.getTime() < META_WINDOW_MS;
 
 /** WhatsApp limita o encaminhamento a 5 conversas por vez; seguimos a mesma regra. */
 export const FORWARD_MAX_TARGETS = 5;
@@ -90,62 +86,10 @@ export class ConversationsService {
 
   // ---------- leitura ----------
 
-  /**
-   * Assumir atendimento — ATÔMICO: só ganha quem encontra a conversa ainda sem dono
-   * (ou já sua). Duas atendentes clicando juntas: a segunda recebe erro com o nome da primeira.
-   */
-  async claim(tenantId: string, id: string, user: { id: string; role: string }) {
-    const r = await this.prisma.conversation.updateMany({
-      where: { id, tenantId, status: { not: 'closed' }, OR: [{ assigneeId: null }, { assigneeId: user.id }] },
-      data: { assigneeId: user.id, status: 'in_progress' },
-    });
-    if (r.count === 0) {
-      const c = await this.prisma.conversation.findFirst({ where: { id, tenantId }, include: { assignee: { select: { name: true } } } });
-      if (!c) throw new NotFoundException('Conversa não encontrada');
-      if (c.status === 'closed') throw new BadRequestException('Conversa encerrada. Reabra para assumir.');
-      throw new ConflictException(`${c.assignee?.name ?? 'Outro atendente'} já assumiu este atendimento.`);
-    }
-    const conv = await this.prisma.conversation.findUniqueOrThrow({ where: { id } });
-    await this.registrar({ tenantId, conversationId: id, type: 'claimed', actorId: user.id, toStatus: 'in_progress' });
-    this.gateway.emitConversation(tenantId, conv);
-    return conv;
-  }
-
-  /**
-   * Assumir o atendimento que está com OUTRA pessoa (`conversations.take_over`, padrão do
-   * Administrador — docs/18-perfis-de-acesso.md#assumir-atendimento-de-outra-pessoa). Devolve
-   * `null` quando não é esse caso (sem dono, já é seu, encerrada, isento ou sem permissão) — aí
-   * vale o `claim` normal. Não passa pela trava da fila: não está tirando ninguém da fila.
-   */
-  async takeOver(tenantId: string, id: string, by: Viewer) {
-    if (!may(by, 'conversations.take_over')) return null;
-    const c = await this.prisma.conversation.findFirst({ where: { id, tenantId }, select: { assigneeId: true, status: true, ticketExempt: true } });
-    if (!c || c.status === 'closed' || !c.assigneeId || c.assigneeId === by.id) return null;
-    await this.assertNoBlockingReviews(tenantId, by.id, id);
-    const r = await this.prisma.conversation.updateMany({ where: { id, tenantId, assigneeId: c.assigneeId, status: { not: 'closed' } }, data: { assigneeId: by.id, status: 'in_progress' } });
-    if (r.count === 0) throw new ConflictException('O atendimento mudou de mãos agora há pouco. Abra a conversa de novo.');
-    await this.registrarAssumiu(tenantId, id, by.id, c.assigneeId, c.status, 'pelo botão');
-    const conv = await this.prisma.conversation.findUniqueOrThrow({ where: { id } });
-    this.gateway.emitConversation(tenantId, conv);
-    return conv;
-  }
-
   /** Histórico (e auditoria do atendimento) de quem assumiu a conversa de quem. */
-  private async registrarAssumiu(tenantId: string, conversationId: string, byId: string, fromId: string, fromStatus: ConversationStatus, como: string) {
+  async registrarAssumiu(tenantId: string, conversationId: string, byId: string, fromId: string, fromStatus: ConversationStatus, como: string) {
     const anterior = await this.prisma.user.findUnique({ where: { id: fromId }, select: { name: true } });
     await this.registrar({ tenantId, conversationId, type: 'transferred', actorId: byId, targetId: byId, fromStatus, toStatus: 'in_progress', reason: `Assumiu o atendimento de ${anterior?.name ?? 'outra pessoa'} (${como})` });
-  }
-
-  /**
-   * Trava do feedback (docs/feedback-de-atendimento.md#trava): apontamento do tipo que trava (por
-   * padrão, Correção) sem ciência impede assumir OUTRO atendimento. Pegar de volta o que já é seu
-   * não trava — a pessoa não pode ficar presa no meio de uma conversa.
-   */
-  async assertNoBlockingReviews(tenantId: string, userId: string, conversationId: string) {
-    const conv = await this.prisma.conversation.findFirst({ where: { id: conversationId, tenantId }, select: { assigneeId: true } });
-    if (!conv || conv.assigneeId === userId) return;
-    const n = await this.prisma.attendanceReview.count({ where: { tenantId, agentId: userId, blocksClaim: true, acknowledgedAt: null } });
-    if (n) throw new ConflictException({ code: 'reviews_pending', message: n === 1 ? 'Você tem um feedback do gestor para dar ciência antes de assumir outro atendimento.' : `Você tem ${n} feedbacks do gestor para dar ciência antes de assumir outro atendimento.` });
   }
 
   /**
@@ -159,137 +103,6 @@ export class ConversationsService {
     if (s?.autoDistribute && s.autoDistributeLockClaim) {
       throw new ForbiddenException('A distribuição é automática: os contatos da fila chegam para você sozinhos, por ordem de chegada e até o limite de atendimentos.');
     }
-  }
-
-  /**
-   * Fila de atendimento: entrega um contato da fila para a pessoa escolhida. Só se continua na fila
-   * (Aguardando, sem dono) — se alguém assumiu no meio, não mexe (devolve false).
-   */
-  async distributeSystem(tenantId: string, conv: { id: string; contactId: string }, target: { id: string; name: string }, reason: string, note: string) {
-    const r = await this.prisma.conversation.updateMany({
-      where: { id: conv.id, tenantId, assigneeId: null, status: 'waiting' },
-      data: { assigneeId: target.id, status: 'in_progress' },
-    });
-    if (!r.count) return false;
-    const updated = await this.prisma.conversation.findUniqueOrThrow({ where: { id: conv.id } });
-    await this.registrar({ tenantId, conversationId: conv.id, type: 'transferred', actorId: null, targetId: target.id, fromStatus: 'waiting', toStatus: 'in_progress', reason });
-    this.gateway.emitConversation(tenantId, updated);
-    const contact = await this.prisma.contact.findUnique({ where: { id: conv.contactId }, select: { name: true, phone: true } });
-    this.gateway.emitTransferAlert(tenantId, target.id, { conversationId: conv.id, contactName: contact?.name || contact?.phone || 'Cliente', byName: 'Fila de atendimento' });
-    await this.notes.systemNote(conv.id, note).catch((err) => this.log.warn(`nota da fila não gravada (${conv.id}): ${err instanceof Error ? err.message : err}`));
-    return true;
-  }
-
-  /** Transferir para outro atendente (admin, ou o próprio dono). */
-  async transfer(tenantId: string, id: string, toUserId: string, by: Viewer) {
-    const conv = await this.prisma.conversation.findFirst({ where: { id, tenantId } });
-    if (!conv) throw new NotFoundException('Conversa não encontrada');
-    if (!may(by, 'conversations.transfer_any') && conv.assigneeId !== by.id) throw new ForbiddenException('Só quem está atendendo (ou quem tem permissão) pode transferir.');
-    const target = await this.prisma.user.findFirst({ where: { id: toUserId, tenantId, isActive: true } });
-    if (!target) throw new NotFoundException('Atendente não encontrado');
-    if (!(await this.canReceive(tenantId, target, conv))) throw new ForbiddenException(`${target.name} não atende pelo número desta conversa. Transfira para alguém da mesma filial ou com acesso a este número.`);
-    const updated = await this.prisma.conversation.update({ where: { id }, data: { assigneeId: target.id, status: conv.status === 'closed' ? 'closed' : 'in_progress' } });
-    await this.registrar({ tenantId, conversationId: id, type: 'transferred', actorId: by.id, targetId: target.id, fromStatus: conv.status, toStatus: updated.status });
-    this.gateway.emitConversation(tenantId, updated);
-    if (conv.assigneeId !== target.id) {
-      // alerta (som + destaque) só na tela de quem recebeu — e não em quem transferiu para si mesmo
-      if (target.id !== by.id) {
-        const contact = await this.prisma.contact.findUnique({ where: { id: conv.contactId }, select: { name: true, phone: true } });
-        const autor = await this.prisma.user.findUnique({ where: { id: by.id }, select: { name: true } });
-        this.gateway.emitTransferAlert(tenantId, target.id, { conversationId: id, contactName: contact?.name || contact?.phone || 'Cliente', byName: autor?.name ?? null });
-      }
-      if (updated.status !== 'closed') await this.sendTransferNotice(tenantId, id, { agentName: target.name });
-    }
-    return updated;
-  }
-
-  /** Quem pode receber esta conversa: ativo e com acesso ao número/departamento dela (transfer-scope.ts). */
-  async transferTargets(tenantId: string, id: string) {
-    const conv = await this.prisma.conversation.findFirst({ where: { id, tenantId }, select: { numberId: true, departmentId: true } });
-    if (!conv) throw new NotFoundException('Conversa não encontrada');
-    const users = await this.prisma.user.findMany({ where: { tenantId, isActive: true }, select: { id: true, name: true, role: true }, orderBy: { name: 'asc' } });
-    const ok = await Promise.all(users.map((u) => this.canReceive(tenantId, u, conv)));
-    return users.filter((_, i) => ok[i]).map(({ id, name }) => ({ id, name }));
-  }
-
-  /** Dos usuários informados, os que conseguiriam abrir a conversa (mesma régua da transferência). */
-  async receiversOf(tenantId: string, conv: { numberId: string; departmentId: string | null }, users: { id: string; role: Principal['role'] }[]) {
-    const ok = await Promise.all(users.map((u) => this.canReceive(tenantId, u, conv)));
-    return users.filter((_, i) => ok[i]).map((u) => u.id);
-  }
-
-  /**
-   * Quem pode RECEBER sozinho (fila, redistribuição): quem enxerga a conversa E está na lista de
-   * "quem recebe automaticamente" do número (docs/distribuicao-por-numero.md). Número sem lista =
-   * todos que enxergam, como antes. A transferência manual continua usando `receiversOf`.
-   */
-  async autoReceiversOf(tenantId: string, conv: { numberId: string; departmentId: string | null }, users: { id: string; role: Principal['role'] }[]) {
-    const lista = await this.numberReceivers(conv.numberId);
-    let candidatos = lista ? users.filter((u) => lista.has(u.id)) : users;
-    // conversa com departamento: recebe sozinho só quem É do departamento. "Ver todas" (gerente)
-    // serve para enxergar e assumir na mão, não para entrar no sorteio de outro setor — mesma régua
-    // do bloco Distribuidor. Departamento sem ninguém não restringe (senão ninguém receberia)
-    const membros = await this.departmentMembers(conv.departmentId);
-    if (membros) candidatos = candidatos.filter((u) => membros.has(u.id));
-    return candidatos.length ? this.receiversOf(tenantId, conv, candidatos) : [];
-  }
-
-  /** Participantes do departamento; null = sem departamento ou departamento sem ninguém. */
-  private async departmentMembers(departmentId: string | null): Promise<Set<string> | null> {
-    if (!departmentId) return null;
-    const rows = await this.prisma.userDepartment.findMany({ where: { departmentId }, select: { userId: true } });
-    return rows.length ? new Set(rows.map((r) => r.userId)) : null;
-  }
-
-  /** Lista de quem recebe automaticamente do número; null = sem lista (todos que enxergam). */
-  async numberReceivers(numberId: string): Promise<Set<string> | null> {
-    const rows = await this.prisma.numberReceiver.findMany({ where: { numberId }, select: { userId: true } });
-    return rows.length ? new Set(rows.map((r) => r.userId)) : null;
-  }
-
-  /**
-   * Redistribuição automática (docs/redistribuicao-automatica.md). Só troca se a conversa continua
-   * como foi lida — mesmo dono, mesmo status, contato ainda esperando desde o mesmo momento. Se
-   * alguém respondeu, assumiu ou transferiu no meio, não mexe (devolve false).
-   * Sem mensagem ao contato: para ele nada mudou além de alguém responder.
-   */
-  async reassignSystem(
-    tenantId: string,
-    conv: { id: string; contactId: string; assigneeId: string | null; status: ConversationStatus; awaitingSince: Date },
-    target: { id: string; name: string },
-    reason: string,
-    note: string,
-  ) {
-    const r = await this.prisma.conversation.updateMany({
-      where: { id: conv.id, tenantId, assigneeId: conv.assigneeId, status: conv.status, awaitingSince: conv.awaitingSince },
-      data: { assigneeId: target.id, status: 'in_progress' },
-    });
-    if (!r.count) return false;
-    const updated = await this.prisma.conversation.findUniqueOrThrow({ where: { id: conv.id } });
-    await this.registrar({ tenantId, conversationId: conv.id, type: 'transferred', actorId: null, targetId: target.id, fromStatus: conv.status, toStatus: 'in_progress', reason });
-    this.gateway.emitConversation(tenantId, updated);
-    const contact = await this.prisma.contact.findUnique({ where: { id: conv.contactId }, select: { name: true, phone: true } });
-    this.gateway.emitTransferAlert(tenantId, target.id, { conversationId: conv.id, contactName: contact?.name || contact?.phone || 'Cliente', byName: 'Redistribuição automática' });
-    await this.notes.systemNote(conv.id, note).catch((err) => this.log.warn(`nota da redistribuição não gravada (${conv.id}): ${err instanceof Error ? err.message : err}`));
-    return true;
-  }
-
-  private canReceive(tenantId: string, user: { id: string; role: Principal['role'] }, conv: { numberId: string; departmentId: string | null }) {
-    return canReceiveConversation(this.permissions, tenantId, user, conv);
-  }
-
-  /**
-   * Mensagem automática ao cliente na transferência (Configurações → Transferência). Sai pela
-   * fila de saída como mensagem do sistema (quota, janela de 24h da Meta, ledger). Nunca derruba
-   * a transferência: número desconectado, fora da janela da Meta ou descadastro só pulam o aviso.
-   */
-  private async sendTransferNotice(tenantId: string, conversationId: string, vars: TransferVars) {
-    const s = await this.prisma.tenantSettings.findUnique({ where: { tenantId }, select: { transferMessageEnabled: true, transferMessageText: true, departmentTransferMessageText: true } });
-    if (!s?.transferMessageEnabled) return;
-    const department = vars.departmentName !== undefined;
-    const text = buildTransferMessage(department ? (s.departmentTransferMessageText ?? DEFAULT_DEPARTMENT_TRANSFER_TEXT) : (s.transferMessageText ?? DEFAULT_TRANSFER_TEXT), vars);
-    if (!text) return;
-    await this.sendAsSystem(conversationId, text).catch((err) => this.log.warn(`aviso de transferência não enviado (${conversationId}): ${err instanceof Error ? err.message : err}`));
   }
 
   /**
@@ -312,64 +125,8 @@ export class ConversationsService {
       .catch((err) => this.log.warn(`aviso de encerramento não enviado (${conversationId}): ${err instanceof Error ? err.message : err}`));
   }
 
-  /**
-   * Transferir para outro departamento (ou tirar de departamento, `null`).
-   *
-   * Vai para a **fila** do departamento: sem dono e em Aguardando — quem atendia normalmente
-   * não é do outro departamento, e deixar o atendimento com ele esconderia a conversa de
-   * quem deveria pegá-la. Encerrada continua encerrada (só muda o departamento).
-   * Mesma regra de quem pode do `release`: o dono, quem tem `transfer_any`, ou qualquer um
-   * que veja a conversa enquanto ela está sem dono.
-   */
-  async setDepartment(tenantId: string, id: string, departmentId: string | null, by: Viewer) {
-    const conv = await this.prisma.conversation.findFirst({ where: { id, tenantId }, include: { department: { select: { name: true } } } });
-    if (!conv) throw new NotFoundException('Conversa não encontrada');
-    if (conv.assigneeId && conv.assigneeId !== by.id && !may(by, 'conversations.transfer_any')) throw new ForbiddenException('Só quem está atendendo (ou quem tem permissão) pode transferir.');
-    if ((conv.departmentId ?? null) === departmentId) return this.one(tenantId, id);
-    // departamento de outro cliente ou desativado não entra: o id vem do corpo da requisição
-    const target = departmentId ? await this.prisma.department.findFirst({ where: { id: departmentId, tenantId, isActive: true }, select: { id: true, name: true } }) : null;
-    if (departmentId && !target) throw new NotFoundException('Departamento não encontrado ou desativado');
-    const updated = await this.prisma.conversation.update({
-      where: { id },
-      data: { departmentId: target?.id ?? null, ...(conv.status !== 'closed' && { assigneeId: null, status: 'waiting' }) },
-    });
-    await this.registrar({ tenantId, conversationId: id, type: 'department_changed', actorId: by.id, fromStatus: conv.status, toStatus: updated.status, reason: departmentChangeReason(conv.department?.name, target?.name) });
-    this.gateway.emitConversation(tenantId, updated);
-    // tirar de departamento não é transferência para alguém: sem aviso ao cliente
-    if (target && updated.status !== 'closed') await this.sendTransferNotice(tenantId, id, { departmentName: target.name });
-    return this.one(tenantId, id);
-  }
-
-  /**
-   * Mesma troca feita pelo fluxo (bloco Distribuidor/Ação). Não mexe em dono nem status —
-   * quem decide isso é o resto do fluxo (o Distribuidor atribui logo em seguida).
-   * Devolve false se o departamento não existe ou está desativado.
-   */
-  async setDepartmentSystem(conversationId: string, departmentId: string | null): Promise<boolean> {
-    const conv = await this.prisma.conversation.findUnique({ where: { id: conversationId }, include: { department: { select: { name: true } } } });
-    if (!conv) return false;
-    const target = departmentId ? await this.prisma.department.findFirst({ where: { id: departmentId, tenantId: conv.tenantId, isActive: true }, select: { id: true, name: true } }) : null;
-    if (departmentId && !target) return false;
-    if ((conv.departmentId ?? null) === (target?.id ?? null)) return true;
-    const updated = await this.prisma.conversation.update({ where: { id: conversationId }, data: { departmentId: target?.id ?? null } });
-    await this.registrar({ tenantId: conv.tenantId, conversationId, type: 'department_changed', actorId: null, reason: departmentChangeReason(conv.department?.name, target?.name) });
-    this.gateway.emitConversation(conv.tenantId, updated);
-    return true;
-  }
-
-  /** Devolver para a fila (sem dono, volta a Aguardando). */
-  async release(tenantId: string, id: string, by: Viewer) {
-    const conv = await this.prisma.conversation.findFirst({ where: { id, tenantId } });
-    if (!conv) throw new NotFoundException('Conversa não encontrada');
-    if (!may(by, 'conversations.transfer_any') && conv.assigneeId !== by.id) throw new ForbiddenException('Só quem está atendendo (ou quem tem permissão) pode devolver.');
-    const updated = await this.prisma.conversation.update({ where: { id }, data: { assigneeId: null, status: 'waiting' } });
-    await this.registrar({ tenantId, conversationId: id, type: 'released', actorId: by.id, fromStatus: conv.status, toStatus: 'waiting' });
-    this.gateway.emitConversation(tenantId, updated);
-    return updated;
-  }
-
   /** Departamento padrão do número, se ainda ativo (docs/departamentos.md#departamento-do-número). */
-  private async departamentoPadrao(tenantId: string, id: string | null) {
+  async departamentoPadrao(tenantId: string, id: string | null) {
     if (!id) return null;
     return (await this.prisma.department.count({ where: { id, tenantId, isActive: true } })) ? id : null;
   }
@@ -378,28 +135,11 @@ export class ConversationsService {
    * Status de uma conversa NOVA aberta pelo painel conforme a lista de isentos: conversa livre já
    * nasce aberta e sem dono (docs/contatos-isentos.md#conversa-livre); o resto nasce em Aguardando.
    */
-  private async novaConversaPorModo(tenantId: string, phone: string) {
+  async novaConversaPorModo(tenantId: string, phone: string) {
     const modo = await exemptMode(this.prisma, tenantId, phone);
     return modo === 'free'
       ? { status: 'in_progress' as const, assigneeId: null, ticketExempt: true }
       : { status: 'waiting' as const, ticketExempt: modo !== 'none' };
-  }
-
-  /**
-   * Devolução automática de quem saiu do plantão (docs/redistribuicao-automatica.md#saiu-do-plantão).
-   * Só devolve se a conversa continua aberta e com a mesma pessoa: se ela voltou e respondeu, ou
-   * alguém já assumiu, não mexe. Sem mensagem ao contato.
-   */
-  async releaseSystem(tenantId: string, id: string, fromAssigneeId: string, reason: string, note: string) {
-    const conv = await this.prisma.conversation.findFirst({ where: { id, tenantId }, select: { status: true } });
-    if (!conv) return false;
-    const r = await this.prisma.conversation.updateMany({ where: { id, tenantId, assigneeId: fromAssigneeId, status: { not: 'closed' } }, data: { assigneeId: null, status: 'waiting' } });
-    if (!r.count) return false;
-    const updated = await this.prisma.conversation.findUniqueOrThrow({ where: { id } });
-    await this.registrar({ tenantId, conversationId: id, type: 'released', actorId: null, fromStatus: conv.status, toStatus: 'waiting', reason });
-    this.gateway.emitConversation(tenantId, updated);
-    await this.notes.systemNote(id, note).catch((err) => this.log.warn(`nota da devolução não gravada (${id}): ${err instanceof Error ? err.message : err}`));
-    return true;
   }
 
   async one(tenantId: string, id: string) {
@@ -499,7 +239,7 @@ export class ConversationsService {
    * `alvo` = o número da conversa: volta ao normal (`channelNumberId` nulo). Leva a janela de 24h
    * do número novo, o histórico de canais e o evento `channel_changed`. Devolve false se já era ele.
    */
-  private async aplicarCanal(conversationId: string, alvo: string, actorId: string | null, motivo?: string) {
+  async aplicarCanal(conversationId: string, alvo: string, actorId: string | null, motivo?: string) {
     const conv = await this.prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, include: { number: { select: { label: true } }, channelNumber: { select: { label: true } } } });
     const atual = channelIdOf(conv);
     if (atual === alvo) return false;
@@ -544,7 +284,7 @@ export class ConversationsService {
    * `null` (provider não sabe) deixa seguir. Quem chama passa a consulta (o provider fica no
    * módulo do WhatsApp, que depende deste).
    */
-  private async assertHasWhatsApp(contactId: string, numberId: string, phone: string, check?: PhoneCheck) {
+  async assertHasWhatsApp(contactId: string, numberId: string, phone: string, check?: PhoneCheck) {
     if (!check) return;
     const anterior = await this.prisma.conversation.findFirst({ where: { contactId, numberId, lastInboundAt: { not: null } }, select: { id: true } });
     if (anterior) return; // já escreveu por este número: existe
@@ -568,7 +308,7 @@ export class ConversationsService {
    * Oficial → a Meta já exige template (checado antes); para o atendente entra também o recurso
    * do plano. Envio do sistema não confere o recurso: campanha e agenda têm os próprios.
    */
-  private async assertColdAllowed(c: { tenantId: string; contactId: string; numberId: string; lastInboundAt: Date | null; number: { provider: string; sendLimits?: Prisma.JsonValue | null } }, author?: Viewer) {
+  async assertColdAllowed(c: { tenantId: string; contactId: string; numberId: string; lastInboundAt: Date | null; number: { provider: string; sendLimits?: Prisma.JsonValue | null } }, author?: Viewer) {
     if (isWarm(await this.lastInboundOnNumber(c))) return;
     // grupo nas conversas: o admin liberou o grupo, não é "contato frio" (docs/grupos.md#grupos-nas-conversas)
     if ((await this.prisma.contact.findUnique({ where: { id: c.contactId }, select: { isGroup: true } }))?.isGroup) return;
@@ -918,108 +658,6 @@ export class ConversationsService {
   }
 
   /**
-   * Iniciar conversa pelo painel (disparo ativo): o atendente fala primeiro.
-   *
-   * Uma conversa por pessoa e número (ver `reopen.ts`): se já existe, é ela que recebe a
-   * mensagem — encerrada volta como atendimento novo de quem iniciou. O envio em si é o `send`
-   * normal (posse, quota, janela da Meta, ledger, fila com o ritmo do número); as checagens que
-   * podem falhar rodam ANTES de criar/reabrir, para um envio recusado não deixar conversa
-   * reaberta à toa.
-   *
-   * Meta: fora da janela de 24h (e contato novo) só sai template. `template.definition` vem do
-   * controller já conferido na Meta; os valores podem ter `{{contact.first_name}}` etc.
-   */
-  async start(
-    tenantId: string,
-    author: Viewer,
-    input: {
-      numberId: string;
-      contactId?: string;
-      phone?: string;
-      name?: string;
-      text?: string;
-      template?: TemplateValuesInput & { definition: MessageTemplate };
-      idempotencyKey?: string;
-    },
-    checkPhone?: PhoneCheck,
-  ) {
-    if (!canUseNumber(author, input.numberId)) throw new ForbiddenException('Você não opera este número.');
-    const number = await this.prisma.whatsAppNumber.findFirst({ where: { id: input.numberId, tenantId, isActive: true } });
-    if (!number) throw new NotFoundException('Número não encontrado');
-    // sem texto e sem template: só abre a conversa (nada é enviado) — docs/07-api.md › start
-    const soAbrir = !input.template && !input.text?.trim();
-    if (!soAbrir && number.status !== 'connected') throw new UnprocessableEntityException(`O número "${number.label}" está desconectado. Conecte-o em Números para enviar.`);
-    if (input.template && number.provider !== 'meta') throw new BadRequestException('Template só existe na API oficial (Meta).');
-
-    // contato: o escolhido na lista, ou pelo telefone digitado (reaproveita quem já existe)
-    let contact = input.contactId ? await this.prisma.contact.findFirst({ where: { id: input.contactId, tenantId } }) : null;
-    if (input.contactId && !contact) throw new NotFoundException('Contato não encontrado');
-    if (!contact) {
-      const phone = (input.phone ?? '').replace(/\D/g, '');
-      if (phone.length < 10 || phone.length > 15) throw new BadRequestException('Telefone inválido. Use DDI + DDD + número (ex.: 5562999998888).');
-      contact = (await this.prisma.contact.findFirst({ where: { tenantId, phone: { in: phoneVariants(phone) } } }))
-        ?? (await this.prisma.contact.upsert({
-          where: { tenantId_phone: { tenantId, phone } },
-          create: { tenantId, phone, name: input.name?.trim() || null, ...(input.name?.trim() && { nameSource: 'manual' as const }) },
-          update: {},
-        }));
-    }
-
-    // o número escolhido já é (ou foi) canal de uma conversa do contato: é ela (docs/troca-de-numero.md)
-    let conv = (await channelConversation(this.prisma, number, contact.id, { tenantId }))
-      ?? (await this.prisma.conversation.findFirst({ where: { tenantId, contactId: contact.id, numberId: number.id }, orderBy: { lastMessageAt: 'desc' } }));
-    // conversa existente num departamento que esta pessoa não vê: não pode virar porta dos fundos
-    if (conv && !canSeeDepartment(author, conv.departmentId)) {
-      throw new ConflictException({ code: 'other_department', message: 'Este contato já é atendido por um departamento que você não acessa neste número.' });
-    }
-    // isento: o dono não trava (o `send` passa a conversa para quem escreveu)
-    // com `conversations.take_over` passa: o `send` assume a conversa
-    if (conv && conv.status !== 'closed' && conv.assigneeId && conv.assigneeId !== author.id && !conv.ticketExempt && !may(author, 'conversations.take_over')) {
-      const owner = await this.prisma.user.findUnique({ where: { id: conv.assigneeId }, select: { name: true } });
-      throw new ConflictException({ code: 'already_assigned', conversationId: conv.id, message: `${owner?.name ?? 'Outro atendente'} já está atendendo este contato neste número.` });
-    }
-    if (soAbrir) {
-      // conversa nova nasce com quem abriu (assumida), fora da fila: vazia na fila, outro pegaria.
-      // Existente fica como está — encerrada continua encerrada até alguém reabrir ou escrever.
-      if (!conv) {
-        conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, lastMessageAt: new Date(), departmentId: await this.departamentoPadrao(tenantId, number.defaultDepartmentId), ...(await this.novaConversaPorModo(tenantId, contact.phone)) } });
-        await this.claim(tenantId, conv.id, author);
-        return { conversationId: conv.id, status: 'in_progress' as const, message: null };
-      }
-      return { conversationId: conv.id, status: conv.status, message: null };
-    }
-    // janela do número ESCOLHIDO (a conversa pode estar enviando por outro)
-    const janela = conv ? await lastInboundOn(this.prisma, conv, number.id) : null;
-    if (number.provider === 'meta' && !input.template) {
-      if (!inMetaWindow(janela)) throw new BadRequestException('Na API oficial só dá para falar primeiro com template aprovado (o contato não escreveu nas últimas 24h).');
-    }
-    // telefone sem WhatsApp: diz isso (e não "contato frio"), antes de criar/reabrir
-    await this.assertHasWhatsApp(contact.id, number.id, contact.phone, checkPhone);
-    // envio frio antes de criar/reabrir: recusado não pode deixar conversa reaberta à toa
-    await this.assertColdAllowed({ tenantId, contactId: contact.id, numberId: number.id, lastInboundAt: janela, number }, author);
-    const quota = await this.usage.canSend(tenantId, input.template ? 'templates' : 'messages', number.id);
-    if (!quota.ok) throw new ForbiddenException(quota.reason);
-
-    // template: variáveis do painel ({{contact.first_name}}…) resolvidas antes de ir para a Meta
-    const agentName = input.template ? (await this.prisma.user.findUnique({ where: { id: author.id }, select: { name: true } }))?.name : undefined;
-    const message: TemplateOutbound = input.template
-      ? await this.templateMessage(tenantId, contact.id, input.template.definition, input.template, { agentName })
-      : { type: 'text', text: input.text };
-
-    if (!conv) {
-      // nasce na fila sem dono: o `send` faz "responder = assumir" e põe em atendimento
-      conv = await this.prisma.conversation.create({ data: { tenantId, numberId: number.id, contactId: contact.id, lastMessageAt: new Date(), departmentId: await this.departamentoPadrao(tenantId, number.defaultDepartmentId), ...(await this.novaConversaPorModo(tenantId, contact.phone)) } });
-    } else if (conv.status === 'closed') {
-      conv = await this.lifecycle.setStatus(tenantId, conv.id, 'in_progress', author.id);
-    }
-    // conversa achada pelo canal, enviando por outro número agora: passa a enviar pelo escolhido
-    if (channelIdOf(conv) !== number.id) await this.aplicarCanal(conv.id, number.id, author.id);
-    const { systemMedia: _m, ...msg } = message;
-    const sent = await this.send(tenantId, author, conv.id, { ...msg, idempotencyKey: input.idempotencyKey });
-    return { conversationId: conv.id, status: 'in_progress' as const, message: sent };
-  }
-
-  /**
    * Encaminha uma mensagem para outras conversas. Cada envio é um `send` normal — mesma
    * quota, janela da Meta, posse da conversa ("responder = assumir") e ledger —, só marcado
    * como encaminhado. Falha numa conversa não impede as outras: devolve o que saiu e o que não.
@@ -1197,10 +835,5 @@ export function textoParaEncaminhar(text: string | null, content: MessageContent
     return [text, ...linhas].filter(Boolean).join('\n\n');
   }
   return text?.trim() || undefined;
-}
-
-/** Texto do histórico: "Vendas → Suporte", "Sem departamento → Vendas". */
-export function departmentChangeReason(from?: string | null, to?: string | null) {
-  return `${from ?? 'Sem departamento'} → ${to ?? 'Sem departamento'}`;
 }
 

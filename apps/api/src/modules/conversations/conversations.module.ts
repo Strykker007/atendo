@@ -6,6 +6,8 @@ import { ConversationNotesService } from './conversation-notes.service';
 import { ConversationTagsService } from './conversation-tags.service';
 import { ConversationQueryService } from './conversation-query.service';
 import { ConversationLifecycleService } from './conversation-lifecycle.service';
+import { ConversationAssignmentService } from './conversation-assignment.service';
+import { ConversationStartService } from './conversation-start.service';
 import { ConversationsService } from './conversations.service';
 import { InboundService } from './inbound.service';
 import { ConversationsController } from './conversations.controller';
@@ -23,7 +25,7 @@ import { SurveyRunnerService } from '../satisfaction/survey-runner.service';
 @Module({
   imports: [BullModule.registerQueue({ name: QUEUE_OUTBOUND }, { name: QUEUE_GAP_RECOVERY }), AuthModule, BillingModule, CloseReasonsModule, AuditModule, forwardRef(() => WhatsAppModule), forwardRef(() => FlowsModule)],
   controllers: [ConversationsController],
-  providers: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, InboundService, ConversationsGateway, ConversationScopeGuard, SurveyRunnerService],
-  exports: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, InboundService, ConversationsGateway, SurveyRunnerService],
+  providers: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, ConversationAssignmentService, ConversationStartService, InboundService, ConversationsGateway, ConversationScopeGuard, SurveyRunnerService],
+  exports: [ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, ConversationAssignmentService, ConversationStartService, InboundService, ConversationsGateway, SurveyRunnerService],
 })
 export class ConversationsModule {}

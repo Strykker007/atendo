@@ -6,11 +6,11 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AppLogger } from '../../common/observability/app-logger';
 import { TrackedWorkerHost } from '../../common/observability/tracked-worker.host';
 import { ConversationsModule } from '../conversations/conversations.module';
-import { ConversationsService } from '../conversations/conversations.service';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { AUTO_REASSIGN_REASON, pickReassignTarget, reassignAfterMinutes, waitingClockStart } from './auto-reassign';
 import { RedisService } from '../../common/redis/redis.service';
 import { awayDecision, RELEASE_AWAY_REASON, releasableRole, releaseAwayNote } from './release-away';
+import { ConversationAssignmentService } from '../conversations/conversation-assignment.service';
 
 export const QUEUE_AUTO_REASSIGN = 'auto-reassign';
 /** por rodada e por cliente: o resto fica para o próximo minuto (a fila não trava o worker) */
@@ -31,7 +31,7 @@ export class AutoReassignService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly conversations: ConversationsService,
+    private readonly assignment: ConversationAssignmentService,
     private readonly gateway: ConversationsGateway,
     private readonly redis: RedisService,
   ) {}
@@ -76,7 +76,7 @@ export class AutoReassignService {
       if (d === 'wait') continue;
       const convs = await this.prisma.conversation.findMany({ where: { tenantId, assigneeId: p.id, status: { not: 'closed' }, ticketExempt: false }, select: { id: true }, take: BATCH });
       let n = 0;
-      for (const c of convs) if (await this.conversations.releaseSystem(tenantId, c.id, p.id, RELEASE_AWAY_REASON, releaseAwayNote(p.name, minutes))) n++;
+      for (const c of convs) if (await this.assignment.releaseSystem(tenantId, c.id, p.id, RELEASE_AWAY_REASON, releaseAwayNote(p.name, minutes))) n++;
       // mais que um lote: o relógio continua marcado e o resto sai no próximo minuto
       if (convs.length < BATCH) await this.redis.hdel(key, p.id);
       if (n) this.log.log(`cliente ${tenantId}: ${n} atendimento(s) de ${p.id} devolvido(s) para a fila (fora há ${minutes}+ min)`);
@@ -137,14 +137,14 @@ export class AutoReassignService {
       const nestaEspera = autos.filter((a) => a.conversationId === c.id && a.createdAt >= since);
       if (nestaEspera.length >= cfg.autoReassignMaxTimes) continue;
       const exclude = new Set([...(c.assigneeId ? [c.assigneeId] : []), ...nestaEspera.map((a) => a.targetId).filter((x): x is string => !!x)]);
-      const eligible = (await this.conversations.autoReceiversOf(tenantId, c, agents.filter((a) => !exclude.has(a.id)))).filter((id) => (openCount[id] ?? 0) < limite);
+      const eligible = (await this.assignment.autoReceiversOf(tenantId, c, agents.filter((a) => !exclude.has(a.id)))).filter((id) => (openCount[id] ?? 0) < limite);
       const chosen = pickReassignTarget({ eligible, online: onlineIds, exclude, openCount });
       if (!chosen) continue;
 
       const esperou = Math.round((now.getTime() - waitingClockStart(since, lastHandoff.get(c.id)).getTime()) / 60_000);
       const de = c.assigneeId ? `${c.assignee?.name ?? 'o atendente'} não respondeu` : 'ninguém assumiu';
       const note = `🔁 Redistribuída automaticamente para ${nome.get(chosen)}: ${de} em ${esperou} min (limite agora: ${minutes} min).`;
-      const ok = await this.conversations.reassignSystem(tenantId, { id: c.id, contactId: c.contactId, assigneeId: c.assigneeId, status: c.status, awaitingSince: since }, { id: chosen, name: nome.get(chosen)! }, AUTO_REASSIGN_REASON, note);
+      const ok = await this.assignment.reassignSystem(tenantId, { id: c.id, contactId: c.contactId, assigneeId: c.assigneeId, status: c.status, awaitingSince: since }, { id: chosen, name: nome.get(chosen)! }, AUTO_REASSIGN_REASON, note);
       if (!ok) continue;
       openCount[chosen] = (openCount[chosen] ?? 0) + 1;
       if (c.assigneeId) openCount[c.assigneeId] = Math.max(0, (openCount[c.assigneeId] ?? 1) - 1);

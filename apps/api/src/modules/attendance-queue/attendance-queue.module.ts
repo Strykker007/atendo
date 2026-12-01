@@ -13,9 +13,9 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TenantGuard } from '../auth/tenant.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { ConversationsModule } from '../conversations/conversations.module';
-import { ConversationsService } from '../conversations/conversations.service';
 import { ConversationsGateway, pausedKey } from '../conversations/conversations.gateway';
 import { QUEUE_REASON, pauseExpired, pickQueueAgent } from './queue-rules';
+import { ConversationAssignmentService } from '../conversations/conversation-assignment.service';
 
 export const QUEUE_ATTENDANCE = 'attendance-queue';
 /** contatos entregues por rodada e por cliente: o resto sai na próxima (a rodada não trava o worker) */
@@ -122,7 +122,7 @@ export class AttendanceQueueService implements OnModuleInit {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly conversations: ConversationsService,
+    private readonly assignment: ConversationAssignmentService,
     private readonly gateway: ConversationsGateway,
     private readonly pauses: AgentPauseService,
     @InjectQueue(QUEUE_ATTENDANCE) private readonly queue: Queue,
@@ -183,12 +183,12 @@ export class AttendanceQueueService implements OnModuleInit {
       // todo mundo no limite: o resto espera (não adianta conferir conversa por conversa)
       if (agents.every((a) => (openCount[a.id] ?? 0) >= max)) break;
       // só quem recebe automaticamente deste número (docs/distribuicao-por-numero.md)
-      const eligible = await this.conversations.autoReceiversOf(tenantId, c, agents);
+      const eligible = await this.assignment.autoReceiversOf(tenantId, c, agents);
       const chosen = pickQueueAgent(eligible, openCount, max);
       if (!chosen) continue;
       const n = (openCount[chosen] ?? 0) + 1;
       const note = `📥 Distribuído pela fila para ${nome.get(chosen)} (${n} de ${max} atendimentos).`;
-      if (!(await this.conversations.distributeSystem(tenantId, c, { id: chosen, name: nome.get(chosen)! }, QUEUE_REASON, note))) continue;
+      if (!(await this.assignment.distributeSystem(tenantId, c, { id: chosen, name: nome.get(chosen)! }, QUEUE_REASON, note))) continue;
       openCount[chosen] = n;
       this.log.log(`cliente ${tenantId}: conversa ${c.id} da fila para ${chosen} (${n}/${max})`);
     }
