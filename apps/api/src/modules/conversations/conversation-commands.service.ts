@@ -137,7 +137,7 @@ export class ConversationCommandsService {
     const pesquisa = dto.status === 'closed' && !interno && !isento ? await this.surveys.resolve(u.tenantId, dto.surveyId) : null;
     // consultor do atendimento: o dono antes de encerrar (gerente encerrando pelo time não leva a nota)
     const dono = pesquisa ? await this.prisma.conversation.findFirst({ where: { id, tenantId: u.tenantId }, select: { assigneeId: true } }) : null;
-    const conv = await this.lifecycle.setStatus(u.tenantId, id, dto.status, u.id, dto.status === 'closed' ? { outcome: dto.outcome ?? 'none', value: dto.value, tagIds: dto.tagIds, products: dto.products, items: dto.items, notes: dto.notes, closeReasonId: dto.closeReasonId, internal: interno } : undefined);
+    const conv = await this.lifecycle.setStatus(u.tenantId, id, dto.status, u.id, dto.status === 'closed' ? { outcome: dto.outcome ?? 'none', value: dto.value, tagIds: dto.tagIds, products: dto.products, items: dto.items, notes: dto.notes, closeNote: dto.closeNote, closeReasonId: dto.closeReasonId, internal: interno } : undefined);
     // Fluxo de encerramento roda depois de fechar (a conversa reabre sozinha se ele falar).
     // Sem escolha no modal, vale o fluxo padrão configurado — é o caso comum: pesquisa de
     // satisfação que precisa sair em TODO encerramento, e depender de alguém lembrar de

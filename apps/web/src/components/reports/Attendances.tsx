@@ -218,8 +218,10 @@ function Marco({ texto }: { texto: string }) {
 
 /** motivo cadastrado; encerramento antigo sem cadastro mostra o texto gravado */
 function Motivo({ a }: { a: AttendanceRow }) {
-  if (a.closeReason) return <TagPill t={a.closeReason} />;
-  return a.reason ? <span className="text-[12px] text-muted">{a.reason}</span> : <span className="text-faint">—</span>;
+  const nota = a.closeNote ? <span className="mt-0.5 block max-w-[16rem] truncate text-[11.5px] text-muted" title={a.closeNote}>“{a.closeNote}”</span> : null;
+  if (a.closeReason) return <><TagPill t={a.closeReason} />{nota}</>;
+  if (a.reason) return <><span className="text-[12px] text-muted">{a.reason}</span>{nota}</>;
+  return nota ?? <span className="text-faint">—</span>;
 }
 
 function Tags({ a }: { a: AttendanceRow }) {

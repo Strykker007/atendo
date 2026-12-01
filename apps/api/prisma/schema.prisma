@@ -1415,6 +1415,8 @@ model ConversationEvent {
   tagIds         String[]              @default([])
   /// motivo do encerramento (lista `close_reasons`); o nome também fica em `reason` (texto congelado)
   closeReasonId  String?
+  /// observação livre do encerramento com resultado `lost` (nome da empresa: lostLabel; o contato não vê) — docs/06-modelo-de-dados.md#encerramento
+  closeNote      String?
   /// etapa do Kanban (tag principal) em que o atendimento estava ao encerrar
   stageTagId     String?
   /// TODAS as tags da conversa no encerramento (transitórias: saem da conversa ao encerrar e ficam aqui)

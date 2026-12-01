@@ -122,6 +122,8 @@ export class StatusDto {
   /** venda em lista: o total passa a ser a soma dos itens (o `value` enviado é ignorado) */
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => SaleItemDto) items?: SaleItemDto[];
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  /** observação livre do resultado `lost` (o contato não vê); ignorada nos outros resultados */
+  @IsOptional() @IsString() @MaxLength(1000) closeNote?: string;
   /** tags do encerramento (o antigo "motivo"): opcionais, entram na conversa e ficam congeladas no evento */
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsUUID('4', { each: true }) tagIds?: string[];
   /** motivo do encerramento (lista da empresa) — obrigatório quando há motivo ativo para o resultado */

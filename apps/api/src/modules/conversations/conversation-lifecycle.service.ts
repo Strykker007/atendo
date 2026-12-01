@@ -51,7 +51,7 @@ export class ConversationLifecycleService {
      * `internal`: atendimento interno, fora dos relatórios — resultado `none`, sem venda, e vai
      * para a auditoria. Quem chama já conferiu `conversations.close_internal`.
      */
-    outcome?: { outcome: ConversationOutcome; value?: number; tagIds?: string[]; products?: string; items?: { description?: string; value: number }[]; notes?: string; closeReasonId?: string | null; internal?: boolean },
+    outcome?: { outcome: ConversationOutcome; value?: number; tagIds?: string[]; products?: string; items?: { description?: string; value: number }[]; notes?: string; closeNote?: string; closeReasonId?: string | null; internal?: boolean },
   ) {
     const interno = status === 'closed' && !!outcome?.internal;
     if (interno) outcome = { outcome: 'none', tagIds: outcome!.tagIds, closeReasonId: outcome!.closeReasonId, internal: true };
@@ -129,6 +129,8 @@ export class ConversationLifecycleService {
       tagIds: tagsFim.map((t) => t.id),
       ...(status === 'closed' && {
         closeReasonId: motivo?.id ?? null,
+        // observação livre só no resultado `lost` (interno já virou `none` acima)
+        closeNote: outcome?.outcome === 'lost' ? outcome.closeNote?.trim().slice(0, 1000) || null : null,
         stageTagId: transitorias.get(id)?.stage ?? null,
         tagSnapshot: [...new Set([...(transitorias.get(id)?.ids ?? []), ...tagsFim.map((t) => t.id)])],
         // contato isento: encerra de verdade, mas fora dos relatórios (docs/contatos-isentos.md)
