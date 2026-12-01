@@ -290,7 +290,7 @@ export class ConversationsController {
     return this.notes.note(u.tenantId, u, id, dto.text ?? '', dto.mediaKey ? { key: dto.mediaKey, mime: dto.mediaMime!, name: dto.mediaName } : undefined);
   }
 
-  /** Troca o número de envio (só API oficial) — docs/troca-de-numero.md */
+  /** Troca o número de envio (API oficial ou QR Code) — docs/troca-de-numero.md */
   @Post(':id/channel')
   @RequirePermission('conversations.switch_number')
   switchChannel(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: ChannelDto) {

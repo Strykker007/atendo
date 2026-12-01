@@ -80,7 +80,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   const podeTransferir = useCan('conversations.transfer_any');
   // assumir/responder atendimento de outra pessoa (padrão do Administrador; os outros, por perfil)
   const podeAssumir = useCan('conversations.take_over');
-  // número de envio (docs/troca-de-numero.md): só API oficial → API oficial
+  // número de envio (docs/troca-de-numero.md): API oficial e QR Code, inclusive de um para o outro
   const podeTrocarNumero = useCan('conversations.switch_number');
   const numeros = useNumbers();
   const trocarCanal = useSwitchChannel();
@@ -695,14 +695,15 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   /** API oficial e o contato não escreve há 24h: texto livre seria recusado, só template */
   const janelaFechada = conv.number.provider === 'meta' && (!conv.lastInboundAt || agora - Date.parse(conv.lastInboundAt) >= 24 * 60 * 60 * 1000);
   /** QR e o contato não escreve há 24h: responder gasta uma vaga de contato frio do número */
-  // trocar o número de envio: conversa aberta, enviando por número oficial, de quem troca (ou
-  // livre/isenta, ou quem assume a dos outros). A API confere tudo de novo
-  const opcoesDeCanal = conv.status !== 'closed' && conv.number.provider === 'meta' && !conv.contact.isGroup
-    ? (numeros.data ?? []).filter((n) => n.provider === 'meta' && n.isActive && n.status === 'connected' && n.id !== conv.number.id)
+  // trocar o número de envio (docs/troca-de-numero.md): conversa aberta, de quem troca (ou
+  // livre/isenta, ou quem assume a dos outros), para qualquer número conectado — API oficial ou
+  // QR Code. A API confere tudo de novo
+  const opcoesDeCanal = conv.status !== 'closed' && !conv.contact.isGroup
+    ? (numeros.data ?? []).filter((n) => n.isActive && n.status === 'connected' && n.id !== conv.number.id)
     : [];
   const podeMexerNoCanal = podeTrocarNumero && opcoesDeCanal.length > 0 && (mine || !!conv.ticketExempt || (ownedByOther && podeAssumir));
   // mostra por onde está saindo sempre que a conversa já trocou (mesmo sem poder trocar)
-  const mostraCanal = conv.number.provider === 'meta' && (podeMexerNoCanal || !!conv.channelChangedAt);
+  const mostraCanal = podeMexerNoCanal || !!conv.channelChangedAt;
   const contatoFrio = conv.number.provider !== 'meta' && (!conv.lastInboundAt || agora - Date.parse(conv.lastInboundAt) >= 24 * 60 * 60 * 1000);
   const primaryTag = conv.tags.find((t) => t.isPrimary)?.tag;
   /** quem aparece como autor da citação recebida e na faixa "Respondendo a …" */
@@ -880,7 +881,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
                   <button key={n.id} onClick={() => { setCanalOpen(false); setTrocandoPara(n); }} className="w-full text-left px-3 py-1.5 hover:bg-field text-ink flex items-center gap-2 min-w-0">
                     <span className="w-2 h-2 rounded-full shrink-0" style={{ background: n.color }} />
                     <span className="truncate">{n.label}</span>
-                    {n.id === conv.homeNumber?.id && <span className="ml-auto text-[10.5px] text-muted shrink-0">original</span>}
+                    <span className="ml-auto text-[10.5px] text-faint shrink-0">{n.provider === 'meta' ? 'Oficial' : 'QR'}{n.id === conv.homeNumber?.id ? ' · original' : ''}</span>
                   </button>
                 ))}
                 <div className="px-3 pt-1.5 pb-1 text-[11px] text-muted border-t border-line mt-1">A conversa continua a mesma; só muda o número por onde as próximas mensagens saem.</div>
@@ -1019,7 +1020,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
         open={!!trocandoPara}
         title={`Enviar por ${trocandoPara?.label ?? ''}?`}
         confirmLabel="Trocar número"
-        text={`As próximas mensagens desta conversa saem pelo número ${trocandoPara?.label ?? ''}${trocandoPara?.phone ? ` (${formatPhone(trocandoPara.phone)})` : ''}. O histórico continua aqui, e cada trecho mostra por qual número passou. No celular do cliente é outro número: se ele não falou por esse número nas últimas 24h, a primeira mensagem precisa ser um template aprovado. Se ele responder pelo número antigo, a conversa volta a responder por lá.`}
+        text={`As próximas mensagens desta conversa saem pelo número ${trocandoPara?.label ?? ''}${trocandoPara?.phone ? ` (${formatPhone(trocandoPara.phone)})` : ''}. O histórico continua aqui, e cada trecho mostra por qual número passou. No celular do cliente é outro número. ${trocandoPara?.provider === 'meta' ? 'Na API oficial, se ele não falou por esse número nas últimas 24h, a primeira mensagem precisa ser um template aprovado.' : 'No QR Code, se ele nunca falou com esse número, a primeira mensagem conta como contato novo do dia (limite de proteção do chip).'} Se ele responder pelo número antigo, a conversa volta a responder por lá.`}
         onConfirm={() => trocandoPara ? trocarCanal.mutateAsync({ id: conv.id, numberId: trocandoPara.id })
           .then((c) => {
             const aberta = !!c.lastInboundAt && Date.now() - Date.parse(c.lastInboundAt) < 24 * 60 * 60 * 1000;
