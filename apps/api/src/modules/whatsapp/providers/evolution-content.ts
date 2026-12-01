@@ -20,8 +20,61 @@ export interface ConteudoLido {
   forwardingScore?: number;
 }
 
-/** Envelopes que só embrulham a mensagem de verdade (temporária, visualização única, etc.). */
-const ENVELOPES = ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension', 'documentWithCaptionMessage', 'editedMessage'];
+/**
+ * Envelopes que só embrulham a mensagem de verdade (temporária, visualização única, etc.).
+ * `associatedChildMessage`: mídia ligada a outra; a cópia HD e a foto com movimento já saem
+ * antes, em `mensagemTecnica` — o que sobra é mídia de verdade e aparece como tal.
+ */
+const ENVELOPES = ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension', 'documentWithCaptionMessage', 'editedMessage', 'associatedChildMessage'];
+
+/** Chaves que acompanham a mensagem sem serem conteúdo (segredo, chave do grupo). */
+const SO_METADADOS = new Set(['messageContextInfo', 'senderKeyDistributionMessage']);
+
+/**
+ * Avisos que o celular mostra (ou nem mostra) mas não são mensagem de ninguém. Viravam bolha
+ * "Conteúdo não suportado" no nome de quem fez a ação:
+ * - `messageHistoryNotice`: quem adicionou alguém ao grupo compartilhou as últimas mensagens com ele
+ *   (a entrada em si chega pelo `group-participants.update`);
+ * - `albumMessage`: cabeçalho do álbum ("3 fotos"); cada foto chega como mensagem própria;
+ * - `keepInChatMessage`: "manteve a mensagem" numa conversa temporária.
+ */
+const AVISOS_TECNICOS = new Set(['messageHistoryNotice', 'albumMessage', 'keepInChatMessage']);
+
+/**
+ * Mídia "filha" de outra que já chegou (`associatedChildMessage`): a cópia **HD** de uma foto ou
+ * vídeo (enviada segundos depois da versão normal) e o vídeo da **foto com movimento**. O WhatsApp
+ * mostra uma bolha só, então aqui também. Identificada pelo `pairedMediaType` da mídia
+ * (2 vídeo HD, 4 foto HD, 6 movimento, 12) ou pelo `associationType` (5 vídeo HD, 10 foto HD,
+ * 12 movimento, 22). Em produção (nov/2026), todas essas tinham a original no banco.
+ */
+const PAREADA_FILHA = new Set([2, 4, 6, 12]);
+const ASSOCIACAO_COPIA = new Set([5, 10, 12, 22]);
+
+export function mensagemTecnica(raw: any): boolean {
+  const msg = desembrulhar(raw);
+  if (!msg || typeof msg !== 'object') return false;
+  const chaves = Object.keys(msg).filter((k) => !SO_METADADOS.has(k));
+  // só a chave do grupo / o segredo, sem conteúdo nenhum
+  if (!chaves.length) return Object.keys(msg).length > 0;
+  if (chaves.every((k) => AVISOS_TECNICOS.has(k))) return true;
+  return copiaDeMidia(raw);
+}
+
+function copiaDeMidia(raw: any): boolean {
+  // desce pelos envelopes até achar o filho (pode vir dentro de temporária)
+  let atual = raw ?? {};
+  for (let i = 0; i < 5 && atual && !atual.associatedChildMessage; i++) {
+    const env = ENVELOPES.find((k) => k !== 'associatedChildMessage' && atual?.[k]?.message);
+    if (!env) return false;
+    atual = atual[env].message;
+  }
+  const filho = atual?.associatedChildMessage?.message;
+  if (!filho) return false;
+  const tipo = Number(filho.messageContextInfo?.messageAssociation?.associationType ?? atual.messageContextInfo?.messageAssociation?.associationType);
+  if (ASSOCIACAO_COPIA.has(tipo)) return true;
+  const midia = filho.imageMessage ?? filho.videoMessage;
+  return PAREADA_FILHA.has(Number(midia?.contextInfo?.pairedMediaType));
+}
 
 export function desembrulhar(msg: any): any {
   let atual = msg ?? {};

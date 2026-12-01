@@ -132,7 +132,12 @@ export type MessageContent =
   /** o WhatsApp avisou que chegou algo mas não entregou o conteúdo (Meta `unsupported`, ex.: erro 131060) */
   | { kind: 'unavailable'; code?: number }
   /** marco na conversa (nota interna): um ticket nasceu daqui ou mudou de situação (docs/tickets.md) */
-  | { kind: 'ticket'; ticketId: string; number: number; event: 'opened' | 'status'; status?: string; fromMessageId?: string | null };
+  | { kind: 'ticket'; ticketId: string; number: number; event: 'opened' | 'status'; status?: string; fromMessageId?: string | null }
+  /** linha `type: 'system'` de grupo: entrou, saiu, foi adicionado/removido, virou admin (docs/grupos.md) */
+  | { kind: 'group_event'; action: GroupEventAction; actor?: string; targets: string[] };
+
+/** O que aconteceu com os participantes de um grupo (evento `group-participants.update`). */
+export type GroupEventAction = 'add' | 'remove' | 'join' | 'leave' | 'promote' | 'demote';
 
 /** Rótulo em português de cada tipo, para prévia/citação de mensagem sem texto. Nunca "unknown". */
 export const MESSAGE_TYPE_LABEL: Record<MessageType, string> = {
@@ -148,6 +153,7 @@ export const MESSAGE_TYPE_LABEL: Record<MessageType, string> = {
   interactive: 'Mensagem interativa',
   unknown: 'Conteúdo não suportado',
   call: '📞 Ligação',
+  system: 'Aviso',
 };
 
 const MEDIA_ICON: Partial<Record<MessageType, string>> = { image: '📷', video: '🎥', audio: '🎤', document: '📄' };

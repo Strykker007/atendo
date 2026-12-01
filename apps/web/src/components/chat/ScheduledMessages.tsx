@@ -1,13 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlarmClock, ChevronDown, ChevronRight, X, AlertTriangle } from 'lucide-react';
+import { AlarmClock, ChevronDown, ChevronRight, X, AlertTriangle, Paperclip, FileCheck2, Zap } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
 import { TextWithVars } from '@/components/flows/TextWithVars';
 import { usePersistedState } from '@/lib/persisted';
-import { useScheduledMessages, useScheduleMessage, useCancelScheduledMessage, useCan, type ScheduledMessage } from '@/lib/hooks';
+import { useScheduledMessages, useScheduleMessage, useCancelScheduledMessage, useCan, useConversation, useQuickReplies, type QuickReplyItem, type ScheduledMessage } from '@/lib/hooks';
+import { cn } from '@/lib/utils';
+import { TemplateFields, useTemplateChoice } from './TemplateFields';
 
 /**
  * Mensagens agendadas (docs/agendamento-de-mensagens.md).
@@ -51,6 +53,14 @@ export function ScheduleMessageModal({ open, onClose, conversationId, textoInici
   onAgendado?: () => void;
 }) {
   const agendar = useScheduleMessage();
+  // número de ENVIO da conversa: template só existe se ele é oficial (docs/agendamento-de-mensagens.md#template)
+  const conv = useConversation(open ? conversationId : null).data;
+  const oficial = conv?.number.provider === 'meta';
+  const [modo, setModo] = useState<'texto' | 'template'>('texto');
+  const tpl = useTemplateChoice(oficial ? conv!.number.id : null, open && oficial && modo === 'template');
+  const respostas = useQuickReplies();
+  /** anexo vindo de uma resposta rápida (sai junto, como no chat) */
+  const [anexo, setAnexo] = useState<Pick<QuickReplyItem, 'mediaKey' | 'mediaType' | 'mediaName' | 'mediaMime'> | null>(null);
   const [texto, setTexto] = useState('');
   const [data, setData] = useState('');
   const [hora, setHora] = useState('');
@@ -59,6 +69,8 @@ export function ScheduleMessageModal({ open, onClose, conversationId, textoInici
     if (!open) return;
     const sugestao = atalhos(new Date())[0].quando;
     setTexto(textoInicial);
+    setAnexo(null);
+    setModo('texto');
     setData(dataLocal(sugestao));
     setHora(horaLocal(sugestao));
   }, [open, textoInicial]);
@@ -69,10 +81,21 @@ export function ScheduleMessageModal({ open, onClose, conversationId, textoInici
   // Sem <form> de propósito: o modal é desenhado DENTRO do <form> do campo de mensagem
   // (ComposerBar), e formulário dentro de formulário fazia o navegador enviar a página
   // (recarregava sem agendar) ou mandar a mensagem na hora. O botão chama isto direto.
+  const usaTemplate = modo === 'template' && oficial;
+  const pronto = usaTemplate ? tpl.valid : !!texto.trim() || !!anexo?.mediaKey;
+
+  /** Resposta rápida: o texto entra no campo (variáveis resolvidas no envio) e o anexo vai junto. */
+  function usarResposta(r: QuickReplyItem) {
+    setTexto(r.body ?? '');
+    setAnexo(r.mediaKey ? { mediaKey: r.mediaKey, mediaType: r.mediaType, mediaName: r.mediaName, mediaMime: r.mediaMime } : null);
+  }
+
   async function salvar() {
-    if (!quando || noPassado || !texto.trim()) return;
+    if (!quando || noPassado || !pronto) return;
     try {
-      await agendar.mutateAsync({ conversationId, content: texto, scheduledFor: quando.toISOString() });
+      await agendar.mutateAsync(usaTemplate
+        ? { conversationId, content: '', scheduledFor: quando.toISOString(), template: tpl.value! }
+        : { conversationId, content: texto, scheduledFor: quando.toISOString(), ...(anexo?.mediaKey && { mediaKey: anexo.mediaKey, mediaType: anexo.mediaType ?? undefined, mediaName: anexo.mediaName ?? undefined, mediaMime: anexo.mediaMime ?? undefined }) });
       toast.ok(`Agendada para ${quandoBR(quando.toISOString())}`);
       onAgendado?.();
       onClose();
@@ -84,9 +107,46 @@ export function ScheduleMessageModal({ open, onClose, conversationId, textoInici
   return createPortal(
     <Modal open={open} onClose={onClose} title="Agendar mensagem">
       <div className="space-y-4">
-        <Field label="Mensagem" hint="As variáveis são preenchidas na hora do envio.">
-          <TextWithVars value={texto} onChange={setTexto} vars={[]} flowVarsGroup={false} formatting maxLength={4096} required />
-        </Field>
+        {oficial && (
+          <div className="grid grid-cols-2 rounded-lg bg-field p-0.5 text-[12px] font-semibold">
+            <button type="button" onClick={() => setModo('texto')} className={cn('rounded-md py-1', modo === 'texto' ? 'bg-panel shadow-sm text-ink' : 'text-muted')}>Mensagem</button>
+            <button type="button" onClick={() => setModo('template')} className={cn('rounded-md py-1 inline-flex items-center justify-center gap-1', modo === 'template' ? 'bg-panel shadow-sm text-ink' : 'text-muted')}><FileCheck2 size={13} /> Template</button>
+          </div>
+        )}
+        {usaTemplate ? (
+          <>
+            <TemplateFields choice={tpl} hint={<>Os valores aceitam {'{{variáveis}}'}, preenchidas na hora do envio.</>} />
+            <p className="text-[11.5px] text-muted">Template aprovado sai mesmo fora da janela de 24h. Na hora, ele é conferido de novo no número desta conversa.</p>
+          </>
+        ) : (
+          <>
+            {(respostas.data?.some((f) => f.replies.length) ?? false) && (
+              <Field label="Resposta rápida (opcional)">
+                <div className="relative">
+                  <Zap size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-faint pointer-events-none" />
+                  <select className={cn(inputCls, 'pl-8')} value="" onChange={(e) => { const r = respostas.data?.flatMap((f) => f.replies).find((x) => x.id === e.target.value); if (r) usarResposta(r); }}>
+                    <option value="">Escolher uma resposta rápida…</option>
+                    {respostas.data?.filter((f) => f.replies.length).map((f) => (
+                      <optgroup key={f.id} label={f.name}>
+                        {f.replies.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+              </Field>
+            )}
+            <Field label="Mensagem" hint="As variáveis são preenchidas na hora do envio.">
+              <TextWithVars value={texto} onChange={setTexto} vars={[]} flowVarsGroup={false} formatting maxLength={4096} required={!anexo} />
+            </Field>
+            {anexo?.mediaKey && (
+              <div className="flex items-center gap-2 rounded-lg bg-field px-3 py-2 text-[12.5px] text-ink">
+                <Paperclip size={14} className="text-muted shrink-0" />
+                <span className="truncate flex-1">{anexo.mediaName ?? 'anexo'}</span>
+                <button type="button" onClick={() => setAnexo(null)} className="text-faint hover:text-danger" title="Tirar o anexo"><X size={14} /></button>
+              </div>
+            )}
+          </>
+        )}
         <div className="flex flex-wrap gap-1.5">
           {atalhos(new Date()).map((a) => (
             <button key={a.rotulo} type="button" onClick={() => { setData(dataLocal(a.quando)); setHora(horaLocal(a.quando)); }} className="rounded-full border border-line px-2.5 py-1 text-[12px] text-ink hover:bg-field">
@@ -102,7 +162,7 @@ export function ScheduleMessageModal({ open, onClose, conversationId, textoInici
         <p className="text-[11.5px] text-muted">Sai em seu nome, pelo número desta conversa. Se a conversa estiver encerrada na hora, ela é reaberta com você.</p>
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
-          <Button type="button" onClick={() => void salvar()} icon={<AlarmClock size={15} />} disabled={!quando || noPassado || !texto.trim()} loading={agendar.isPending} loadingText="Agendando…">Agendar</Button>
+          <Button type="button" onClick={() => void salvar()} icon={<AlarmClock size={15} />} disabled={!quando || noPassado || !pronto} loading={agendar.isPending} loadingText="Agendando…">Agendar</Button>
         </div>
       </div>
     </Modal>,

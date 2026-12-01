@@ -30,7 +30,9 @@ function fakePrisma(rows: Row[]) {
     update: async ({ where, data }: any) => { const r = rows.find((x) => x.id === where.id)!; Object.assign(r, data); return pick(r); },
   };
   // sem número reservado: o escopo de números fica como está
-  return { user, refreshToken: { create: async () => ({}) }, whatsAppNumber: { findMany: async () => [] } };
+  // empresa ativa: o login confere antes de emitir a sessão (AuthService.assertTenantActive)
+  const tenant = { findUnique: async ({ where }: any) => (tenants[where.id] ? { id: where.id, isActive: true } : null) };
+  return { user, tenant, refreshToken: { create: async () => ({}) }, whatsAppNumber: { findMany: async () => [] } };
 }
 
 const at = (n: number) => new Date(2026, 9, 23, 0, n);

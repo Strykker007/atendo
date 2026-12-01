@@ -210,6 +210,12 @@ export function scrubFlowDefinition(def: FlowDefinition, names: SourceNames = {}
     // Conteúdo com várias mensagens: cada anexo carrega o tenant na chave
     if (node.type === 'message' && Array.isArray(d.items)) {
       for (const it of d.items as Record<string, unknown>[]) {
+        // template: o número de onde ele foi escolhido é do cliente de origem (o template, pelo nome, fica)
+        if (typeof it.templateNumberId === 'string') {
+          delete it.templateNumberId;
+          warnings.push('Um template ficou sem número de origem — escolha o número oficial de novo no cliente de destino.');
+          flagReconfig(d, 'número do template');
+        }
         if (typeof it.mediaKey !== 'string') continue;
         delete it.mediaKey;
         warnings.push('Um anexo foi removido — reenvie o arquivo no cliente de destino.');

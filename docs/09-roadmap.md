@@ -34,7 +34,8 @@
 
 ## Próximos, em ordem sugerida
 
-0. **Mídia no Cloudflare R2 (urgente: disco a 87% em 27/11/2026, 78 GB de mídia, ~2,6 GB/dia)** — código pronto em 27/11: `GET /media` redireciona (302) para URL pré-assinada do R2 (a API não carrega mais o arquivo), leitura híbrida com `STORAGE_LOCAL_FALLBACK` durante a migração e o script `scripts/storage-to-s3.mjs` (copiar com o `Content-Type` do `.mime`, conferir, apagar do disco). Passo a passo do R2 e do servidor em [Mídia no R2](midia-no-r2.md). Junto: limpar arquivos órfãos (~13% na amostra) e retomar a manutenção do banco da Evolution (16 GB, [23](23-evolution-desempenho.md)).
+0. **Auditoria automática de atendimentos** — sinais da operação sem IA (resposta lenta com atendente online, online sem atender, encerrou sem responder, reabertura) e auditoria por IA com checklist configurável, prova conferida e calibração pelo gestor. Plano, números de produção e custo em [Auditoria por IA](auditoria-por-ia.md). Próximo passo: Fase 0 (teste com 200 atendimentos reais) junto com a Fase 1.
+   - *Feito em 28/11/2026:* **mídia no Cloudflare R2** ([Mídia no R2](midia-no-r2.md)): 605 mil arquivos (79,5 GB) copiados e conferidos, disco de 84% para 44%. `STORAGE_LOCAL_FALLBACK=false` já no `.env.production`, vale no próximo deploy. Pendente: retomar a manutenção do banco da Evolution (16 GB, [23](23-evolution-desempenho.md)).
 1. **IA, etapa 3** — agente autônomo: base de conhecimento por arquivo (PDF/planilha) com busca vetorial no `pgvector`, resposta fora do fluxo em toda conversa nova e handoff por confiança. As etapas 1 e 2 (bloco de IA no fluxo e copiloto) estão prontas — ver [15](15-ia.md).
 2. **Validar com credencial real** — Meta (WABA de teste), Stripe (chaves de teste) e Resend nunca rodaram fora do simulado. É o maior risco em aberto.
 3. **Testes de integração** — e2e de receber → responder com banco e fila de verdade (os atuais são unitários e offline).

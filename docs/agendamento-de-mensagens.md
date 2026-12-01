@@ -23,7 +23,27 @@ visível para todos da conversa.
   amanhã às 09:00"; aberta, lista cada uma com horário, autor e **X** para cancelar. Aparece
   mesmo com o campo bloqueado (conversa encerrada ou de outra pessoa). As que **não saíram**
   ficam em vermelho com o motivo até alguém dispensar (X).
-- Hoje o modal agenda **só texto**. A API já aceita anexo (`mediaKey`…), a tela ainda não.
+- O modal agenda texto, **resposta rápida** (texto + anexo dela) e, em número oficial, **template** (ver abaixo).
+
+### Resposta rápida
+
+No modal, **Resposta rápida (opcional)** lista as pastas de respostas da empresa. Escolher uma
+preenche o texto (as variáveis, como `{{contact.name}}`, são resolvidas na hora do envio) e, se a
+resposta tem anexo, ele entra junto (dá para tirar). Sai como qualquer mensagem agendada.
+
+### Template
+
+Conversa enviando por número **oficial (Meta)**: o modal tem a aba **Template**, com o mesmo
+seletor do composer (variáveis, botões, mídia do cabeçalho e prévia). Template aprovado sai mesmo
+fora da janela de 24h — é o jeito de agendar a retomada de uma conversa parada.
+
+- Na criação o template é conferido na Meta no número de envio da conversa; a escolha (nome,
+  idioma e valores) fica em `scheduled_messages.template` e `content` guarda a prévia (`📋 …`).
+- Na hora, é conferido **de novo** no número de envio da conversa (se ela trocou de número, vale o
+  novo) e as variáveis do contato são preenchidas; sai pelo `send` em nome de quem agendou (quota de
+  templates, posse, ledger). Se a conversa passou a enviar por QR Code, vira `failed` com o motivo.
+- Template não leva anexo separado (a mídia vai no cabeçalho dele).
+- Migration `20270227000000_scheduled_message_template` (coluna opcional).
 
 ## Para quem ainda não é conversa
 
@@ -59,8 +79,8 @@ texto e o motivo quando não saiu; **Conversa** abre a conversa e **Cancelar**/*
 
 - Na criação: 1 minuto à frente no mínimo, até 365 dias; texto obrigatório (ou anexo).
 - Conversa de **outra pessoa** → 409 (mesma regra do envio: ninguém fala pelo outro).
-- Número **Meta**: só aceita horário dentro da janela de 24h a partir da última mensagem do
-  cliente (fora dela só template, e template agendado não existe ainda) → 400 com o limite.
+- Número **Meta**: mensagem livre só é aceita dentro da janela de 24h a partir da última mensagem
+  do cliente → 400 com o limite. Fora dela, agende um **template** (ver [Template](#template)).
 - Na hora do envio a mensagem passa por `ConversationsService.send` **em nome de quem
   agendou**: quota (`canSend`), janela da Meta, "responder = assumir", variáveis
   ([Variáveis](variaveis.md) — `{{saudacao}}` é a do horário do envio), fila única

@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useContext } from 'react';
 import { Handle, Position, useNodeId, type NodeProps } from '@xyflow/react';
-import { Play, MessageSquare, Save, ListOrdered, GitBranch, Zap, Clock, Flag, CalendarClock, Sparkles, Variable, Shuffle, Users, AlertTriangle, Copy, Workflow, ExternalLink, Image as ImageIcon, Film, FileText, Mic, Timer, Paperclip, Globe, Trash2, Wand2 } from 'lucide-react';
+import { Play, MessageSquare, Save, ListOrdered, GitBranch, Zap, Clock, Flag, CalendarClock, Sparkles, Variable, Shuffle, Users, AlertTriangle, Copy, Workflow, ExternalLink, Image as ImageIcon, Film, FileText, Mic, Timer, Paperclip, Globe, Trash2, Wand2, FileCheck2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   CLOSED_BAND_ID, DEPARTMENT_NONE, CONDITION_CONTACT_FIELD_LABEL, CONDITION_ELSE, CONDITION_OPERANDS, CONDITION_OPS, RETRIES_EXHAUSTED_HANDLE, bandKey, REPLY_TIMEOUT_HANDLE, WEBHOOK_ERROR_HANDLE, normalizeCondition, normalizeContent, randomizerTotal, VARIABLE_OP_LABEL,
@@ -108,6 +108,9 @@ export function ContentPreview({ item, compact }: { item: ContentItem; compact?:
   const { mediaUrl } = useContext(FlowEditorRefs);
   const bubble = 'rounded-lg bg-field px-2 py-1.5 text-[11.5px] text-ink leading-snug break-words';
   const caption = item.text ? <div className={cn('whitespace-pre-wrap', compact && 'line-clamp-3')}><WaText text={item.text} /></div> : null;
+  if (item.kind === 'template') {
+    return <div className={cn(bubble, 'flex items-center gap-1.5 min-w-0')}><FileCheck2 size={13} className="shrink-0 text-muted" /><span className="truncate">{item.template?.name ? `Template ${item.template.name}` : <span className="italic text-faint">template não escolhido</span>}</span></div>;
+  }
   if (item.kind === 'text') {
     return <div className={cn(bubble, 'whitespace-pre-wrap', compact && 'line-clamp-4')}>{item.text ? <WaText text={item.text} /> : <span className="italic text-faint">texto vazio</span>}</div>;
   }

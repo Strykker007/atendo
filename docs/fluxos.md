@@ -169,6 +169,7 @@ Dados: `{ items: ContentItem[] }`, enviados **na ordem da lista**. Cada item `{ 
 | `text` | `text` interpolado | Formatação do WhatsApp (`*negrito*`, `_itálico_`, `~tachado~`) vai como está — o app do contato formata. Texto que fica vazio depois da interpolação não é enviado. |
 | `image` / `video` | anexo + `text` como legenda | |
 | `document` | anexo + legenda; `mediaName` é o nome que o contato vê (editável no painel) | |
+| `template` | template aprovado (só fluxos) — ver [Template](#template) | oficial: sai como template; QR Code: sai o texto dele |
 | `audio` | sem legenda. `voice` ausente/`true` = **áudio gravado (PTT)**; `false` = **arquivo** | Fica em `Message.raw.voice` (só quando `false`) e chega ao adapter em `OutboundMessage.media.voice`. |
 
 - **Intervalo**: `delay` (segundos, 0–`CONTENT_MAX_DELAY_SEC` = 300) é a espera **antes** daquele item — **inclusive o primeiro** nos fluxos (o editor mostra o campo na 1ª mensagem; o motor pausa com `_content = "<nó>:0"` antes de enviá-la). Nas mensagens automáticas (boas-vindas/faixa) o primeiro continua saindo na hora. Bloco antigo que tenha `delay` gravado no 1º item (ex.: item reordenado) passa a esperar esse tempo — o valor agora aparece no editor. Mensagem adicionada no editor depois de outra já nasce com **1 s** (pode zerar); itens sem `delay` (blocos antigos) continuam sem intervalo. O motor envia até o próximo item com intervalo, grava `_content = "<nó>:<índice>"` no run, fica `waiting` com `waitUntil` e agenda o job `resume` (mesma fila do Atraso). `resume` vê o `_content` do nó atual e continua no mesmo nó (`advance`) em vez de seguir pela saída; ao terminar o bloco, `_content` é apagado. Mensagem do contato durante o intervalo é ignorada (como no Atraso). Parar o fluxo no meio cancela o resto.
@@ -195,6 +196,25 @@ Dados: `{ items: ContentItem[] }`, enviados **na ordem da lista**. Cada item `{ 
 No adapter da Meta, legenda só vai em imagem/vídeo/documento e `filename` só em documento (`metaMediaExtras`) — áudio com `caption` era recusado.
 
 **Compatibilidade**: bloco salvo no formato antigo (`text`/`mediaKey`/`mediaType`/`mediaName`) é lido por `normalizeContent`: só texto → 1 texto; anexo + texto → 1 item com legenda (o mesmo envio de antes); **áudio + texto → áudio e depois o texto** (antes o texto se perdia). O banco só muda quando o bloco é editado e salvo (o painel grava `items` e apaga os campos soltos). Anexo sem `mimeType`/`size` (antigo) não é revalidado.
+
+### Template
+
+Item **Template** do Conteúdo (só nos fluxos; as mensagens automáticas sempre saem dentro da janela,
+então não oferecem). Escolhe-se o número oficial em que o template está aprovado
+(`templateNumberId`) e o template, com os valores das variáveis — que aceitam `{{variáveis}}` do
+fluxo e do contato. Com o intervalo do Conteúdo e o **Atraso inteligente**, dá para programar o
+template para mais tarde dentro do fluxo.
+
+Na hora (`FlowEngineService.sendTemplateItem`):
+
+| Conversa enviando por | O que sai |
+|---|---|
+| número oficial | o template, conferido na Meta **nesse** número (dispensa a janela de 24h; quota de templates) |
+| QR Code | o **texto** do template (lido no `templateNumberId`), como mensagem comum, com as regras de qualquer mensagem do robô |
+
+O `templateNumberId` tem de ser um número oficial **do mesmo cliente** (conferido no envio). Na
+exportação para outro cliente ele é removido (`_reconfig`: escolher o número de novo); o template
+segue pelo nome.
 
 ## Conectar com outro fluxo
 

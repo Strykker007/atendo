@@ -4,7 +4,9 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 // Carrega o .env: apps/api/.env é um symlink para o .env da raiz do monorepo.
-for (const candidate of [resolve(process.cwd(), '.env'), resolve(process.cwd(), '../../.env')]) {
+// Nos testes, não: o resultado dependia do .env de quem rodava (AI_BASE_URL, limites…) e o mesmo
+// teste passava no CI e falhava na máquina. O ambiente dos testes é só o de test/setup.ts.
+for (const candidate of process.env.NODE_ENV === 'test' ? [] : [resolve(process.cwd(), '.env'), resolve(process.cwd(), '../../.env')]) {
   if (existsSync(candidate)) {
     loadDotenv({ path: candidate });
     break;

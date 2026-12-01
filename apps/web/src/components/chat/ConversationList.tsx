@@ -21,7 +21,7 @@ import { NewConversationModal } from './NewConversationModal';
 import { NumberFilter, useDefaultNumbers } from './NumberFilter';
 import { Button } from '@/components/ui/Button';
 import { usePersistedState } from '@/lib/persisted';
-import { isFreeChat, useCan, usePendingNotes } from '@/lib/hooks';
+import { isFreeChat, isFreeMode, useCan, usePendingNotes } from '@/lib/hooks';
 import { formatPhone } from '@/components/ui/PhoneInput';
 
 /** Semáforo: cada status tem cor (texto/faixa) e fundo suave. */
@@ -116,6 +116,16 @@ export function ConversationList() {
   // departamento (docs/departamentos.md#departamento-do-número) — os dois filtros andam juntos
   const numerosDaEmpresa = (numbers.data ?? []).filter((n) => (!companyId || n.companyId === companyId) && (!departmentId || departmentId === 'none' || !n.defaultDepartmentId || n.defaultDepartmentId === departmentId));
   const { setNumbers } = useUI();
+  // Só números em modo livre na tela (docs/contatos-isentos.md#modo-do-número): não há fila, então
+  // somem as abas Aguardando/Atendendo/Encerrado e a lista mostra todas as conversas desses números.
+  // As abas voltam quando entra na visão algum número que trabalha com fila.
+  const numerosEmVista = numberIds.length ? numerosDaEmpresa.filter((n) => numberIds.includes(n.id)) : numerosDaEmpresa;
+  const soLivres = numerosEmVista.length > 0 && numerosEmVista.every((n) => isFreeMode(n.attendanceMode));
+  const livrePeloNumero = useRef(false);
+  useEffect(() => {
+    if (soLivres && status !== 'free') { livrePeloNumero.current = true; setStatus('free'); }
+    else if (!soLivres && livrePeloNumero.current) { livrePeloNumero.current = false; if (status === 'free') setStatus('in_progress'); }
+  }, [soLivres, status, setStatus]);
   useEffect(() => {
     if (!numbers.data || !numberIds.length) return;
     const ok = numberIds.filter((id) => numerosDaEmpresa.some((n) => n.id === id));
@@ -192,6 +202,7 @@ export function ConversationList() {
           abas ficavam espremidas na coluna de 320px (navegador menor) */}
       <div className="px-2.5 pt-2">
         {/* gap entre as abas e altura maior: coladas, as três pareciam um bloco só */}
+        {!soLivres && (
         <div className="grid grid-cols-3 gap-1 rounded-lg bg-field p-1 text-[11.5px] font-semibold">
           {ORDER.map((s) => {
             const m = STATUS_META[s];
@@ -207,8 +218,15 @@ export function ConversationList() {
             );
           })}
         </div>
+        )}
+        {soLivres && (
+          <div className="flex items-center gap-2 rounded-lg bg-field px-2.5 py-1.5 text-[11.5px] text-muted">
+            <span className="min-w-0 flex-1 truncate"><b className="text-ink">Todas as conversas</b> · sem fila: ninguém assume nem encerra</span>
+            {counts.data?.free !== undefined && <span className="shrink-0 tnum text-[10px] font-bold">{counts.data.free}</span>}
+          </div>
+        )}
         {/* conversa livre aberta pelos filtros: diz onde a pessoa está e como volta para a fila */}
-        {status === 'free' && (
+        {status === 'free' && !soLivres && (
           <div className="mt-1.5 flex items-center gap-2 rounded-lg bg-field px-2.5 py-1.5 text-[11.5px] text-muted">
             <span className="min-w-0 flex-1 truncate"><b className="text-ink">Conversas livres</b> · contatos isentos de ticket</span>
             <button onClick={() => setStatus('in_progress')} className="shrink-0 font-semibold text-accent-ink hover:underline">Voltar à fila</button>

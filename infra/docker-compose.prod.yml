@@ -203,6 +203,8 @@ services:
       WEBHOOK_EVENTS_PRESENCE_UPDATE: "true"
       # ligação recebida: avisa o painel quem liga e para qual número (docs/ligacoes.md)
       WEBHOOK_EVENTS_CALL: "true"
+      # entrou/saiu/adicionou/admin nos grupos liberados para as conversas (docs/grupos.md#avisos-do-grupo)
+      WEBHOOK_EVENTS_GROUP_PARTICIPANTS_UPDATE: "true"
       LOG_LEVEL: ERROR,WARN
       # Como o aparelho aparece em "Dispositivos conectados" e no handshake com o WhatsApp
       # (Baileys: [cliente, navegador, versão]). O padrão da Evolution é "Evolution API" — marca
@@ -253,6 +255,8 @@ services:
       WEBHOOK_EVENTS_PRESENCE_UPDATE: "true"
       # ligação recebida: avisa o painel quem liga e para qual número (docs/ligacoes.md)
       WEBHOOK_EVENTS_CALL: "true"
+      # entrou/saiu/adicionou/admin nos grupos liberados para as conversas (docs/grupos.md#avisos-do-grupo)
+      WEBHOOK_EVENTS_GROUP_PARTICIPANTS_UPDATE: "true"
       LOG_LEVEL: ERROR,WARN
       CONFIG_SESSION_PHONE_CLIENT: Windows
       CONFIG_SESSION_PHONE_NAME: Chrome

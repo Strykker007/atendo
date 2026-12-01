@@ -7,7 +7,7 @@ import { io, type Socket } from 'socket.io-client';
 import { api, getAccessToken, onAccessToken, refresh, refreshRefused } from '../api';
 import type { ConversationStatus, PlanLimits, FlowDefinition, FlowTrigger, Permission, TypingEvent, SendLimits } from '@atendo/shared';
 import { ALL_PERMISSIONS } from '@atendo/shared';
-import { Conversation, Message, NumberItem, ProviderConfig, SendDelayProfile, SendingStatus, Typing, invConv, upsertMessageInCache, dropConversationFromCache } from './core';
+import { Conversation, Message, NumberItem, type NumberAttendanceMode, ProviderConfig, SendDelayProfile, SendingStatus, Typing, invConv, upsertMessageInCache, dropConversationFromCache } from './core';
 import type { MessageTemplate, TemplateValues } from '@atendo/shared';
 import { receiveSystemNotice, type SystemNotice } from './avisos';
 import { playMessageSound, unlockMessageSound } from '../message-sound';
@@ -95,9 +95,18 @@ export const useUpdateNumber = () => {
   const qc = useQueryClient();
   return useMutation({
     // reservar muda quem enxerga quais conversas: listas e contadores recarregam
-    onSettled: (_d, _e, v) => { if (v.defaultDepartmentId !== undefined) qc.invalidateQueries({ queryKey: ['departments'] }); if (v.reserved !== undefined || v.defaultDepartmentId !== undefined) { qc.invalidateQueries({ queryKey: ['conversations'] }); qc.invalidateQueries({ queryKey: ['agents'] }); } },
-    mutationFn: ({ id, ...body }: { id: string; label?: string; color?: string; isActive?: boolean; reserved?: boolean; defaultDepartmentId?: string | null; sendDelay?: SendDelayProfile; sendDailyLimit?: number; campaignDailyLimit?: number; endWarmup?: boolean; sendLimits?: Partial<SendLimits> | null; infraCostMonth?: number }) => api(`/numbers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    onSettled: (_d, _e, v) => { if (v.defaultDepartmentId !== undefined) qc.invalidateQueries({ queryKey: ['departments'] }); if (v.reserved !== undefined || v.defaultDepartmentId !== undefined || v.attendanceMode !== undefined) { qc.invalidateQueries({ queryKey: ['conversations'] }); qc.invalidateQueries({ queryKey: ['agents'] }); } },
+    mutationFn: ({ id, ...body }: { id: string; label?: string; color?: string; isActive?: boolean; reserved?: boolean; attendanceMode?: NumberAttendanceMode; defaultDepartmentId?: string | null; sendDelay?: SendDelayProfile; sendDailyLimit?: number; campaignDailyLimit?: number; endWarmup?: boolean; sendLimits?: Partial<SendLimits> | null; infraCostMonth?: number }) => api(`/numbers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
     onSuccess: invalidateNumbers(qc),
+  });
+};
+/** Mesmo modo de atendimento em todos os números da conta (docs/contatos-isentos.md#modo-do-número). */
+export const useSetAttendanceModeAll = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (attendanceMode: NumberAttendanceMode) => api<{ updated: number }>('/numbers/attendance-mode', { method: 'PUT', body: JSON.stringify({ attendanceMode }) }),
+    onSuccess: invalidateNumbers(qc),
+    onSettled: () => { qc.invalidateQueries({ queryKey: ['conversations'] }); },
   });
 };
 /** Quem recebe atendimento automático do número (docs/distribuicao-por-numero.md). */
@@ -241,8 +250,8 @@ export function useRealtime() {
     document.addEventListener('visibilitychange', aoVoltar);
     const vigia = setInterval(conferir, 20_000);
     socket.on('message', (m: Message) => {
-      // ligação tem alarme próprio (CallAlert): a linha na conversa não toca o "plim"
-      const nova = m.direction === 'in' && m.type !== 'call' && !tocadas.has(m.id);
+      // ligação tem alarme próprio (CallAlert) e aviso do grupo não é mensagem: nenhum dos dois toca o "plim"
+      const nova = m.direction === 'in' && m.type !== 'call' && m.type !== 'system' && !tocadas.has(m.id);
       upsertMessageInCache(qc, m);
       if (nova) avisarChegada(m);
       // a mensagem chegou: quem estava digitando terminou (o "parou" pode vir depois ou nunca)

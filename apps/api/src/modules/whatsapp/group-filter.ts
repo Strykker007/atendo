@@ -11,16 +11,19 @@
 
 const isGroupJid = (jid: unknown) => typeof jid === 'string' && jid.endsWith('@g.us');
 
-/** Eventos que só existem para grupos: nunca interessam. */
-const GROUP_ONLY_EVENTS = new Set(['groups.upsert', 'groups.update', 'group-participants.update']);
+/** Eventos que só existem para grupos e nunca interessam (nome, foto, descrição do grupo). */
+const GROUP_ONLY_EVENTS = new Set(['groups.upsert', 'groups.update']);
 
 /** jid do chat de um item do evento (cada evento põe num lugar) */
 function chatOf(item: any): unknown {
   return item?.key?.remoteJid ?? item?.remoteJid ?? item?.id;
 }
 
-/** Eventos em que um grupo liberado interessa: a mensagem, o recibo dela e a edição. Presença nunca. */
-const INBOX_EVENTS = new Set(['messages.upsert', 'messages.update', 'messages.edited', 'send.message']);
+/**
+ * Eventos em que um grupo liberado interessa: a mensagem, o recibo dela, a edição e quem
+ * entrou/saiu (`group-participants.update`, `data.id` = jid do grupo). Presença nunca.
+ */
+const INBOX_EVENTS = new Set(['messages.upsert', 'messages.update', 'messages.edited', 'send.message', 'group-participants.update']);
 const FILTERED_EVENTS = new Set([...INBOX_EVENTS, 'presence.update']);
 
 /** O corpo traz algo de grupo? Só então o controller busca a lista dos liberados. */

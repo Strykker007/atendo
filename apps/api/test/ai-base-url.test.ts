@@ -11,7 +11,7 @@ async function withEnv(vars: Record<string, string | undefined>) {
   }
   const mod = await import('../src/modules/ai/providers/base-url');
   const usage = await import('../src/modules/ai/ai-usage.service');
-  return { ...mod, ...usage, restore: () => { for (const [k, v] of Object.entries(old)) v === undefined ? delete process.env[k] : (process.env[k] = v); } };
+  return { ...mod, ...usage, restore: () => { for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } } };
 }
 
 let restore: (() => void) | undefined;

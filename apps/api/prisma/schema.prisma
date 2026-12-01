@@ -756,6 +756,19 @@ enum SendDelayProfile {
   long
 }
 
+/// Como o número trata as conversas que entram por ele (docs/contatos-isentos.md#modo-do-número).
+/// Soma com a lista de contatos isentos: vale o mais "livre" e o mais "sem relatório" dos dois.
+enum NumberAttendanceMode {
+  /// atendimento comum: fila, dono, encerramento e relatório
+  normal
+  /// sem relatório, mas segue a fila (Aguardando → Atendendo → Encerrado), como o isento comum
+  exempt
+  /// conversa livre: sempre aberta, sem dono, ninguém assume nem encerra; fora dos relatórios
+  free
+  /// conversa livre que CONTA no relatório de volume e mensagens (TMA/encerramentos não se aplicam)
+  free_reported
+}
+
 enum NumberStatus {
   connected
   pending_qr
@@ -792,6 +805,8 @@ model WhatsAppNumber {
   /// Reservado (docs/18-perfis-de-acesso.md#número-reservado): só quem tem o número marcado em Equipe
   /// (e o admin) enxerga. Quem "opera todos" passa a operar todos os NÃO reservados
   reserved       Boolean      @default(false)
+  /// modo de atendimento do número (docs/contatos-isentos.md#modo-do-número)
+  attendanceMode NumberAttendanceMode @default(normal)
   /// Departamento em que as conversas deste número nascem (docs/departamentos.md#departamento-do-número).
   /// Só preenche conversa SEM departamento; transferir para outro continua valendo. null = nenhum
   defaultDepartmentId String?
@@ -1273,6 +1288,9 @@ model Conversation {
   /// Contato na lista de isentos (docs/contatos-isentos.md): chat livre, sem ticket. Não entra na
   /// fila, não reabre atendimento, não aciona automação e fica fora de todos os relatórios.
   ticketExempt      Boolean   @default(false)
+  /// Conversa livre de número no modo `free_reported`: continua `ticketExempt` (sem fila, sem dono,
+  /// sem encerramento), mas volta a contar no volume e nas mensagens dos relatórios
+  freeReported      Boolean   @default(false)
 
   /// UMA conversa por contato em cada número. O que começa e termina é o atendimento
   /// (ver `conversation_events`); a conversa é a linha do tempo com a pessoa, como no WhatsApp.
@@ -1324,6 +1342,9 @@ enum MessageType {
   /// ligação no WhatsApp (docs/ligacoes.md): linha na conversa, não é mensagem — fora do ledger.
   /// `externalId` = "call:<id>", `content` = { kind: 'call', isVideo, outcome }
   call
+  /// aviso na conversa (docs/grupos.md): "Vitória adicionou João". Não é mensagem de ninguém — fora
+  /// do ledger. `content` = { kind: 'group_event', action, actor, targets }
+  system
 }
 
 enum MessageStatus {
@@ -2388,7 +2409,8 @@ model MessageUsage {
   message Message?       @relation(fields: [messageId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, occurredAt])
-  @@index([numberId, occurredAt])
+  // (numberId, occurredAt) removido em 01/12/2026: 338 MB, nenhuma leitura em 6 semanas — toda
+  // consulta do ledger filtra por tenantId (docs/escalabilidade.md#índices-sem-uso)
   @@map("message_usage")
 }
 
@@ -2685,6 +2707,9 @@ model ScheduledMessage {
   mediaType      String?
   mediaName      String?
   mediaMime      String?
+  /// template aprovado (API oficial): `TemplateChoice` (nome, idioma, valores com {{variáveis}}),
+  /// conferido na Meta e preenchido na hora do envio. Com template, `content` é só a prévia
+  template       Json?
   scheduledFor   DateTime
   status         ScheduledMessageStatus @default(pending)
   error          String?

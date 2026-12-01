@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ProviderRegistry } from './providers/provider.registry';
 import { ArrayMaxSize, IsArray, IsUUID, IsBoolean, IsEnum, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
-import { Prisma, SendDelayProfile, WhatsAppProvider as ProviderKind } from '@prisma/client';
+import { NumberAttendanceMode, Prisma, SendDelayProfile, WhatsAppProvider as ProviderKind } from '@prisma/client';
 import { SEND_LIMIT_LABEL, SEND_LIMIT_RANGES, type SendLimits } from '@atendo/shared';
 import { defaultSendDelay, sendDelayAllowed } from './sending-policy';
 import { warmupPhase } from './number-warmup';
@@ -23,6 +23,8 @@ import { phoneVariants } from '../conversations/phone-variants';
 import { evolutionClientConfig, type EvolutionNumberConfig } from './providers/evolution.provider';
 import { MetaProvider } from './providers/meta.provider';
 import { env } from '../../config/env';
+import { ConversationsGateway } from '../conversations/conversations.gateway';
+import { reapplyMode } from '../ignored-contacts/ignored-contacts';
 
 class CreateNumberDto {
   @Matches(/^\+?[1-9]\d{7,14}$/) phone: string;
@@ -59,8 +61,15 @@ class NumberReceiversDto {
   @IsArray() @ArrayMaxSize(500) @IsUUID('4', { each: true }) userIds!: string[];
 }
 
+/** Modo de atendimento em todos os números da conta (docs/contatos-isentos.md#modo-do-número). */
+class AttendanceModeAllDto {
+  @IsEnum(NumberAttendanceMode) attendanceMode!: NumberAttendanceMode;
+}
+
 class UpdateNumberDto {
   @IsOptional() @IsString() @MaxLength(60) label?: string;
+  /** modo de atendimento (docs/contatos-isentos.md#modo-do-número). Só o admin da conta */
+  @IsOptional() @IsEnum(NumberAttendanceMode) attendanceMode?: NumberAttendanceMode;
   @IsOptional() @Matches(/^#[0-9a-fA-F]{6}$/) color?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
   /** reservado: só quem tem o número marcado em Equipe enxerga (docs/18-perfis-de-acesso.md#número-reservado). Só o admin da conta */
@@ -106,6 +115,7 @@ export class NumbersController {
     private readonly permissions: PermissionsService,
     private readonly registry: ProviderRegistry,
     private readonly meta: MetaProvider,
+    private readonly gateway: ConversationsGateway,
   ) {}
 
   @Get()
@@ -113,7 +123,7 @@ export class NumbersController {
     const rows = await this.prisma.whatsAppNumber.findMany({
       // quem só atende alguns números (ex.: portaria) nem vê os outros — nem no filtro "Todos os números"
       where: { tenantId: user.tenantId, deletedAt: null, ...(numberFilter(user) && { id: numberFilter(user) }) },
-      select: { id: true, phone: true, label: true, color: true, provider: true, status: true, isActive: true, createdAt: true, waRemovedAt: true, waRemovedCount: true, reconnectBlockedUntil: true, sessionStartedAt: true, receiveStalledAt: true, syncStartedAt: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, warmupStartedAt: true, infraCostMonth: true, scheduleId: true, companyId: true, reserved: true, defaultDepartmentId: true, receivers: { select: { userId: true } } },
+      select: { id: true, phone: true, label: true, color: true, provider: true, status: true, isActive: true, createdAt: true, waRemovedAt: true, waRemovedCount: true, reconnectBlockedUntil: true, sessionStartedAt: true, receiveStalledAt: true, syncStartedAt: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, warmupStartedAt: true, infraCostMonth: true, scheduleId: true, companyId: true, reserved: true, attendanceMode: true, defaultDepartmentId: true, receivers: { select: { userId: true } } },
       orderBy: { createdAt: 'asc' },
     });
     // fase do aquecimento calculada aqui: a regra fica num lugar só (number-warmup.ts).
@@ -252,6 +262,10 @@ export class NumbersController {
     const { infraCostMonth, sendLimits, endWarmup, sendDelay, sendDailyLimit, campaignDailyLimit, ...resto } = dto;
     // reservar decide quem enxerga o número: é do admin da conta, não de quem só configura conexão
     if (dto.reserved !== undefined && user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta reserva números.');
+    if (dto.attendanceMode !== undefined && user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta muda o modo de atendimento.');
+    const modoAntes = dto.attendanceMode !== undefined
+      ? (await this.prisma.whatsAppNumber.findFirst({ where: { id, tenantId: user.tenantId }, select: { attendanceMode: true } }))?.attendanceMode
+      : undefined;
     if (dto.defaultDepartmentId !== undefined) {
       if (user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta define o departamento do número.');
       // departamento de outro cliente não entra: o id vem do corpo da requisição
@@ -283,7 +297,7 @@ export class NumbersController {
     const saved = await this.prisma.whatsAppNumber.update({
       where: { id, tenantId: user.tenantId, deletedAt: null },
       data: { ...resto, ...doDono },
-      select: { id: true, label: true, color: true, isActive: true, reserved: true, defaultDepartmentId: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, infraCostMonth: true, warmupStartedAt: true },
+      select: { id: true, label: true, color: true, isActive: true, reserved: true, attendanceMode: true, defaultDepartmentId: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, infraCostMonth: true, warmupStartedAt: true },
     });
     // quem enxerga o número mudou: vale na próxima requisição, não daqui a 15 s
     // reservado e departamento do número mudam quem enxerga o número (docs/departamentos.md#hierarquia)
@@ -293,7 +307,34 @@ export class NumbersController {
     if (dto.defaultDepartmentId) {
       await this.prisma.conversation.updateMany({ where: { tenantId: user.tenantId, numberId: id, departmentId: null }, data: { departmentId: dto.defaultDepartmentId } });
     }
+    if (dto.attendanceMode !== undefined && dto.attendanceMode !== modoAntes) await this.reaplicarModo(user.tenantId, [id]);
     return saved;
+  }
+
+  /**
+   * Mesmo modo de atendimento em todos os números da conta, de uma vez
+   * (docs/contatos-isentos.md#modo-do-número). Só o admin da conta.
+   */
+  @Put('attendance-mode')
+  @RequirePermission('numbers.manage')
+  async attendanceModeAll(@CurrentUser() user: AuthUser, @Body() dto: AttendanceModeAllDto) {
+    if (user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta muda o modo de atendimento.');
+    const alvo = await this.prisma.whatsAppNumber.findMany({ where: { tenantId: user.tenantId, deletedAt: null, attendanceMode: { not: dto.attendanceMode } }, select: { id: true } });
+    if (!alvo.length) return { updated: 0 };
+    const ids = alvo.map((n) => n.id);
+    await this.prisma.whatsAppNumber.updateMany({ where: { id: { in: ids }, tenantId: user.tenantId }, data: { attendanceMode: dto.attendanceMode } });
+    await this.reaplicarModo(user.tenantId, ids);
+    return { updated: ids.length };
+  }
+
+  /**
+   * Reaplica o modo às conversas ABERTAS dos números (Aguardando/Atendendo). As encerradas seguem o
+   * modo novo quando o contato voltar a falar: abrir dezenas de milhares de encerradas de uma vez
+   * pesaria no banco e não muda nada na tela (a lista sem abas mostra todas).
+   */
+  private async reaplicarModo(tenantId: string, numberIds: string[]) {
+    const alteradas = await reapplyMode(this.prisma, tenantId, { numberId: { in: numberIds }, status: { not: 'closed' } });
+    for (const c of alteradas) this.gateway.emitConversation(tenantId, c);
   }
 
   /**

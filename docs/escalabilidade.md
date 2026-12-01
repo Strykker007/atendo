@@ -71,6 +71,42 @@ São 1,75 mi de mensagens em 30 dias com 70 clientes. Com 1000 clientes, a proje
 - `conversations_numberId_contactId_idx` duplica a unique `(numberId, contactId)`: dá para remover numa versão futura (só custa escrita).
 - Tudo numa VM só: ponto único de falha (o backup existe, mas não há failover).
 
+## Auditoria de tabelas (01/12/2026)
+
+Leitura em produção (`scripts/prod/read.sh`, estatísticas desde 19/10/2026):
+
+| Tabela | Linhas | Total | Índices |
+|---|---|---|---|
+| `messages` | 3,96 mi | 9,1 GB | 2,2 GB |
+| `message_usage` | 2,89 mi | 1,7 GB | 1,1 GB |
+| `conversation_events` | 499 mil | 348 MB | 223 MB |
+| `conversations` | 90 mil | 283 MB | 241 MB |
+| `phonebook_entries` | 447 mil | 259 MB | 165 MB |
+
+Todo modelo do `schema.prisma` tem uso no código (110 modelos). 24 tabelas estão vazias, mas são
+recursos prontos que ninguém usou ainda (agenda, pesquisa de satisfação, metas, financeiro, chat do
+suporte…), não lixo — nada a remover.
+
+### Payload bruto
+
+`messages.raw` (payload do provider) é **~5 GB dos 9 GB** de `messages` (amostra de 2%). Desse
+total, a miniatura em base64 (`jpegThumbnail`) de imagem, documento, localização e prévia de link
+responde por 2–3 GB e nada a lê depois de gravada. Desde 01/12/2026 ela não é mais gravada
+(`slimRaw`, `conversations/slim-raw.ts`); o resto do `raw` continua (sha da figurinha, segredo de
+edição, `source`, `interactiveReplyId`, template).
+
+**Pendente (decisão do usuário):** limpar as linhas antigas. É um `UPDATE` em lotes nas ~4 mi de
+linhas e o espaço só volta ao disco com `pg_repack` (ou `VACUUM FULL` em janela de manutenção) —
+preparar com backup e `scripts/prod/write.sh` antes.
+
+### Índices sem uso
+
+`message_usage(numberId, occurredAt)`: 338 MB e zero leituras; toda consulta do ledger filtra por
+`tenantId`. Removido na migration `20270225000000_drop_message_usage_number_idx` (não apaga dado;
+o `CREATE INDEX` para voltar está no arquivo). `conversation_usage(tenantId, startedAt)` (21 MB)
+também não teve leitura, mas o fechamento mensal (`UsageService.reconcile`) roda uma vez por mês —
+fica.
+
 ## Para 1000 usuários
 
 - **1000 atendentes simultâneos:** API, Socket.io e filas já escalam por réplica. O gargalo era o

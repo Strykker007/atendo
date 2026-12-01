@@ -23,7 +23,7 @@ export const PERMISSIONS = {
   'conversations.take_over': 'Assumir e responder atendimento que está com outra pessoa',
   // API oficial: a conversa passa a enviar por outro número oficial, sem virar conversa nova
   // (docs/troca-de-numero.md). Padrão de Administrador, Gerente e Atendente
-  'conversations.switch_number': 'Trocar o número de envio da conversa (API oficial)',
+  'conversations.switch_number': 'Trocar o número de envio da conversa',
   'conversations.internal_note': 'Escrever notas internas',
   // quem enviou sempre pode apagar a SUA mensagem recente; esta permissão é para apagar a dos
   // outros, a do robô, a recebida e a antiga (docs/apagar-mensagens.md)

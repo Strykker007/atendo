@@ -1,12 +1,13 @@
 'use client';
 import { useContext, useState } from 'react';
-import { ArrowUp, ArrowDown, X, Type, Image as ImageIcon, Film, FileText, Mic, Paperclip, AlertTriangle, Timer } from 'lucide-react';
+import { ArrowUp, ArrowDown, X, Type, Image as ImageIcon, Film, FileText, Mic, Paperclip, AlertTriangle, Timer, FileCheck2 } from 'lucide-react';
 import { CONTENT_MAX_DELAY_SEC, CONTENT_MEDIA_RULES, contentMediaError, type ContentItem, type ContentItemKind, type ContentMediaKind } from '@atendo/shared';
 import { cn } from '@/lib/utils';
 import { inputCls } from '@/components/ui/Modal';
 import { uploadFile } from '@/lib/hooks';
 import { TextWithVars, type FlowVar } from './TextWithVars';
 import { ContentPreview, FlowEditorRefs, contentWarnings } from './nodes';
+import { TemplateItemEditor } from './TemplateItemEditor';
 
 const KIND_META: Record<ContentItemKind, { label: string; icon: React.ReactNode }> = {
   text: { label: 'Texto', icon: <Type size={13} /> },
@@ -14,6 +15,7 @@ const KIND_META: Record<ContentItemKind, { label: string; icon: React.ReactNode 
   video: { label: 'Vídeo', icon: <Film size={13} /> },
   document: { label: 'Documento', icon: <FileText size={13} /> },
   audio: { label: 'Áudio', icon: <Mic size={13} /> },
+  template: { label: 'Template', icon: <FileCheck2 size={13} /> },
 };
 
 /** Extensões além dos MIME: alguns sistemas mandam documento do Office sem tipo. */
@@ -31,8 +33,11 @@ const DEFAULT_DELAY_SEC = 1;
  * Editor do bloco Conteúdo: mensagens em sequência, reordenáveis, com intervalo opcional.
  * O arquivo é checado contra os limites do WhatsApp antes de subir (a API checa de novo ao salvar).
  */
-/** `delayFirst`: mostra o intervalo também na 1ª mensagem (fluxos; nas mensagens automáticas ela sai na hora). */
-export function ContentPanel({ items, onChange, vars, delayFirst }: { items: ContentItem[]; onChange: (items: ContentItem[]) => void; vars: FlowVar[]; delayFirst?: boolean }) {
+/**
+ * `delayFirst`: mostra o intervalo também na 1ª mensagem (fluxos; nas mensagens automáticas ela sai na hora).
+ * `allowTemplate`: oferece o item Template (só nos fluxos — a mensagem automática sai sempre dentro da janela).
+ */
+export function ContentPanel({ items, onChange, vars, delayFirst, allowTemplate }: { items: ContentItem[]; onChange: (items: ContentItem[]) => void; vars: FlowVar[]; delayFirst?: boolean; allowTemplate?: boolean }) {
   const refs = useContext(FlowEditorRefs);
   const [uploading, setUploading] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -74,7 +79,7 @@ export function ContentPanel({ items, onChange, vars, delayFirst }: { items: Con
   return (
     <div className="space-y-2">
       {items.map((it, i) => {
-        const media = it.kind !== 'text' ? CONTENT_MEDIA_RULES[it.kind] : null;
+        const media = it.kind !== 'text' && it.kind !== 'template' ? CONTENT_MEDIA_RULES[it.kind] : null;
         const warnings = contentWarnings(it, refs.providers);
         return (
           <div key={it.id} className="space-y-2">
@@ -95,6 +100,8 @@ export function ContentPanel({ items, onChange, vars, delayFirst }: { items: Con
                   <button type="button" onClick={() => onChange(items.filter((x) => x.id !== it.id))} disabled={items.length <= 1} className="p-1 text-faint hover:text-danger disabled:opacity-30" title="Remover mensagem"><X size={13} /></button>
                 </span>
               </div>
+
+              {it.kind === 'template' && <TemplateItemEditor item={it} onChange={(patch) => upd(it.id, patch)} />}
 
               {it.kind === 'text' && <TextWithVars formatting value={it.text ?? ''} onChange={(v) => upd(it.id, { text: v })} vars={vars} placeholder="Olá {{contact.name}}! *Promoção* de hoje…" />}
 
@@ -123,14 +130,14 @@ export function ContentPanel({ items, onChange, vars, delayFirst }: { items: Con
 
               {errors[it.id] && <p className="text-[11px] text-danger">{errors[it.id]}</p>}
               {warnings.map((w) => <p key={w} className="flex items-start gap-1 rounded px-2 py-1 text-[11px] bg-warn-soft text-warn-ink"><AlertTriangle size={11} className="mt-0.5 shrink-0" /> {w}</p>)}
-              {(it.kind === 'text' ? !!it.text : !!it.mediaKey) && <ContentPreview item={it} />}
+              {(it.kind === 'text' ? !!it.text : it.kind === 'template' ? false : !!it.mediaKey) && <ContentPreview item={it} />}
             </div>
           </div>
         );
       })}
 
       <div className="flex flex-wrap gap-1">
-        {(Object.keys(KIND_META) as ContentItemKind[]).map((k) => (
+        {(Object.keys(KIND_META) as ContentItemKind[]).filter((k) => k !== 'template' || allowTemplate).map((k) => (
           <button key={k} type="button" onClick={() => add(k)} className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-[11.5px] text-muted hover:bg-field hover:text-ink">
             + {KIND_META[k].icon} {KIND_META[k].label}
           </button>
