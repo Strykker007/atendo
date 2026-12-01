@@ -9,8 +9,9 @@ describe('contatos frios por dia, por número', () => {
     expect(resolveSendLimits('evolution', { coldPerDay: 80 }).coldPerDay).toBe(80);
   });
 
-  it('valor fora da faixa (1–500) é ignorado: volta ao padrão', () => {
-    expect(resolveSendLimits('evolution', { coldPerDay: 0 }).coldPerDay).toBe(10);
+  it('0 desliga a trava no número (commit 0cf48f31); fora da faixa (0–500) volta ao padrão', () => {
+    expect(resolveSendLimits('evolution', { coldPerDay: 0 }).coldPerDay).toBe(0);
+    expect(resolveSendLimits('evolution', { coldPerDay: -1 }).coldPerDay).toBe(10);
     expect(resolveSendLimits('evolution', { coldPerDay: 10_000 }).coldPerDay).toBe(10);
   });
 

@@ -86,7 +86,7 @@ async function simulate(opts: { conversations: number; perConversation: number; 
     for (let c = 0; c < opts.conversations; c++) msgs.push({ id: `c${c}-${i}`, conv: `c${c}`, seq: ++seq, status: 'pending', queuedAt: new Date(now) });
   }
   // jobs entram embaralhados: a fila não garante ordem de processamento
-  let ready = [...msgs].sort(() => rnd() - 0.5).map((m) => m.id);
+  const ready = [...msgs].sort(() => rnd() - 0.5).map((m) => m.id);
   const delayed = new Set<string>();
   const sent: M[] = [];
   let tick = 0;

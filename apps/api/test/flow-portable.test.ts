@@ -5,7 +5,7 @@ const def = (nodes: unknown[]): FlowDefinition => ({ nodes, edges: [] } as unkno
 const node = (id: string, type: string, data: Record<string, unknown>) => ({ id, type, position: { x: 0, y: 0 }, data });
 const flow = (definition: FlowDefinition, trigger: FlowTrigger = { type: 'manual' }) => ({ name: 'Boas-vindas', description: 'oi', trigger, definition });
 /** Atalho dos testes: nomes do cliente de origem posicionais. */
-const toPortable = (f: Parameters<typeof flowToPortable>[0], tagNameById: Record<string, string> = {}, flowNameById: Record<string, string> = {}) => flowToPortable(f, { tagNameById, flowNameById });
+const toPortable = (f: Parameters<typeof flowToPortable>[0], tagNameById: Record<string, string> = {}, flowNameById: Record<string, string> = {}, permanentTagIds: string[] = []) => flowToPortable(f, { tagNameById, flowNameById, permanentTagIds });
 
 describe('toPortable — Conteúdo e Conectar', () => {
   it('remove os anexos das mensagens do Conteúdo (a chave carrega o tenant)', () => {
@@ -28,7 +28,8 @@ describe('toPortable — Conteúdo e Conectar', () => {
 
 describe('toPortable', () => {
   it('troca a etiqueta pelo nome, que é o que existe nos dois clientes', () => {
-    const { portable, warnings } = toPortable(flow(def([node('1', 'action', { kind: 'add_tag', tagId: 't1', scope: 'contact' })])), { t1: 'VIP' });
+    // o tipo da tag (permanente) é que define o `scope` exportado (feat(tags): transição × permanentes)
+    const { portable, warnings } = toPortable(flow(def([node('1', 'action', { kind: 'add_tag', tagId: 't1', scope: 'contact' })])), { t1: 'VIP' }, {}, ['t1']);
     const d = (portable.definition.nodes[0] as { data: Record<string, unknown> }).data;
     expect(d.tagName).toBe('VIP');
     expect(d.tagId).toBeUndefined();
@@ -110,7 +111,8 @@ describe('restoreFlowDefinition', () => {
   });
 
   it('ida e volta no mesmo cliente preserva o fluxo', () => {
-    const original = flow(def([node('1', 'message', { text: 'oi' }), node('2', 'action', { kind: 'add_tag', tagId: 't1' })]));
+    // tag de transição: o `scope` exportado é 'conversation' (o tipo da tag viaja no bloco)
+    const original = flow(def([node('1', 'message', { text: 'oi' }), node('2', 'action', { kind: 'add_tag', tagId: 't1', scope: 'conversation' })]));
     const { portable } = toPortable(original, { t1: 'VIP' });
     const back = restoreFlowDefinition(portable.definition, { VIP: 't1' });
     expect(back.definition).toEqual(original.definition);
