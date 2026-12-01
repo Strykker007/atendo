@@ -1,5 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
-import { PrismaService } from '../../common/prisma/prisma.service';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TenantGuard } from '../auth/tenant.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
@@ -13,7 +12,6 @@ export class AttendanceQueueController {
   constructor(
     private readonly queue: AttendanceQueueService,
     private readonly pauses: AgentPauseService,
-    private readonly prisma: PrismaService,
   ) {}
 
   @Get('status')
@@ -39,9 +37,7 @@ export class AttendanceQueueController {
   @Post('agents/:id/resume')
   async resumeOther(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     if (!(u.role === 'super_admin' || u.permissions?.includes('conversations.view_all'))) throw new ForbiddenException('Só quem acompanha a equipe tira outra pessoa da pausa.');
-    const alvo = await this.prisma.user.findFirst({ where: { id, tenantId: u.tenantId }, select: { id: true } });
-    if (!alvo) throw new NotFoundException('Pessoa não encontrada.');
-    const r = await this.pauses.resume(u.tenantId, id, u.id);
+    const r = await this.pauses.resumeOther(u.tenantId, id, u.id);
     this.queue.kick(u.tenantId);
     return r;
   }

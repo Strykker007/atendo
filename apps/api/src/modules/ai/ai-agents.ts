@@ -1,3 +1,4 @@
+import { parsePortableAiAgentFile, toBundle } from '@atendo/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AGENT_DEFAULT_MAX_REPLIES, AGENT_TONES, type AgentStage, type AgentToolTargets, type AgentTurn, type AiAgentConfig, type AgentTone } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -132,5 +133,23 @@ export class AiAgentsService {
     if (!agentId || !(await this.knowledge.hasDocs(tenantId, agentId))) return null;
     const q = queryFromHistory(history);
     return this.knowledge.search(tenantId, agentId, q).catch(() => []);
+  }
+
+  /** Exportar agentes (docs/20-modelos-de-perfil.md): todos ou só os `ids`. */
+  async exportPortable(tenantId: string, ids?: string[]) {
+    const { agentsToPortable } = await import('../tenants/portable-db');
+    const { items, warnings } = await agentsToPortable(this.prisma, tenantId, ids);
+    return { bundle: toBundle('ai-agent', items), warnings };
+  }
+
+  /** Importar agentes: arquivo individual ou lote; nome repetido vira "(cópia)". */
+  async importPortable(tenantId: string, body: unknown) {
+    const { createAgentsFromPortable } = await import('../tenants/portable-db');
+    try {
+      const items = parsePortableAiAgentFile((body as { portable?: unknown })?.portable ?? body);
+      return await createAgentsFromPortable(this.prisma, tenantId, items, 'copy');
+    } catch (e) {
+      throw new BadRequestException(e instanceof Error ? e.message : 'Arquivo inválido.');
+    }
   }
 }

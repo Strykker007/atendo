@@ -20,6 +20,16 @@ export default tseslint.config(
     },
   },
   {
+    // Fase 1 (docs/plano-arquitetura.md): controller recebe, valida e delega — acesso a dados é do service
+    files: ['src/**/*.controller.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "MemberExpression[object.type='ThisExpression'][property.name='prisma']",
+        message: 'Controller não acessa o banco: mova a consulta para um service (docs/plano-arquitetura.md, Fase 1).',
+      }],
+    },
+  },
+  {
     // mocks de teste usam `any` para imitar o Prisma sem montar os tipos inteiros
     files: ['test/**/*.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },

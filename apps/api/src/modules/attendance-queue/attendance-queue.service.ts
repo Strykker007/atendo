@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Job, Queue } from 'bullmq';
 import type { Prisma } from '@prisma/client';
@@ -65,6 +65,13 @@ export class AgentPauseService {
   }
 
   /** Volta da pausa. `byId` = quem encerrou (a própria pessoa ou um gerente). */
+  /** Gerente tira outra pessoa da pausa: ela tem de ser deste cliente (o id vem da URL). */
+  async resumeOther(tenantId: string, userId: string, byId: string) {
+    const alvo = await this.prisma.user.findFirst({ where: { id: userId, tenantId }, select: { id: true } });
+    if (!alvo) throw new NotFoundException('Pessoa não encontrada.');
+    return this.resume(tenantId, userId, byId);
+  }
+
   async resume(tenantId: string, userId: string, byId: string) {
     const { count } = await this.prisma.agentPause.updateMany({ where: { tenantId, userId, endedAt: null }, data: { endedAt: new Date(), endedById: byId } });
     await this.redis.hdel(pausedKey(tenantId), userId);

@@ -1,7 +1,6 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { KNOWLEDGE_MAX_FILE_MB, parsePortableAiAgentFile, toBundle } from '@atendo/shared';
-import { PrismaService } from '../../common/prisma/prisma.service';
+import { KNOWLEDGE_MAX_FILE_MB } from '@atendo/shared';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TenantGuard } from '../auth/tenant.guard';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
@@ -24,7 +23,6 @@ export class AiAgentsController {
   constructor(
     private readonly agents: AiAgentsService,
     private readonly knowledge: KnowledgeService,
-    private readonly prisma: PrismaService,
   ) {}
 
   @Get()
@@ -39,22 +37,14 @@ export class AiAgentsController {
 
   /** Exportar (docs/20-modelos-de-perfil.md): todos ou `?ids=a,b`. Documentos e departamentos não vão. */
   @Get('export')
-  async exportAgents(@CurrentUser() u: AuthUser, @Query('ids') ids?: string) {
-    const { agentsToPortable } = await import('../tenants/portable-db');
-    const { items, warnings } = await agentsToPortable(this.prisma, u.tenantId, ids ? ids.split(',').filter(Boolean) : undefined);
-    return { bundle: toBundle('ai-agent', items), warnings };
+  exportAgents(@CurrentUser() u: AuthUser, @Query('ids') ids?: string) {
+    return this.agents.exportPortable(u.tenantId, ids ? ids.split(',').filter(Boolean) : undefined);
   }
 
   /** Importar: arquivo individual ou lote; nome repetido vira "(cópia)"; etiquetas e motivos pelo nome. */
   @Post('import')
-  async importAgents(@CurrentUser() u: AuthUser, @Body() body: unknown) {
-    const { createAgentsFromPortable } = await import('../tenants/portable-db');
-    try {
-      const items = parsePortableAiAgentFile((body as { portable?: unknown })?.portable ?? body);
-      return await createAgentsFromPortable(this.prisma, u.tenantId, items, 'copy');
-    } catch (e) {
-      throw new BadRequestException(e instanceof Error ? e.message : 'Arquivo inválido.');
-    }
+  importAgents(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    return this.agents.importPortable(u.tenantId, body);
   }
 
   @Get(':id')

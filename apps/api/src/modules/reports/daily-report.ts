@@ -49,6 +49,15 @@ export class DailyReportService {
     private readonly mail: MailService,
   ) {}
 
+  /** "Mandar agora para mim": o relatório de ontem só para quem pediu (e-mail do login ou da pessoa). */
+  async previewTo(tenantId: string, userId: string) {
+    const row = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, primaryUser: { select: { email: true } } } });
+    const email = row?.email ?? row?.primaryUser?.email;
+    if (!email) throw new BadRequestException('Seu usuário não tem e-mail cadastrado.');
+    if (!(await this.sendTo(tenantId, [email]))) throw new BadRequestException('Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.');
+    return { email };
+  }
+
   async sendAll(now = new Date()) {
     const marcados = await this.prisma.user.findMany({
       where: { dailyReportEmail: true, isActive: true, tenantId: { not: null }, tenant: { isActive: true } },
@@ -120,7 +129,7 @@ export class DailyReportService {
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @RequirePermission('reports.view')
 export class DailyReportController {
-  constructor(private readonly prisma: PrismaService, private readonly daily: DailyReportService) {}
+  constructor(private readonly daily: DailyReportService) {}
 
   /** Manda agora, só para quem pediu, o relatório de ontem — para ver como chega antes de marcar. */
   @Post('daily-email/preview')
@@ -129,11 +138,7 @@ export class DailyReportController {
   async previewDailyEmail(@CurrentUser() u: AuthUser) {
     const bloqueio = dailyEmailBlock(u);
     if (bloqueio) throw new ForbiddenException(bloqueio);
-    const row = await this.prisma.user.findUnique({ where: { id: u.id }, select: { email: true, primaryUser: { select: { email: true } } } });
-    const email = row?.email ?? row?.primaryUser?.email;
-    if (!email) throw new BadRequestException('Seu usuário não tem e-mail cadastrado.');
-    if (!(await this.daily.sendTo(u.tenantId, [email]))) throw new BadRequestException('Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.');
-    return { email };
+    return this.daily.previewTo(u.tenantId, u.id);
   }
 }
 
