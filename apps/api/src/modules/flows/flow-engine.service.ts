@@ -3,7 +3,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import type { Conversation, FlowRun, Message, WhatsAppNumber } from '@prisma/client';
-import { CONTENT_MAX_DELAY_SEC, DEPARTMENT_NONE, MAX_FLOW_HOPS, START_MAX_DELAY_SEC, RETRIES_EXHAUSTED_HANDLE, REPLY_TIMEOUT_HANDLE, WEBHOOK_DEFAULT_TIMEOUT_SEC, WEBHOOK_ERROR_HANDLE, WEBHOOK_MAX_TIMEOUT_SEC, normalizeCondition, normalizeContent, parseMoneyText, tagScopeOf, waitDurationMs, type ContentItem, type FlowDefinition, type FlowNode, type FlowTrigger } from '@atendo/shared';
+import { CONTENT_MAX_DELAY_SEC, DEPARTMENT_NONE, MAX_FLOW_HOPS, START_MAX_DELAY_SEC, RETRIES_EXHAUSTED_HANDLE, REPLY_TIMEOUT_HANDLE, WEBHOOK_ERROR_HANDLE, normalizeContent, parseMoneyText, tagScopeOf, type ContentItem, type FlowDefinition, type FlowNode, type FlowTrigger } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
 import { ConversationsService } from '../conversations/conversations.service';
@@ -13,12 +13,9 @@ import { botPaused } from '../conversations/bot-pause';
 import { conflictMap } from '../tags/conflicts';
 import { SchedulingService } from '../scheduling/scheduling.service';
 import { Inject, forwardRef } from '@nestjs/common';
-import { choose, interpolate, jsonEscape, validAnswer, type InterpolateCtx } from './answer';
+import { choose, interpolate, validAnswer, type InterpolateCtx } from './answer';
 import { runHttpRequest } from './http-request';
-import { pickBranch, type RuleEnv } from './conditions';
 import { applyAssignments } from './variables';
-import { afterAiAnswer } from './ai-turns';
-import { onScheduleMiss } from './schedule-misses';
 import { AiService } from '../ai/ai.service';
 import { AiAgentsService } from '../ai/ai-agents';
 import { describeAction } from '../ai/agent-prompt';
@@ -27,18 +24,18 @@ import { randomUUID } from 'node:crypto';
 import { SurveyRunnerService } from '../satisfaction/survey-runner.service';
 import { TicketsService } from '../tickets/tickets.service';
 import { TenantSettingsService } from '../tenants/tenant-settings.service';
-import { isOpenAt } from '../tenants/business-hours';
 import { SchedulesService } from '../tenants/schedules.service';
 import type { ScheduleNow } from '../tenants/schedule-clock';
 import { planInbound } from './hours-gate';
-import { callWebhook } from './webhook';
-import { DISTRIBUTION_REASON, leastBusy, nextInRotation, pickWeighted } from './distribution';
+import { pickWeighted } from './distribution';
 import { pickDefaultFlow, type InboundSituation } from './default-flows';
 import { planejarRetomada } from './flow-pause';
 import { mergedItem, quickTextRun } from './content-merge';
 import { warmupPhase } from '../whatsapp/number-warmup';
 import { ConversationLifecycleService } from '../conversations/conversation-lifecycle.service';
 import { ConversationAssignmentService } from '../conversations/conversation-assignment.service';
+import { FlowStepsService } from './flow-steps.service';
+import { FlowOutputService } from './flow-output.service';
 
 export const QUEUE_FLOWS = 'flows';
 /** `until` (ISO, opcional): só vale se o run ainda espera com esse `waitUntil` — o job reagendado ao continuar uma pausa não pode adiantar outra espera. */
@@ -91,12 +88,6 @@ const contentCursor = (vars: Record<string, string>, nodeId: string) => {
   return id === nodeId && /^\d+$/.test(idx ?? '') ? Number(idx) : undefined;
 };
 
-/** Memoiza uma busca assíncrona: várias regras pedindo a mesma coisa = uma consulta. */
-const once = <T>(fn: () => Promise<T>) => {
-  let p: Promise<T> | undefined;
-  return () => (p ??= fn());
-};
-
 /**
  * Motor de fluxos. Um FlowRun anda pelo grafo até encontrar um nó que espera
  * (pergunta/menu → resposta do contato; aguardar → tempo) ou termina (fim/handoff).
@@ -122,28 +113,9 @@ export class FlowEngineService {
     @InjectQueue(QUEUE_FLOWS) private readonly queue: Queue<FlowJob>,
     @Inject(forwardRef(() => SurveyRunnerService)) private readonly surveys: SurveyRunnerService,
     @Inject(forwardRef(() => TicketsService)) private readonly tickets: TicketsService,
+    private readonly output: FlowOutputService,
+    private readonly steps: FlowStepsService,
   ) {}
-
-  /**
-   * Pesquisa de satisfação no encerramento pelo fluxo (docs/pesquisa-de-satisfacao.md). Mesmo envio
-   * do encerramento pelo painel: a conversa continua encerrada e a resposta não reabre. Não
-   * enviou (fora do plano, pesquisa desativada, sem padrão, contato frio) = aviso à equipe, e o
-   * fluxo segue — a conversa já está encerrada.
-   */
-  private async surveyAfterClose(run: FlowRun & { flow: { name: string } }, surveyId: string, agentId: string | null) {
-    try {
-      const survey = await this.surveys.resolve(run.tenantId, surveyId === 'default' ? undefined : surveyId);
-      if (!survey) {
-        await this.warnTeam(run, 'Encerrar conversa: a pesquisa de satisfação não saiu — não há pesquisa padrão ativa (ou o plano não inclui pesquisas).');
-        return;
-      }
-      const r = await this.surveys.sendOnClose(run.tenantId, run.conversationId, survey, agentId);
-      const final = r ? await this.prisma.surveyResponse.findUnique({ where: { id: r.id }, select: { status: true, error: true } }) : null;
-      if (final?.status === 'failed') await this.warnTeam(run, `Encerrar conversa: a pesquisa de satisfação não foi enviada${final.error ? ` (${final.error.slice(0, 160)})` : ''}.`);
-    } catch (err) {
-      await this.warnTeam(run, `Encerrar conversa: a pesquisa de satisfação não saiu (${err instanceof Error ? err.message : err}).`);
-    }
-  }
 
   // ---------- entrada ----------
 
@@ -391,7 +363,7 @@ export class FlowEngineService {
         return;
       }
       const n = juntar ? quickTextRun(items, i) : 1;
-      await this.sendItem(conversationId, mergedItem(items, i, n), null, gap * 1000).catch((err) => {
+      await this.output.sendItem(conversationId, mergedItem(items, i, n), null, gap * 1000).catch((err) => {
         this.log.warn(`Mensagem automática não enviada: ${err instanceof Error ? err.message : err}`);
       });
       i += n - 1;
@@ -547,7 +519,7 @@ export class FlowEngineService {
               // metade dos envios no teto de automáticas/h). O cursor continua no índice original.
               const n = juntar ? quickTextRun(items, i) : 1;
               // o atraso também vale como piso desde a ENTREGA da anterior (mídia lenta não o encurta)
-              await this.sendItem(run.conversationId, mergedItem(items, i, n), ctx, gap * 1000);
+              await this.output.sendItem(run.conversationId, mergedItem(items, i, n), ctx, gap * 1000);
               i += n - 1;
             }
             if (paused) return;
@@ -563,15 +535,15 @@ export class FlowEngineService {
             return this.connectFlow(run, node, vars);
           case 'question':
             // "Salvar" sem texto só espera: a pergunta veio de um bloco anterior
-            if (node.data.text) await this.send(run.conversationId, interpolate(node.data.text, ctx));
+            if (node.data.text) await this.output.send(run.conversationId, interpolate(node.data.text, ctx));
             await this.awaitReply(runId, node);
             return; // espera resposta do contato
           case 'menu':
-            await this.sendMenu(run.conversationId, interpolate(node.data.text, ctx), node.data.options.map((o) => ({ id: o.id, title: o.label })));
+            await this.output.sendMenu(run.conversationId, interpolate(node.data.text, ctx), node.data.options.map((o) => ({ id: o.id, title: o.label })));
             await this.awaitReply(runId, node);
             return;
           case 'condition': {
-            const handle = await this.evaluate(node, run.conversation, ctx);
+            const handle = await this.steps.evaluate(node, run.conversation, ctx);
             await this.goNext(runId, def, node.id, handle);
             continue;
           }
@@ -583,7 +555,7 @@ export class FlowEngineService {
             continue;
           }
           case 'wait': {
-            const until = await this.waitUntil(run.tenantId, run.conversation.numberId, node);
+            const until = await this.steps.waitUntil(run.tenantId, run.conversation.numberId, node);
             const ms = Math.max(0, until.getTime() - Date.now());
             await this.prisma.flowRun.update({ where: { id: runId }, data: { status: 'waiting', waitUntil: until } });
             await this.queue.add('resume', { runId }, { delay: ms, jobId: `resume-${runId}-${node.id}-${Date.now()}` });
@@ -594,7 +566,7 @@ export class FlowEngineService {
             // datas usam sempre o fuso configurado pelo cliente
             const timezone = ops.some((a) => a.op === 'now' || a.op?.startsWith('date_')) ? (await this.tenantSettings.get(run.tenantId)).timezone : 'America/Sao_Paulo';
             const { vars: next, problems } = applyAssignments(vars, ops, { contact: ctx.contact, globals: ctx.globals, now: new Date(), timezone });
-            if (problems.length) await this.warnTeam(run, `Manipulador: ${problems.join(' ')}`);
+            if (problems.length) await this.output.warnTeam(run, `Manipulador: ${problems.join(' ')}`);
             await this.prisma.flowRun.update({ where: { id: runId }, data: { vars: next } });
             await this.goNext(runId, def, node.id);
             continue;
@@ -615,7 +587,7 @@ export class FlowEngineService {
             continue;
           }
           case 'distributor': {
-            const ok = await this.distribute(node, run);
+            const ok = await this.steps.distribute(node, run);
             await this.goNext(runId, def, node.id, ok ? 'done' : 'fallback');
             continue;
           }
@@ -623,7 +595,7 @@ export class FlowEngineService {
             if (node.data.closeConversation) await this.lifecycle.setStatusSystem(run.conversationId, 'closed');
             return this.finish(runId, 'done');
           case 'ai': {
-            const out = node.data.mode === 'agent' ? await this.agentStep(runId, node) : await this.aiStep(run, node, ctx);
+            const out = node.data.mode === 'agent' ? await this.agentStep(runId, node) : await this.steps.aiStep(run, node, ctx);
             // o agente transferiu ou encerrou: o run já terminou
             if (out === 'ended') return;
             if (out === 'wait') {
@@ -636,7 +608,7 @@ export class FlowEngineService {
           }
           case 'schedule': {
             // mini-máquina: serviço → profissional → horário → confirma. Estado em vars._sched
-            const st = await this.scheduleStep(runId, node, run.conversationId, run.tenantId, vars, undefined);
+            const st = await this.steps.scheduleStep(runId, node, run.conversationId, run.tenantId, vars, undefined);
             if (st === 'wait') { await this.prisma.flowRun.update({ where: { id: runId }, data: { status: 'waiting' } }); return; }
             await this.goNext(runId, def, node.id, st);
             continue;
@@ -724,87 +696,18 @@ export class FlowEngineService {
     }
     if (node.type === 'ai') {
       const vars = run.vars as Record<string, string>;
-      const out = await this.aiStep(run as never, node, { contact: { name: null, phone: '' }, vars });
+      const out = await this.steps.aiStep(run as never, node, { contact: { name: null, phone: '' }, vars });
       if (out === 'wait') return; // continua conversando
       await this.prisma.flowRun.update({ where: { id: run.id }, data: { status: 'running' } });
       return this.next(run.id, out);
     }
     if (node.type === 'schedule') {
-      const st = await this.scheduleStep(run.id, node, run.conversationId, run.tenantId, run.vars as Record<string, string>, answer, replyId);
+      const st = await this.steps.scheduleStep(run.id, node, run.conversationId, run.tenantId, run.vars as Record<string, string>, answer, replyId);
       if (st === 'wait') return; // continua esperando
       await this.prisma.flowRun.update({ where: { id: run.id }, data: { status: 'running' } });
       return this.next(run.id, st);
     }
     // nó 'wait' recebendo mensagem: ignora, continua esperando o tempo
-  }
-
-  /**
-   * Nó de IA. Devolve a saída a seguir: 'done' (respondeu), o id do rótulo (classificou)
-   * ou 'fallback'. **Nunca lança**: se a IA falhar, o fluxo segue pelo fallback e o
-   * contato é entregue a um humano em vez de ficar sem resposta.
-   */
-  private async aiStep(
-    run: FlowRun & { conversation: Conversation & { contact: { name: string | null; phone: string } } },
-    node: Extract<FlowNode, { type: 'ai' }>,
-    ctx: { contact: { name: string | null; phone: string }; vars: Record<string, string> },
-  ): Promise<string> {
-    try {
-      await this.ai.assertFeature(run.tenantId, 'ai_flows');
-      const last = await this.prisma.message.findFirst({
-        where: { conversationId: run.conversationId, direction: 'in' },
-        orderBy: { createdAt: 'desc' },
-        select: { text: true },
-      });
-
-      if (node.data.mode === 'classify') {
-        const labels = node.data.labels ?? [];
-        if (!last?.text?.trim() || !labels.length) return 'fallback';
-        const answer = await this.ai.flowClassify({
-          tenantId: run.tenantId,
-          conversationId: run.conversationId,
-          instructions: node.data.instructions,
-          labels,
-          text: last.text,
-        });
-        // o modelo responde o id; aceitamos também o rótulo por extenso
-        const chosen = choose(labels.map((l) => ({ id: l.id, title: l.label })), answer);
-        return chosen?.id ?? 'fallback';
-      }
-
-      const history = await this.prisma.message.findMany({
-        where: { conversationId: run.conversationId },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-        select: { direction: true, text: true, internal: true },
-      });
-      const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: run.tenantId }, select: { name: true } });
-      const text = await this.ai.flowAnswer({
-        tenantId: run.tenantId,
-        conversationId: run.conversationId,
-        businessName: tenant.name,
-        instructions: interpolate(node.data.instructions, ctx),
-        // preço/PIX/horário da empresa podem vir de variáveis ({{pix_chave}}) — docs/variaveis.md
-        knowledge: node.data.knowledge ? interpolate(node.data.knowledge, ctx) : node.data.knowledge,
-        history: [...history].reverse(),
-      });
-      await this.send(run.conversationId, text);
-
-      // modo conversa: responde e espera a próxima mensagem, até o limite de turnos
-      const turns = Number(ctx.vars._aiTurns ?? 0) + 1;
-      const vars: Record<string, string> = { ...ctx.vars, _aiTurns: String(turns) };
-      if (node.data.varName) vars[node.data.varName] = text;
-      await this.prisma.flowRun.update({ where: { id: run.id }, data: { vars } });
-
-      const outcome = afterAiAnswer(turns, node.data);
-      if (outcome === 'done' && node.data.keepTalking) {
-        this.log.log(`IA atingiu o limite de ${turns} respostas no fluxo ${run.flowId}; seguindo pela saída normal`);
-      }
-      return outcome;
-    } catch (err) {
-      this.log.warn(`IA no fluxo ${run.flowId}: ${err instanceof Error ? err.message : err}`);
-      if (node.data.fallbackText) await this.send(run.conversationId, node.data.fallbackText).catch(() => undefined);
-      return 'fallback';
-    }
   }
 
   /**
@@ -842,7 +745,7 @@ export class FlowEngineService {
         contactName: run.conversation.contact.name, conversationId: run.conversationId,
       });
       if (turn.rejected.length) this.log.warn(`agente ${node.data.aiAgentId} (run ${runId}) pediu e foi recusado: ${turn.rejected.join('; ')}`);
-      if (turn.reply) await this.send(run.conversationId, turn.reply);
+      if (turn.reply) await this.output.send(run.conversationId, turn.reply);
       await this.prisma.flowRun.update({ where: { id: runId }, data: { vars: { ...vars, _aiTurns: String(turns + 1), _agentStage: turn.stageId } } });
       if (turn.stageId !== (vars._agentStage ?? agent.stages[0]?.id)) {
         await nota(`🤖 Agente "${agent.name}": etapa "${agent.stages.find((x) => x.id === turn.stageId)?.name ?? turn.stageId}".`);
@@ -885,128 +788,9 @@ export class FlowEngineService {
       }
       if (err instanceof AiBusyError) await nota(`🤖 ${err.daily ? 'O limite diário do plano grátis da IA acabou' : err.slow ? 'A IA (Google) continuou sem responder' : 'A IA continuou no limite do plano grátis'}: conversa entregue para a equipe.`);
       this.log.warn(`agente de IA no fluxo ${run.flowId}: ${err instanceof Error ? err.message : err}`);
-      if (node.data.fallbackText) await this.send(run.conversationId, node.data.fallbackText).catch(() => undefined);
+      if (node.data.fallbackText) await this.output.send(run.conversationId, node.data.fallbackText).catch(() => undefined);
       return 'fallback';
     }
-  }
-
-  /**
-   * Passo do agendamento. Devolve 'wait' (mandou pergunta, espera resposta), 'done' (agendou)
-   * ou 'fallback' (não conseguiu / desistiu). O estado fica em vars._sched (JSON).
-   */
-  private async scheduleStep(runId: string, node: Extract<FlowNode, { type: 'schedule' }>, conversationId: string, tenantId: string, vars: Record<string, string>, answer?: string, replyId?: string): Promise<'wait' | 'done' | 'fallback'> {
-    type S = { step: 'service' | 'pro' | 'slot' | 'confirm'; serviceId?: string; professionalId?: string; services?: { id: string; name: string }[]; pros?: { id: string; name: string }[]; slots?: { startAt: string; label: string }[]; chosen?: { startAt: string; label: string }; misses?: number };
-    const state: S = vars._sched ? JSON.parse(vars._sched) : { step: 'service' };
-    const save = async (s: S) => { await this.prisma.flowRun.update({ where: { id: runId }, data: { vars: { ...vars, _sched: JSON.stringify(s) } } }); };
-    const send = (t: string) => this.send(conversationId, t);
-    const conv = await this.prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } });
-    const pick = <T extends { id: string; name: string }>(list: T[], a?: string) => choose(list.map((x) => ({ ...x, title: x.name })), a ?? '', replyId) as T | undefined;
-    const asOpts = (items: { id: string; name: string }[]) => items.map((x) => ({ id: x.id, title: x.name.slice(0, 24), description: x.name.length > 24 ? x.name : undefined }));
-    const cancelWords = /^(cancelar|sair|desistir|não|nao|parar)$/i;
-    if (answer && cancelWords.test(answer.trim())) { await send('Tudo bem, agendamento cancelado. Se precisar, é só chamar.'); return 'fallback'; }
-
-    /**
-     * Resposta não entendida. Repetir o menu para sempre deixa o contato preso ouvindo
-     * "não entendi" — depois de algumas tentativas, entrega para um humano.
-     */
-    const naoEntendi = async (repetir: () => Promise<void>): Promise<'wait' | 'fallback'> => {
-      const r = onScheduleMiss(state.misses ?? 0);
-      state.misses = r.misses;
-      if (r.action === 'handoff') {
-        await send('Vou chamar um atendente para te ajudar com o agendamento, um momento.');
-        return 'fallback';
-      }
-      await save(state);
-      await repetir();
-      return 'wait';
-    };
-
-    // 1) serviço
-    if (state.step === 'service') {
-      if (node.data.serviceId) { state.serviceId = node.data.serviceId; state.step = 'pro'; }
-      else if (!state.services) {
-        const services = await this.prisma.service.findMany({ where: { tenantId, isActive: true }, orderBy: [{ position: 'asc' }, { name: 'asc' }] });
-        if (!services.length) { await send('Ainda não há serviços cadastrados para agendar.'); return 'fallback'; }
-        state.services = services.map((s) => ({ id: s.id, name: `${s.name} (${s.durationMin} min${Number(s.price) ? `, R$ ${Number(s.price).toFixed(0)}` : ''})` }));
-        await save(state);
-        await this.sendMenu(conversationId, node.data.intro ?? 'Vamos agendar! Qual serviço você quer?', asOpts(state.services), 'Ver serviços');
-        return 'wait';
-      } else {
-        const c = pick(state.services, answer);
-        if (!c) return naoEntendi(() => this.sendMenu(conversationId, 'Não entendi. Escolha o serviço:', asOpts(state.services!), 'Ver serviços'));
-        state.serviceId = c.id; state.step = 'pro'; state.misses = 0;
-      }
-    }
-    // 2) profissional
-    if (state.step === 'pro') {
-      if (node.data.professionalId) { state.professionalId = node.data.professionalId; state.step = 'slot'; }
-      else if (!state.pros) {
-        const pros = await this.prisma.professional.findMany({ where: { tenantId, isActive: true }, orderBy: { name: 'asc' } });
-        if (!pros.length) { await send('Ainda não há profissionais cadastrados.'); return 'fallback'; }
-        if (pros.length === 1) { state.professionalId = pros[0].id; state.step = 'slot'; }
-        else {
-          state.pros = pros.map((p) => ({ id: p.id, name: p.name }));
-          await save(state);
-          await this.sendMenu(conversationId, 'Com quem você prefere?', asOpts(state.pros), 'Ver profissionais');
-          return 'wait';
-        }
-      } else {
-        const c = pick(state.pros, answer);
-        if (!c) return naoEntendi(() => this.sendMenu(conversationId, 'Escolha o profissional:', asOpts(state.pros!), 'Ver profissionais'));
-        state.professionalId = c.id; state.step = 'slot'; state.misses = 0;
-      }
-    }
-    // 3) horário
-    if (state.step === 'slot') {
-      if (!state.slots) {
-        const slots = await this.scheduling.availability(tenantId, state.professionalId!, state.serviceId!, new Date(), undefined, Math.max(1, node.data.maxSlots || 6));
-        if (!slots.length) { await send('Não encontrei horários livres nos próximos dias. Vou chamar alguém para te ajudar.'); return 'fallback'; }
-        state.slots = slots.map((s) => ({ startAt: s.startAt.toISOString(), label: s.label }));
-        await save(state);
-        await this.sendMenu(conversationId, 'Estes são os próximos horários livres. Escolha um (ou responda "mais" para ver outros):', [...state.slots.map((s) => ({ id: s.startAt, title: s.label })), { id: '__more', title: 'Ver mais horários' }], 'Ver horários');
-        return 'wait';
-      }
-      if (/^mais$/i.test((answer ?? '').trim())) {
-        const last = new Date(state.slots[state.slots.length - 1].startAt);
-        const more = await this.scheduling.availability(tenantId, state.professionalId!, state.serviceId!, last, undefined, Math.max(1, node.data.maxSlots || 6));
-        if (!more.length) { await send('Não há mais horários nos próximos dias. Escolha um dos anteriores ou responda "cancelar".'); return 'wait'; }
-        state.slots = more.map((s) => ({ startAt: s.startAt.toISOString(), label: s.label }));
-        await save(state);
-        await this.sendMenu(conversationId, 'Mais horários:', [...state.slots.map((s) => ({ id: s.startAt, title: s.label })), { id: '__more', title: 'Ver mais horários' }], 'Ver horários');
-        return 'wait';
-      }
-      if (replyId === '__more' || Number(answer) === state.slots.length + 1) return this.scheduleStep(runId, node, conversationId, tenantId, vars, 'mais', undefined);
-      const c = choose(state.slots.map((s) => ({ id: s.startAt, title: s.label })), answer ?? '', replyId);
-      if (!c) return naoEntendi(() => send('Escolha um dos horários, responda "mais" para outros ou "cancelar".'));
-      state.chosen = { startAt: c.id, label: c.title }; state.step = 'confirm'; state.misses = 0;
-      const svc = await this.prisma.service.findUniqueOrThrow({ where: { id: state.serviceId! } });
-      const pro = await this.prisma.professional.findUniqueOrThrow({ where: { id: state.professionalId! } });
-      await save(state);
-      await this.sendMenu(conversationId, `Confirmar *${svc.name}* com *${pro.name}* em *${c.title}*?`, [{ id: 'yes', title: 'Sim, confirmar' }, { id: 'other', title: 'Outro horário' }]);
-      return 'wait';
-    }
-    // 4) confirmação
-    if (state.step === 'confirm') {
-      const a = replyId === 'yes' ? '1' : replyId === 'other' ? '2' : (answer ?? '').trim();
-      if (a === '2') { state.step = 'slot'; state.slots = undefined; state.chosen = undefined; await save(state); return this.scheduleStep(runId, node, conversationId, tenantId, { ...vars, _sched: JSON.stringify(state) }, undefined); }
-      if (a !== '1' && !/^(sim|s|ok|confirmar)$/i.test(a)) {
-        return naoEntendi(() => this.sendMenu(conversationId, 'Confirma o horário?', [{ id: 'yes', title: 'Sim, confirmar' }, { id: 'other', title: 'Outro horário' }]));
-      }
-      try {
-        const appt = await this.scheduling.create(tenantId, { professionalId: state.professionalId!, serviceId: state.serviceId!, contactId: conv.contactId, startAt: new Date(state.chosen!.startAt), conversationId, source: 'flow' });
-        const text = (node.data.confirmText ?? 'Agendado! {{servico}} com {{profissional}} em {{horario}}. Te lembro um dia antes. 💈')
-          .replace('{{servico}}', appt.service.name).replace('{{profissional}}', appt.professional.name).replace('{{horario}}', state.chosen!.label);
-        await send(text);
-        await this.prisma.flowRun.update({ where: { id: runId }, data: { vars: { ...vars, _sched: undefined, agendamento: state.chosen!.label, servico: appt.service.name, profissional: appt.professional.name } } });
-        return 'done';
-      } catch (err) {
-        // horário ocupado no meio tempo → oferece de novo
-        state.step = 'slot'; state.slots = undefined; await save(state);
-        await send(`${err instanceof Error ? err.message : 'Esse horário não está mais disponível.'}`);
-        return this.scheduleStep(runId, node, conversationId, tenantId, { ...vars, _sched: JSON.stringify(state) }, undefined);
-      }
-    }
-    return 'fallback';
   }
 
   private async retry(run: FlowRun, maxRetries: number, invalidText: string, fallbackHandle?: string) {
@@ -1025,8 +809,8 @@ export class FlowEngineService {
     if (cur?.type !== 'menu' && cur?.type !== 'question') return;
     // volta a esperar ANTES de reenviar: resposta rápida do contato não pode achar o run "running"
     await this.awaitReply(run.id, cur);
-    if (cur.type === 'menu') await this.sendMenu(run.conversationId, invalidText, cur.data.options.map((o) => ({ id: o.id, title: o.label })));
-    else await this.send(run.conversationId, invalidText);
+    if (cur.type === 'menu') await this.output.sendMenu(run.conversationId, invalidText, cur.data.options.map((o) => ({ id: o.id, title: o.label })));
+    else await this.output.send(run.conversationId, invalidText);
   }
 
   // ---------- nós ----------
@@ -1041,7 +825,7 @@ export class FlowEngineService {
         // derrubava a execução inteira e o contato ficava sem o resto do fluxo
         const tag = await this.prisma.tag.findFirst({ where: { id: d.tagId, tenantId: run.tenantId }, select: { kind: true } });
         if (!tag) {
-          await this.warnTeam(run, 'Adicionar tag: a tag escolhida foi apagada. O fluxo seguiu sem marcar — escolha a tag de novo no fluxo.');
+          await this.output.warnTeam(run, 'Adicionar tag: a tag escolhida foi apagada. O fluxo seguiu sem marcar — escolha a tag de novo no fluxo.');
           break;
         }
         // mesma troca do chat: sai só quem conflita direto com a tag marcada
@@ -1074,7 +858,7 @@ export class FlowEngineService {
         if (d.status !== 'closed' || !d.outcome) {
           // "Sem resultado e fora dos relatórios": só encerra, o atendimento não conta em nada
           await this.lifecycle.setStatusSystem(run.conversationId, d.status, { ignoreInReports: d.status === 'closed' && !!d.ignoreInReports });
-          if (d.status === 'closed' && d.surveyId) await this.surveyAfterClose(run, d.surveyId, dono);
+          if (d.status === 'closed' && d.surveyId) await this.steps.surveyAfterClose(run, d.surveyId, dono);
           break;
         }
         // encerrar com resultado: conta nos relatórios em nome do dono da conversa
@@ -1082,11 +866,11 @@ export class FlowEngineService {
         if (d.outcome === 'won' && d.saleValue?.trim()) {
           const texto = interpolate(d.saleValue, await this.interpolation.context(run.tenantId, run.conversation.contact, run.vars as Record<string, string>));
           value = parseMoneyText(texto);
-          if (value == null) await this.warnTeam(run, `Encerrar conversa: o valor da venda (“${texto.slice(0, 60)}”) não é um valor válido. Encerrou como venda sem valor (não soma no faturamento).`);
+          if (value == null) await this.output.warnTeam(run, `Encerrar conversa: o valor da venda (“${texto.slice(0, 60)}”) não é um valor válido. Encerrou como venda sem valor (não soma no faturamento).`);
         }
         const avisos = await this.lifecycle.closeByFlow(run.conversationId, { outcome: d.outcome, value, closeReasonId: d.closeReasonId ?? null, flowName: run.flow.name });
-        for (const a of avisos) await this.warnTeam(run, a);
-        if (d.surveyId) await this.surveyAfterClose(run, d.surveyId, dono);
+        for (const a of avisos) await this.output.warnTeam(run, a);
+        if (d.surveyId) await this.steps.surveyAfterClose(run, d.surveyId, dono);
         break;
       }
       case 'handoff':
@@ -1096,13 +880,13 @@ export class FlowEngineService {
         // sem departamento escolhido = card importado ainda não reconfigurado: não mexe
         if (!d.departmentId) break;
         const ok = await this.assignment.setDepartmentSystem(run.conversationId, d.departmentId === DEPARTMENT_NONE ? null : d.departmentId);
-        if (!ok) await this.warnTeam(run, 'Definir departamento: o departamento não existe mais ou está desativado. A conversa ficou no departamento em que estava.');
+        if (!ok) await this.output.warnTeam(run, 'Definir departamento: o departamento não existe mais ou está desativado. A conversa ficou no departamento em que estava.');
         break;
       }
       case 'webhook':
-        return this.webhook(d, run);
+        return this.steps.webhook(d, run);
       case 'create_ticket':
-        await this.createTicket(d, run);
+        await this.steps.createTicket(d, run);
         return undefined;
       case 'set_var': {
         if (!d.varName) break;
@@ -1114,76 +898,6 @@ export class FlowEngineService {
     }
     this.gateway.emitConversation(run.tenantId, await this.prisma.conversation.findUniqueOrThrow({ where: { id: run.conversationId } }));
     return undefined;
-  }
-
-  /**
-   * Ação "Abrir ticket" (docs/tickets.md#pelo-fluxo). Título, detalhes e campos com as variáveis do
-   * fluxo; o número vai para `{{ticket}}` (ou a variável escolhida) para o fluxo responder o protocolo.
-   * Nunca para o fluxo: falha (fora do plano, erro) ou campo faltando vira aviso à equipe.
-   */
-  private async createTicket(d: Extract<FlowNode, { type: 'action' }>['data'], run: FlowRun & { flow: { name: string }; conversation: { contact: InterpolateCtx['contact'] & { id: string } } }) {
-    const vars = { ...(run.vars as Record<string, string>) };
-    const ctx = await this.interpolation.context(run.tenantId, run.conversation.contact, vars);
-    const fields = Object.fromEntries(Object.entries(d.ticketFields ?? {}).map(([k, v]) => [k, interpolate(v ?? '', ctx).trim()]));
-    try {
-      const t = await this.tickets.createSystem(run.tenantId, {
-        title: interpolate(d.ticketTitle ?? '', ctx),
-        description: d.ticketDescription ? interpolate(d.ticketDescription, ctx) : undefined,
-        priority: d.ticketPriority,
-        departmentId: d.departmentId || null,
-        responsibleId: d.agentId || null,
-        conversationId: run.conversationId,
-        typeId: d.ticketTypeId || null,
-        fields,
-        dueDays: d.ticketDueDays ?? null,
-        source: 'flow',
-        originName: run.flow.name,
-      });
-      vars[d.ticketVar || 'ticket'] = String(t.number);
-      await this.prisma.flowRun.update({ where: { id: run.id }, data: { vars } });
-      for (const w of t.warnings) await this.warnTeam(run, `Abrir ticket #${t.number}: ${w}.`);
-    } catch (err) {
-      vars[d.ticketVar || 'ticket'] = '';
-      await this.prisma.flowRun.update({ where: { id: run.id }, data: { vars } });
-      await this.warnTeam(run, `Abrir ticket: não abriu (${err instanceof Error ? err.message : err}). O fluxo seguiu.`);
-    }
-  }
-
-  /**
-   * Ação "Chamar webhook". Corpo vazio = JSON com o contexto da conversa (formato antigo); com
-   * corpo, as {{variáveis}} entram com escape de JSON quando o corpo é JSON. Falha (rede, tempo
-   * limite, endereço interno, status ≠ 2xx) → saída "Erro" (sem ela, segue pela normal, como
-   * antes); a resposta guardada fica vazia.
-   */
-  private async webhook(d: Extract<FlowNode, { type: 'action' }>['data'], run: FlowRun & { conversation: { contact: InterpolateCtx['contact'] & { id: string } } }): Promise<string | undefined> {
-    if (!d.url) return undefined; // URL removida na importação: o card mostra "Reconfigurar"
-    const vars = { ...(run.vars as Record<string, string>) };
-    const ctx = await this.interpolation.context(run.tenantId, run.conversation.contact, vars);
-    const method = d.method ?? 'POST';
-    const headers = (d.headers ?? []).map((h) => ({ key: h.key, value: interpolate(h.value ?? '', ctx) }));
-    const contentType = headers.find((h) => h.key.trim().toLowerCase() === 'content-type')?.value ?? 'application/json';
-    const body = d.body?.trim()
-      ? interpolate(d.body, ctx, /json/i.test(contentType) ? jsonEscape : undefined)
-      : JSON.stringify({
-        event: 'flow.webhook',
-        flowId: run.flowId,
-        conversationId: run.conversationId,
-        contact: { name: run.conversation.contact.name, phone: run.conversation.contact.phone },
-        vars: Object.fromEntries(Object.entries(vars).filter(([k]) => !k.startsWith('_'))),
-      });
-    const timeoutSec = Math.min(WEBHOOK_MAX_TIMEOUT_SEC, Math.max(1, Number(d.timeoutSec) || WEBHOOK_DEFAULT_TIMEOUT_SEC));
-    let handle: string | undefined;
-    try {
-      const res = await callWebhook(interpolate(d.url, ctx, encodeURIComponent), { method, headers, body, timeoutMs: timeoutSec * 1000 });
-      if (d.responseVar) vars[d.responseVar] = res.body;
-    } catch (err) {
-      // webhook fora do ar não para o atendimento: registra e sai por "Erro"
-      this.log.warn(`webhook do fluxo ${run.flowId}: ${err instanceof Error ? err.message : err}`);
-      if (d.responseVar) vars[d.responseVar] = '';
-      handle = WEBHOOK_ERROR_HANDLE;
-    }
-    if (d.responseVar) await this.prisma.flowRun.update({ where: { id: run.id }, data: { vars } });
-    return handle;
   }
 
   /**
@@ -1201,7 +915,7 @@ export class FlowEngineService {
           : null;
     if (problem || !target) {
       const assignee = run.conversation.assigneeId ?? undefined;
-      await this.warnTeam(run, `Conectar com outro fluxo: ${problem}. A automação parou e a conversa ${assignee ? 'ficou com o atendente atribuído' : 'foi para a fila'}.`);
+      await this.output.warnTeam(run, `Conectar com outro fluxo: ${problem}. A automação parou e a conversa ${assignee ? 'ficou com o atendente atribuído' : 'foi para a fila'}.`);
       return this.handoff(run.id, `conectar fluxo: ${problem}`.slice(0, 1000), assignee);
     }
     const carried = Object.fromEntries(Object.entries(vars).filter(([k]) => !k.startsWith('_')));
@@ -1214,152 +928,6 @@ export class FlowEngineService {
     const run = await this.prisma.flowRun.findUniqueOrThrow({ where: { id: runId } });
     await this.prisma.conversation.update({ where: { id: run.conversationId }, data: agentId ? { assigneeId: agentId, status: 'in_progress' } : { assigneeId: null, status: 'waiting' } });
     await this.finish(runId, 'done', reason);
-  }
-
-  /** Condição: devolve a saída (id do ramo ou Senão). Aceita o formato antigo via `normalizeCondition`. */
-  private async evaluate(node: Extract<FlowNode, { type: 'condition' }>, conv: Conversation & { tags: { tagId: string }[] }, ctx: InterpolateCtx) {
-    const tenant = once(() => this.tenantSettings.get(conv.tenantId));
-    const schedule = once(() => this.schedules.now(conv.tenantId, conv.numberId));
-    const env: RuleEnv = {
-      ...ctx,
-      now: new Date(),
-      timezone: async () => (await tenant()).timezone,
-      lastMessage: once(async () => {
-        const m = await this.prisma.message.findFirst({ where: { conversationId: conv.id, direction: 'in' }, orderBy: { createdAt: 'desc' }, select: { text: true } });
-        return m?.text ?? '';
-      }),
-      hasTag: async (tagId) => {
-        if (conv.tags.some((t) => t.tagId === tagId)) return true;
-        return !!(await this.prisma.contactTag.findFirst({ where: { contactId: conv.contactId, tagId } }));
-      },
-      isOpen: async (hours) => {
-        // horário próprio na regra (formato antigo): no fuso do cliente. Sem ele, vale o quadro de
-        // horários do número da conversa — inclusive a chave "atendimento ativo".
-        if (hours) {
-          const t = await tenant();
-          return isOpenAt({ now: new Date(), timezone: t.timezone, hours: hours.days.map((weekday) => ({ weekday, start: hours.start, end: hours.end })), attendanceActive: t.attendanceActive });
-        }
-        return (await schedule()).open;
-      },
-      currentBand: async () => (await schedule()).band.name,
-    };
-    return pickBranch(normalizeCondition(node.data), env);
-  }
-
-  /**
-   * Quando o Atraso inteligente vence. 'duration': agora + tempo, empurrado para o horário de
-   * atendimento se pedido. 'next_open': próxima abertura (agora, se já estiver aberto). O horário
-   * é o quadro do número da conversa (ou o padrão do cliente) — docs/horarios.md.
-   */
-  private async waitUntil(tenantId: string, numberId: string, node: Extract<FlowNode, { type: 'wait' }>): Promise<Date> {
-    if (node.data.mode === 'next_open') return this.schedules.nextOpen(tenantId, numberId, new Date());
-    const due = new Date(Date.now() + waitDurationMs(node.data));
-    return node.data.businessHours ? this.schedules.nextOpen(tenantId, numberId, due) : due;
-  }
-
-  /**
-   * Distribuidor. Candidatos: os escolhidos no bloco (ou todos os ativos), sempre filtrados
-   * por quem opera o número da conversa — atribuir a quem não enxerga o número esconderia o
-   * atendimento. Com departamento no bloco, a conversa entra nele e só quem é do departamento
-   * concorre. Devolve false quando ninguém pode receber (saída "Ninguém disponível").
-   */
-  private async distribute(node: Extract<FlowNode, { type: 'distributor' }>, run: FlowRun & { conversation: Conversation; flow: { name: string } }): Promise<boolean> {
-    const conv = run.conversation;
-    const departmentId = node.data.departmentId;
-    if (departmentId) {
-      // departamento excluído/desativado: não distribui para ninguém de fora dele — vai pela
-      // saída "Ninguém disponível", com aviso para a equipe
-      if (!(await this.assignment.setDepartmentSystem(conv.id, departmentId))) {
-        await this.warnTeam(run, 'Distribuidor: o departamento escolhido não existe mais ou está desativado.');
-        return false;
-      }
-    }
-    // fila de atendimento ligada (docs/fila-de-atendimento.md): quem decide é ela — por ordem de
-    // chegada e respeitando o limite por atendente. O bloco só põe na fila (com o departamento acima).
-    const fila = await this.prisma.tenantSettings.findUnique({ where: { tenantId: run.tenantId }, select: { autoDistribute: true } });
-    if (node.data.mode === 'queue' || fila?.autoDistribute) {
-      await this.lifecycle.setStatusSystem(conv.id, 'waiting');
-      return true;
-    }
-    // número reservado (docs/18-perfis-de-acesso.md#número-reservado): "sem marcação = todos" não vale para ele
-    const reservado = !!(await this.prisma.whatsAppNumber.findUnique({ where: { id: conv.numberId }, select: { reserved: true } }))?.reserved;
-    const users = await this.prisma.user.findMany({
-      where: {
-        tenantId: run.tenantId,
-        isActive: true,
-        role: { not: 'super_admin' },
-        ...(node.data.agentIds?.length && { id: { in: node.data.agentIds } }),
-        // sem linha em user_numbers = opera todos os números (no reservado, só o admin da conta)
-        OR: [{ numbers: { none: {} }, ...(reservado && { role: 'tenant_admin' as const }) }, { numbers: { some: { numberId: conv.numberId } } }],
-        // com departamento: só quem é dele (aqui não vale "sem vínculo = todos": distribuir
-        // Vendas para quem nunca foi posto em Vendas é justamente o que o bloco evita)
-        ...(departmentId && { departments: { some: { departmentId } } }),
-      },
-      select: { id: true },
-    });
-    let ids = users.map((u) => u.id);
-    // sem atendentes escolhidos no bloco: vale a lista "quem recebe automaticamente" do número
-    // (docs/distribuicao-por-numero.md). Escolhidos no bloco = decisão de quem montou o fluxo
-    if (!node.data.agentIds?.length) {
-      const lista = await this.assignment.numberReceivers(conv.numberId);
-      if (lista) ids = ids.filter((id) => lista.has(id));
-    }
-    // só quem está com o painel aberto e no turno (presença no Redis — o fluxo roda no worker).
-    // Ninguém online = saída "Ninguém disponível"; sem ela ligada, a conversa fica em Aguardando
-    if (node.data.onlyOnline) {
-      const online = await this.gateway.availableUserIds(run.tenantId);
-      ids = ids.filter((id) => online.has(id));
-    }
-    let chosen: string | undefined;
-    if (node.data.mode === 'least_busy') {
-      const open = await this.prisma.conversation.groupBy({ by: ['assigneeId'], where: { tenantId: run.tenantId, assigneeId: { in: ids }, status: { not: 'closed' } }, _count: { _all: true } });
-      chosen = leastBusy(ids, Object.fromEntries(open.map((o) => [o.assigneeId!, o._count._all])));
-    } else {
-      const last = await this.prisma.conversationEvent.findFirst({
-        where: { tenantId: run.tenantId, type: 'transferred', reason: DISTRIBUTION_REASON, targetId: { in: ids } },
-        orderBy: { createdAt: 'desc' },
-        select: { targetId: true },
-      });
-      chosen = nextInRotation(ids, last?.targetId);
-    }
-    if (!chosen) return false;
-    const updated = await this.prisma.conversation.update({ where: { id: conv.id }, data: { assigneeId: chosen, status: conv.status === 'closed' ? 'closed' : 'in_progress' } });
-    await this.prisma.conversationEvent.create({ data: { tenantId: run.tenantId, conversationId: conv.id, type: 'transferred', targetId: chosen, fromStatus: conv.status, toStatus: updated.status, reason: DISTRIBUTION_REASON } });
-    this.gateway.emitConversation(run.tenantId, updated);
-    return true;
-  }
-
-  private async send(conversationId: string, text?: string, minGapMs?: number) {
-    if (!text) return;
-    await this.conversations.sendAsSystem(conversationId, text, undefined, undefined, { minGapMs });
-  }
-
-  /** Uma mensagem do Conteúdo. Anexo removido na importação (`_reconfig`) é pulado; áudio não leva legenda. */
-  private async sendItem(conversationId: string, it: ContentItem, ctx: InterpolateCtx | null, minGapMs?: number) {
-    // ctx nulo = texto já interpolado (mensagens automáticas)
-    const text = it.text ? (ctx ? interpolate(it.text, ctx) : it.text) : undefined;
-    if (it.kind === 'text') return this.send(conversationId, text, minGapMs);
-    if (!it.mediaKey) return;
-    const audio = it.kind === 'audio';
-    await this.conversations.sendAsSystem(conversationId, audio ? undefined : text || undefined, { key: it.mediaKey, type: it.kind, name: it.mediaName, ...(audio && { voice: it.voice !== false }) }, undefined, { minGapMs });
-  }
-
-  /** Pergunta com opções: botões/lista na Meta, lista numerada na Evolution. */
-  private async sendMenu(conversationId: string, text: string, options: { id: string; title: string; description?: string }[], listButton?: string) {
-    await this.conversations.sendAsSystem(conversationId, text, undefined, { options, listButton });
-  }
-
-  /**
-   * Algo no fluxo não saiu como desenhado, mas não é motivo para parar o atendimento.
-   * A equipe precisa saber: nota interna na conversa (só a equipe vê) + aviso na execução
-   * (aparece na lista de execuções do editor). Falhar em silêncio não é opção.
-   */
-  private async warnTeam(run: FlowRun & { flow: { name: string } }, text: string) {
-    this.log.warn(`fluxo ${run.flowId} run ${run.id}: ${text}`);
-    await this.prisma.flowRun.update({ where: { id: run.id }, data: { error: `aviso — ${text}`.slice(0, 1000) } });
-    await this.notes.systemNote(run.conversationId, `Fluxo "${run.flow.name}" — ${text}`).catch((err) => {
-      this.log.warn(`nota de aviso do fluxo não gravada: ${err instanceof Error ? err.message : err}`);
-    });
   }
 
   private async finish(runId: string, status: 'done' | 'failed' | 'stopped', error?: string) {
