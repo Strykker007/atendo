@@ -25,6 +25,7 @@ import { BillingModule } from '../billing/billing.module';
 import { AuthModule } from '../auth/auth.module';
 import { FlowsModule } from '../flows/flows.module';
 import { SchedulingModule } from '../scheduling/scheduling.module';
+import { GroupsService } from './groups.service';
 
 @Module({
   imports: [
@@ -43,7 +44,7 @@ import { SchedulingModule } from '../scheduling/scheduling.module';
     forwardRef(() => SchedulingModule),
   ],
   controllers: [NumbersController, WebhooksController, GroupsController],
-  providers: [MetaProvider, EvolutionProvider, ProviderRegistry, NumbersService, InboundProcessor, OutboundProcessor, NumbersHealthScheduler, NumbersHealthProcessor, ContactsSyncScheduler, ContactsSyncProcessor, HistorySyncService, HistoryMediaProcessor, GapRecoveryProcessor, SendPacer, ConnectionEventsService, SessionProbe, GroupInboxRegistry, OutboundSweeper],
+  providers: [GroupsService, MetaProvider, EvolutionProvider, ProviderRegistry, NumbersService, InboundProcessor, OutboundProcessor, NumbersHealthScheduler, NumbersHealthProcessor, ContactsSyncScheduler, ContactsSyncProcessor, HistorySyncService, HistoryMediaProcessor, GapRecoveryProcessor, SendPacer, ConnectionEventsService, SessionProbe, GroupInboxRegistry, OutboundSweeper],
   exports: [ProviderRegistry, NumbersService, HistorySyncService, SendPacer, BullModule],
 })
 export class WhatsAppModule {}
