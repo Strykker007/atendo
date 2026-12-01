@@ -1,8 +1,15 @@
-# Troca do número de envio (API oficial)
+# Troca do número de envio
 
-A conversa continua **uma só**; o que muda é o número por onde as próximas mensagens saem. Só
-existe entre números da **API oficial (Meta)**: a conversa precisa estar enviando por um número
-oficial e o destino também precisa ser oficial. QR Code (Evolution) não troca nem é afetado.
+A conversa continua **uma só**; o que muda é o número por onde as próximas mensagens saem. Vale
+para **API oficial (Meta) e QR Code (Evolution)**, inclusive de um tipo para o outro (até 01/12/2026
+era só oficial → oficial).
+
+As regras do envio seguem o número **novo**:
+
+| Número novo | Primeira mensagem |
+|---|---|
+| API oficial | se o cliente não falou por ele nas últimas 24h, só template aprovado (o composer mostra "Enviar template") |
+| QR Code | texto livre; se o cliente nunca falou com esse número, conta como **contato frio** (vaga diária de proteção do chip, `assertColdAllowed`/`coldPerDay`) |
 
 No celular do cliente, o número novo é outra conversa do WhatsApp. No painel, o atendente segue no
 mesmo histórico, com um divisor onde o número mudou.
@@ -10,8 +17,10 @@ mesmo histórico, com um divisor onde o número mudou.
 ## Para o atendente
 
 - No cabeçalho da conversa aparece **o nome do número de envio** (ícone de celular). Com a
-  permissão e com outro número oficial conectado, ele abre a lista "Enviar por outro número"
-  (o número em que a conversa nasceu aparece marcado como *original*).
+  permissão e com outro número conectado (oficial ou QR), ele abre a lista "Enviar por outro número",
+  com o tipo de cada um (*Oficial*/*QR*) e o número em que a conversa nasceu marcado como *original*.
+- **Por que o botão não aparece:** falta a permissão; a conversa está encerrada, é grupo ou não é sua
+  (e você não pode assumir a dos outros); ou não há outro número **conectado** no seu escopo.
 - Ao confirmar, nada é enviado. Se o cliente não falou por aquele número nas últimas 24h (o comum),
   o composer mostra "Janela de 24h fechada" e o botão **Enviar template**, que usa os templates
   do número **novo**. Se ele já falou por lá nas últimas 24h, texto livre passa.
@@ -26,14 +35,15 @@ mesmo histórico, com um divisor onde o número mudou.
 
 ## Quem pode
 
-Permissão `conversations.switch_number`, que vem nos perfis padrão de **Administrador, Gerente e
+Permissão `conversations.switch_number` — em **Equipe → Perfis de acesso**, grupo *Atendimento*,
+item "Trocar o número de envio da conversa" —, que vem nos perfis padrão de **Administrador, Gerente e
 Atendente** (a migration `conversation_channel` acrescenta ao Administrador de todo cliente e aos
 Gerente/Atendente não editados). Além disso, valem as mesmas regras de responder:
 
 - conversa **aberta** e **com dono**: sem dono, a API responde "Assuma o atendimento antes";
 - é sua, ou o contato é isento, ou você tem `conversations.take_over` (assumir de outra pessoa).
   Trocar o número não assume a conversa; responder, sim;
-- o número de destino é oficial, está ativo e conectado, e está no seu escopo de números;
+- o número de destino está ativo e conectado (oficial ou QR) e está no seu escopo de números;
 - o contato **não** tem outro atendimento **aberto** naquele número, nem numa conversa própria nem
   noutra que envia por ele. Se tiver, a API responde 409 `channel_busy` com o `conversationId` dela.
 
@@ -73,7 +83,7 @@ automática porque o contato escreveu por outro número.
   que envia por ele agora ou, depois, a que já enviou (a mais recente). `null` = siga com a
   conversa do próprio número. É usada na entrada da mensagem (ao vivo, eco do celular, ligação,
   recuperação de lacuna, importação), no "Nova conversa" (`start`), na transmissão, no lembrete e no
-  `sendToPhone`. Para QR Code ela nem consulta.
+  `sendToPhone`. Vale para os dois tipos de número.
 - `lastInboundOn(conv, numberId)`: janela de um número específico. Soma as mensagens desta conversa
   por aquele número e a conversa própria do contato nele (o cliente pode ter escrito lá antes).
 - `ConversationsService.comCanal(conv, via?)`: troca `numberId`/`number`/`lastInboundAt` pelos do

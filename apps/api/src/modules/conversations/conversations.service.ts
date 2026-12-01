@@ -695,9 +695,11 @@ export class ConversationsService {
   }
 
   /**
-   * Atendente troca o número de envio (docs/troca-de-numero.md). Só API oficial → API oficial,
-   * conversa aberta e de quem troca (ou livre/isenta, ou quem pode assumir a dos outros). Não
-   * manda nada: com a janela do número novo fechada, o composer pede o template.
+   * Atendente troca o número de envio (docs/troca-de-numero.md). Qualquer número conectado no
+   * escopo de quem troca (API oficial ou QR Code, inclusive de um tipo para o outro), conversa aberta
+   * e de quem troca (ou livre/isenta, ou quem pode assumir a dos outros). Não manda nada: as regras
+   * do envio valem pelo número NOVO — oficial com a janela fechada pede template; QR Code para quem
+   * nunca falou com aquele número conta como contato frio (limite por dia, `assertColdAllowed`).
    */
   async switchChannel(tenantId: string, by: Viewer, id: string, numberId: string) {
     if (!may(by, 'conversations.switch_number')) throw new ForbiddenException('Você não tem permissão para trocar o número de envio.');
@@ -710,11 +712,9 @@ export class ConversationsService {
     }
     if (!conv.assigneeId && !conv.ticketExempt) throw new BadRequestException('Assuma o atendimento antes de trocar o número de envio.');
     const atual = await this.comCanal(conv);
-    if (atual.number.provider !== 'meta') throw new BadRequestException('Trocar o número de envio só existe na API oficial.');
     if (atual.numberId === numberId) return this.one(tenantId, id);
     const destino = await this.prisma.whatsAppNumber.findFirst({ where: { id: numberId, tenantId, deletedAt: null } });
     if (!destino || !canUseNumber(by, destino.id)) throw new NotFoundException('Número não encontrado');
-    if (destino.provider !== 'meta') throw new BadRequestException('O número novo precisa ser da API oficial.');
     if (!destino.isActive || destino.status !== 'connected') throw new BadRequestException(`O número "${destino.label}" está desconectado.`);
     // o contato já tem atendimento ABERTO no número novo (conversa própria ou outra que envia por ele):
     // juntar dois atendimentos abertos não é troca de número — abra aquela

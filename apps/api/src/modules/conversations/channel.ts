@@ -46,10 +46,9 @@ export async function lastInboundOn(db: Db, c: ChannelFields, numberId: string):
 /**
  * A conversa do contato que usa este número como canal: a que envia por ele agora e, depois, a
  * que já enviou (a mais recente). `null` = nenhuma — quem chamou segue com a conversa do próprio
- * número, como sempre. Só número oficial tem canal; QR Code nem consulta.
+ * número, como sempre. Vale para API oficial e QR Code (desde 01/12/2026, docs/troca-de-numero.md).
  */
 export async function channelConversation(db: Db, number: { id: string; provider: string }, contactId: string, where: Prisma.ConversationWhereInput = {}) {
-  if (number.provider !== 'meta') return null;
   return (await db.conversation.findFirst({ where: { ...where, contactId, channelNumberId: number.id } }))
     ?? (await db.conversation.findFirst({ where: { ...where, contactId, channelHistory: { has: number.id } }, orderBy: { lastMessageAt: 'desc' } }));
 }
