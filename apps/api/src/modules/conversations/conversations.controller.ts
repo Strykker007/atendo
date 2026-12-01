@@ -17,7 +17,7 @@ import { TemplateChoiceDto } from '../whatsapp/template.dto';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
 import { ConversationScopeGuard } from './conversation-scope.guard';
 import { BOT_PAUSE_MINUTES } from './bot-pause';
-import { pixMessage } from '../pix-keys/pix-keys.module';
+import { pixMessage } from '../pix-keys/pix-keys.service';
 import { OUTCOME_LABELS_DEFAULT } from '../tenants/tenant-settings.service';
 import { env } from '../../config/env';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
