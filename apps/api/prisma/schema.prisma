@@ -2391,7 +2391,8 @@ model MessageUsage {
   message Message?       @relation(fields: [messageId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, occurredAt])
-  @@index([numberId, occurredAt])
+  // (numberId, occurredAt) removido em 01/12/2026: 338 MB, nenhuma leitura em 6 semanas — toda
+  // consulta do ledger filtra por tenantId (docs/escalabilidade.md#índices-sem-uso)
   @@map("message_usage")
 }
 

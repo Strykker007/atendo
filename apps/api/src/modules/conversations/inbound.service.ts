@@ -21,6 +21,7 @@ import { DEFINITIVE_CLOSE } from '../whatsapp/connection-events';
 import { decifrarEdicao, jidsDaOriginal, segredoDaOriginal } from '../whatsapp/providers/evolution-edit-crypto';
 import { warmupStartOnPair } from '../whatsapp/number-warmup';
 import { exemptMode } from '../ignored-contacts/ignored-contacts';
+import { rawForDb } from './slim-raw';
 import { phoneVariants } from './phone-variants';
 import type { GroupEventPerson, InboundCall, InboundGroupEvent } from '../whatsapp/providers/provider.interface';
 import { acaoDoEvento, chaveDoEvento, telefoneLegivel, textoDoEvento } from './group-event';
@@ -192,7 +193,7 @@ export class InboundService {
         quotedMediaMime: mimeDoStatusCitado(msg),
         // guarda o payload do provider + o id da opção já traduzido: é assim que o motor de
         // fluxos e os lembretes sabem em qual botão o contato tocou, sem conhecer Meta/Evolution
-        raw: { ...(msg.raw as object), ...(msg.interactiveReplyId ? { interactiveReplyId: msg.interactiveReplyId } : {}) } as Prisma.InputJsonValue,
+        raw: rawForDb({ ...(msg.raw as object), ...(msg.interactiveReplyId ? { interactiveReplyId: msg.interactiveReplyId } : {}) }),
         createdAt: msg.timestamp,
       },
       include: MESSAGE_INCLUDE,
@@ -311,7 +312,7 @@ export class InboundService {
         quotedPreview: msg.quotedPreview,
         quotedFromStatus: msg.quotedFromStatus ?? false,
         quotedMediaMime: mimeDoStatusCitado(msg),
-        raw: msg.raw as Prisma.InputJsonValue,
+        raw: rawForDb(msg.raw),
         createdAt: msg.timestamp,
       },
       include: MESSAGE_INCLUDE,
@@ -540,7 +541,7 @@ export class InboundService {
       quotedPreview: m.quotedPreview,
       quotedFromStatus: m.quotedFromStatus ?? false,
       // mídia de status citado não é buscada: o story antigo já sumiu do WhatsApp
-      raw: m.raw as Prisma.InputJsonValue,
+      raw: rawForDb(m.raw),
       imported,
       createdAt: m.timestamp,
     }));

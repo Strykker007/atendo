@@ -12,7 +12,7 @@ coverage
 infra/volumes
 apps/api/storage
 .logs
-apps/web/tsconfig.tsbuildinfo
+*.tsbuildinfo
 infra/backup/rclone.conf
 apps/api/.scripts-build
 
