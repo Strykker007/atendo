@@ -211,6 +211,8 @@ Campos em R$ usam `components/ui/MoneyInput` (máscara de caixa: dígitos entram
 
 **Não gerar relatório** (nome na tela do encerramento interno desde 01/12/2026; `InternalCloseToggle`, em `CloseModal` e `BulkCloseModal`): caixa no topo, só para quem tem `conversations.close_internal` (`useCan`). Marcada, some o resultado/venda/tags/fluxo e ficam só os motivos internos (`reasonsFor(…, 'internal')`); envia `internal: true`. O motivo com "Exige tag" mostra o aviso embaixo (a API confere). Em Configurações → Encerramento cada motivo tem "Tag"/"Exige tag" e a opção "Interno (fora dos relatórios)" no select de resultado. A auditoria de quem usou fica em **Relatórios → Atendimentos internos** (`/relatorios/atendimentos-internos`, só `profiles.manage`; `GET /audit-logs` com período e "quem encerrou"; "Abrir" leva à conversa). Morava em Configurações → Encerramento — relatório não é configuração. O filtro de motivo da auditoria de atendimentos esconde os internos (eles não aparecem lá).
 
+Com o resultado negativo (`lost`, rótulo da empresa em `useOutcomeLabels().lost`), um campo **Observação** (opcional, texto livre, o contato não vê) aparece logo abaixo do motivo e vai como `closeNote`. O texto é neutro (não fala em compra): empresa sem venda usa outro nome para o resultado.
+
 O modal em massa é sempre "Não comprou" (tags opcionais, aplicadas a todos), não pede valor de venda nem dispara fluxo — ver `BulkCloseModal`, o porquê está no cabeçalho do arquivo. A resposta traz `ignored`, e o toast diz o número: alguém da equipe pode ter encerrado no meio do caminho.
 
 ## Marca

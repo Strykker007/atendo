@@ -231,6 +231,8 @@ function FullCloseModal({ conversationId, onClose, onClosed }: CloseProps) {
   const [observacoes, setObservacoes] = useState('');
   /** observação fica atrás de um link: quase nunca se usa, e o campo aberto pesava o modal */
   const [comObs, setComObs] = useState(false);
+  /** observação livre do resultado negativo (`lost`, nome da empresa em `labels.lost`); o contato não vê */
+  const [notaPerda, setNotaPerda] = useState('');
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [closeReasonId, setCloseReasonId] = useState<string | null>(null);
   const reasons = useCloseReasons();
@@ -329,6 +331,7 @@ function FullCloseModal({ conversationId, onClose, onClosed }: CloseProps) {
         // em lista, a API soma os itens e monta o resumo em `products`
         items: lista && itensValidos.length ? itensValidos : undefined,
         notes: comVenda ? observacoes.trim() || undefined : undefined,
+        closeNote: outcome === 'lost' ? notaPerda.trim() || undefined : undefined,
         // sem o recurso o servidor decide; com ele, o que está na tela é o que vale ("Nenhum" = null).
         // Antes de carregar as configurações, deixa o servidor aplicar o padrão.
         flowId: flowsFeature.has && carregou ? flowId || null : undefined,
@@ -410,6 +413,9 @@ function FullCloseModal({ conversationId, onClose, onClosed }: CloseProps) {
         ))}
 
         {outcome && <CloseReasonField outcome={outcome} value={closeReasonId} onChange={setCloseReasonId} erro={tentou && faltaMotivo} opcional={!motivoObrigatorio} />}
+        {outcome === 'lost' && (
+          <textarea className={`${inputCls} resize-none text-[12.5px]`} rows={2} placeholder="Observação (opcional, o contato não vê)" aria-label="Observação do encerramento" value={notaPerda} onChange={(e) => setNotaPerda(e.target.value)} maxLength={1000} />
+        )}
         {outcome && <CloseTagsField outcome={outcome} value={tagIds} onChange={setTagIds} />}
 
         {outcome && pesquisas.length > 0 && (

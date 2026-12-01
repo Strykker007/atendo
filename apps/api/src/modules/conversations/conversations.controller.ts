@@ -124,6 +124,8 @@ class StatusDto {
   /** venda em lista: o total passa a ser a soma dos itens (o `value` enviado é ignorado) */
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => SaleItemDto) items?: SaleItemDto[];
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  /** observação livre do resultado `lost` (o contato não vê); ignorada nos outros resultados */
+  @IsOptional() @IsString() @MaxLength(1000) closeNote?: string;
   /** tags do encerramento (o antigo "motivo"): opcionais, entram na conversa e ficam congeladas no evento */
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsUUID('4', { each: true }) tagIds?: string[];
   /** motivo do encerramento (lista da empresa) — obrigatório quando há motivo ativo para o resultado */
@@ -526,7 +528,7 @@ export class ConversationsController {
     const pesquisa = dto.status === 'closed' && !interno && !isento ? await this.surveys.resolve(u.tenantId, dto.surveyId) : null;
     // consultor do atendimento: o dono antes de encerrar (gerente encerrando pelo time não leva a nota)
     const dono = pesquisa ? await this.prisma.conversation.findFirst({ where: { id, tenantId: u.tenantId }, select: { assigneeId: true } }) : null;
-    const conv = await this.conversations.setStatus(u.tenantId, id, dto.status, u.id, dto.status === 'closed' ? { outcome: dto.outcome ?? 'none', value: dto.value, tagIds: dto.tagIds, products: dto.products, items: dto.items, notes: dto.notes, closeReasonId: dto.closeReasonId, internal: interno } : undefined);
+    const conv = await this.conversations.setStatus(u.tenantId, id, dto.status, u.id, dto.status === 'closed' ? { outcome: dto.outcome ?? 'none', value: dto.value, tagIds: dto.tagIds, products: dto.products, items: dto.items, notes: dto.notes, closeNote: dto.closeNote, closeReasonId: dto.closeReasonId, internal: interno } : undefined);
     // Fluxo de encerramento roda depois de fechar (a conversa reabre sozinha se ele falar).
     // Sem escolha no modal, vale o fluxo padrão configurado — é o caso comum: pesquisa de
     // satisfação que precisa sair em TODO encerramento, e depender de alguém lembrar de

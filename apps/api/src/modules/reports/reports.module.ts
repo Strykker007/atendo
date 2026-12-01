@@ -383,14 +383,14 @@ export class ReportsController {
     // a página primeiro (só ids, pelo índice de tenant/tipo/data) e os laterais caros — início do
     // atendimento e contagem de mensagens — só para as linhas da página, não para o período inteiro
     const [rows, resumo, agents] = await this.load.all([
-      () => this.prisma.$queryRaw<{ id: string; closedAt: Date; conversationId: string; outcome: string | null; value: number | null; reason: string | null; tagIds: string[] | null; tagSnapshot: string[] | null; closeReasonId: string | null; reasonName: string | null; reasonColor: string | null; stageTagId: string | null; contactId: string; contactName: string | null; phone: string; userId: string | null; userName: string | null; ownerId: string | null; ownerName: string | null; startedAt: Date | null; messages: number }[]>(Prisma.sql`
+      () => this.prisma.$queryRaw<{ id: string; closedAt: Date; conversationId: string; outcome: string | null; value: number | null; reason: string | null; tagIds: string[] | null; tagSnapshot: string[] | null; closeReasonId: string | null; closeNote: string | null; reasonName: string | null; reasonColor: string | null; stageTagId: string | null; contactId: string; contactName: string | null; phone: string; userId: string | null; userName: string | null; ownerId: string | null; ownerName: string | null; startedAt: Date | null; messages: number }[]>(Prisma.sql`
         with pg as (
           select e.id ${from_} where ${where}
           order by e."createdAt" desc
           limit ${f.pageSize} offset ${(f.page - 1) * f.pageSize}
         )
         select e.id, e."createdAt" as "closedAt", e."conversationId", e.outcome::text as outcome, e."outcomeValue"::float as value, e.reason, e."tagIds", e."tagSnapshot",
-               e."closeReasonId", cr.name as "reasonName", cr.color as "reasonColor", e."stageTagId",
+               e."closeReasonId", e."closeNote", cr.name as "reasonName", cr.color as "reasonColor", e."stageTagId",
                c.id as "contactId", c.name as "contactName", c.phone, e."actorId" as "userId", usr.name as "userName",
                case when e."actorId" is null then e."targetId" end as "ownerId", own.name as "ownerName",
                ini."startedAt",
@@ -432,6 +432,8 @@ export class ReportsController {
         tags: [...new Set([...(r.tagSnapshot ?? []), ...(r.tagIds ?? [])])].filter((id) => id !== r.stageTagId).map((id) => tagPorId.get(id) ?? { id, name: '(tag excluída)', color: '#94a3b8' }),
         /** motivo do encerramento; sem cadastro (antigo), o texto gravado */
         closeReason: r.closeReasonId ? { id: r.closeReasonId, name: r.reasonName ?? '(motivo excluído)', color: r.reasonColor ?? '#94a3b8' } : null,
+        /** observação livre do resultado `lost` */
+        closeNote: r.closeNote,
         reason: r.closeReasonId || r.reason === 'automação' ? null : r.reason?.replace(/(\s*·\s*)?encerrado em massa$/, '').trim() || null,
         /** etapa do Kanban em que o atendimento estava */
         stage: r.stageTagId ? (tagPorId.get(r.stageTagId) ?? { id: r.stageTagId, name: '(tag excluída)', color: '#94a3b8' }) : null,
