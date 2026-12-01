@@ -3,6 +3,10 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.28.1 — 2026-12-01
+
+- feat(transmissões): filtro por motivo do último atendimento; consulta do último encerramento sem subconsulta por contato
+
 ## 1.28.0 — 2026-12-01
 
 - feat(números): modo de atendimento por número (sem relatório / livre / livre com relatório)
