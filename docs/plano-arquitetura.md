@@ -106,6 +106,11 @@ A refatoração não muda comportamento: o que se valida é que **tudo continua 
 cada commit: typecheck (API e web), lint sem erro, testes (API 1.298, web 4), zero ciclos de import,
 API e worker subindo com o mesmo mapa de rotas (517).
 
+Em 01/12/2026, depois de juntar a v1.28.0 (`develop`) na branch, mais um teste de fumaça HTTP. A API
+subiu num banco descartável com o seed, e as 177 rotas GET foram chamadas como admin do tenant e como
+dono do sistema, na `develop` e na refatoração. Os 354 status vieram **idênticos**. O único 500, igual
+nas duas, é uma falha antiga: `GET /scheduling/appointments` sem `from`/`to` devolve 500 em vez de 400.
+
 O que só dá para ver usando, de preferência em ambiente de teste com números de teste:
 
 | Área | O que testar | Por que (o que mudou por baixo) |
