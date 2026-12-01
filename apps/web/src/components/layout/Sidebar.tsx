@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { MessageSquare, Ticket, Zap, BarChart3, Settings, Users, Smartphone, PanelLeftClose, PanelLeftOpen, LogOut, Loader2, ChevronDown, ShieldCheck, Workflow, Building2, CalendarDays, Package, Columns3, Megaphone, Send, AlarmClock, BookUser, Tags, CalendarClock, KeyRound, Handshake, LayoutDashboard, Receipt, ClipboardCheck } from 'lucide-react';
+import { MessageSquare, Ticket, Zap, BarChart3, Settings, Users, PanelLeftClose, PanelLeftOpen, LogOut, Loader2, ChevronDown, ShieldCheck, Workflow, Building2, CalendarDays, Package, Columns3, Megaphone, Send, AlarmClock, BookUser, Tags, CalendarClock, KeyRound, Handshake, LayoutDashboard, Receipt, ClipboardCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUI } from '@/lib/store';
 import { api, setAccessToken } from '@/lib/api';
