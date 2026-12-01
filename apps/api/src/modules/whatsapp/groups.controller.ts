@@ -1,5 +1,4 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { IsBoolean, IsOptional, IsUUID } from 'class-validator';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -10,19 +9,7 @@ import { ProviderRegistry } from './providers/provider.registry';
 import { NumbersService } from './numbers.service';
 import { GroupInboxRegistry } from './group-inbox';
 import { FeatureGuard, RequireFeature } from '../billing/feature.guard';
-
-class SyncGroupsDto {
-  @IsUUID() numberId: string;
-}
-class AuthorizeGroupDto {
-  @IsBoolean() authorized: boolean;
-}
-class InboxGroupDto {
-  @IsBoolean() inbox: boolean;
-}
-class ListGroupsQuery {
-  @IsOptional() @IsUUID() numberId?: string;
-}
+import { AuthorizeGroupDto, InboxGroupDto, ListGroupsQuery, SyncGroupsDto } from './groups.dto';
 
 const GROUP_SELECT = { id: true, numberId: true, jid: true, name: true, size: true, authorized: true, authorizedAt: true, inbox: true, updatedAt: true } as const;
 

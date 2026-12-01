@@ -1,5 +1,4 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
-import { IsArray, IsObject, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { DEFAULT_PERMISSIONS, PERMISSIONS, SYSTEM_PROFILES, type Permission } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -10,14 +9,7 @@ import { PermissionsService } from '../auth/permissions.service';
 import { grantable } from '../auth/permissions';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { parseAccessTemplate, sanitizeAccessTemplate, type AccessTemplate } from './access-template';
-
-class ProfileDto {
-  @IsString() @MaxLength(60) name: string;
-  @IsOptional() @IsString() @MaxLength(200) description?: string;
-  @IsArray() permissions: string[];
-  /** acesso padrão (números, recebe auto., departamentos); null = tira o padrão. Ver access-template.ts */
-  @IsOptional() @ValidateIf((_, v) => v !== null) @IsObject() accessTemplate?: Record<string, unknown> | null;
-}
+import { ProfileDto } from './profiles.dto';
 
 /**
  * Perfis de acesso do cliente. O papel (`Role`) decide só quem é o dono do sistema e qual o

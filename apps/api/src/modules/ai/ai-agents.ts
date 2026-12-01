@@ -1,7 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, NotFoundException, Param, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import { AGENT_DEFAULT_MAX_REPLIES, AGENT_MAX_STAGES, KNOWLEDGE_MAX_FILE_MB, parsePortableAiAgentFile, toBundle, AGENT_TONES, AGENT_TOOL_KEYS, type AgentStage, type AgentToolTargets, type AgentTurn, type AiAgentConfig, type AgentTone } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -15,29 +13,7 @@ import { agentSystemPrompt, parseAgentReply, stageOf, type AgentCatalog } from '
 import { toMessages, type HistoryItem } from './prompts';
 import { KnowledgeService } from './knowledge.service';
 import { queryFromHistory } from './knowledge-text';
-
-class AgentDto {
-  @IsOptional() @IsString() @MaxLength(80) name?: string;
-  @IsOptional() @IsString() @MaxLength(2000) persona?: string;
-  @IsOptional() @IsIn(Object.keys(AGENT_TONES)) tone?: AgentTone;
-  @IsOptional() @IsString() @MaxLength(4000) rules?: string;
-  @IsOptional() @IsString() @MaxLength(20000) knowledge?: string;
-  @IsOptional() @IsArray() @ArrayMaxSize(AGENT_MAX_STAGES) stages?: AgentStage[];
-  @IsOptional() @IsObject() targets?: AgentToolTargets;
-  @IsOptional() @IsInt() @Min(1) @Max(100) maxReplies?: number;
-  @IsOptional() @IsBoolean() isActive?: boolean;
-}
-class SimMessage {
-  @IsIn(['contact', 'agent']) from: 'contact' | 'agent';
-  @IsString() @MaxLength(2000) text: string;
-}
-class KnowledgeSearchDto {
-  @IsString() @MaxLength(1000) q: string;
-}
-class SimulateDto {
-  @IsArray() @ArrayMaxSize(40) @ValidateNested({ each: true }) @Type(() => SimMessage) messages: SimMessage[];
-  @IsOptional() @IsString() @MaxLength(100) stageId?: string;
-}
+import { AgentDto, KnowledgeSearchDto, SimulateDto } from './ai-agents.dto';
 
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 

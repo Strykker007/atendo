@@ -1,6 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -9,22 +8,7 @@ import { NoTenantOk } from '../auth/tenant.guard';
 import { PermissionsService } from '../auth/permissions.service';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { TenantProvisioningService } from './tenant-provisioning.service';
-
-class PromoteDto {
-  @IsUUID() userId!: string;
-}
-
-class InviteOwnerDto {
-  @IsString() @MinLength(2) @MaxLength(80) name!: string;
-  @IsEmail() email!: string;
-}
-
-class LinkDto {
-  @IsUUID() tenantId!: string;
-  @IsIn(['tenant_admin', 'manager', 'agent']) role!: 'tenant_admin' | 'manager' | 'agent';
-  /** atua como dono nesta empresa: ela ganha o acesso amplo (docs/donos-do-sistema.md#acesso-amplo) */
-  @IsOptional() @IsBoolean() owner?: boolean;
-}
+import { InviteOwnerDto, LinkDto, PromoteDto } from './system-owners.dto';
 
 /**
  * dono = PESSOA (login principal, docs/multiempresa.md) super_admin, marcada, ou com um vínculo
@@ -34,8 +18,10 @@ const OWNER = {
   primaryUserId: null,
   OR: [{ role: 'super_admin' as const }, { isSystemOwner: true }, { memberships: { some: { isSystemOwner: true, isActive: true } } }],
 };
+
 /** linhas da pessoa: o login principal e os vínculos */
 const ROWS_OF = (personId: string) => ({ OR: [{ id: personId }, { primaryUserId: personId }] });
+
 const SELECT = {
   id: true, name: true, email: true, role: true, isActive: true, isSystemOwner: true, invitedAt: true, passwordSetAt: true, lastLoginAt: true,
   tenant: { select: { id: true, name: true } },

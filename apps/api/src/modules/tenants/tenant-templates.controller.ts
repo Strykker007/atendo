@@ -1,5 +1,4 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
-import { ArrayMaxSize, IsArray, IsBoolean, IsObject, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { uniqueName } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -9,40 +8,7 @@ import { NoTenantOk } from '../auth/tenant.guard';
 import { TenantProvisioningService } from './tenant-provisioning.service';
 import { TemplateRolloutService } from './template-rollout.service';
 import { parseTemplateContent, parseTemplateFile, provisionedTags, templateContent, templateSummary, toTemplateFile, type TemplateContent, type TemplateFile } from './tenant-template';
-
-class CreateDto {
-  @IsString() @MaxLength(60) name: string;
-  @IsOptional() @IsString() @MaxLength(300) description?: string;
-}
-class UpdateDto {
-  @IsOptional() @IsString() @MaxLength(60) name?: string;
-  @IsOptional() @IsString() @MaxLength(300) description?: string;
-  /** vira o modelo pré-escolhido no "Novo cliente" (desmarca o anterior) */
-  @IsOptional() @IsBoolean() isDefault?: boolean;
-  /** conteúdo inteiro (perfis, respostas, fluxos, motivos) — o editor salva tudo de uma vez */
-  @IsOptional() @IsObject() content?: Record<string, unknown>;
-}
-class RolloutDto {
-  /** clientes que recebem; ausente = todos os ativos */
-  @IsOptional() @IsArray() @ArrayMaxSize(5000) @IsUUID('4', { each: true }) tenantIds?: string[];
-  /** perfis do modelo a aplicar, pelo nome */
-  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true }) profiles?: string[];
-  @IsOptional() @IsBoolean() closeReasons?: boolean;
-  @IsOptional() @IsBoolean() replaceCloseReasons?: boolean;
-  @IsOptional() @IsBoolean() tags?: boolean;
-  /** configurações de atendimento do modelo (encerramento com/sem venda, assinatura, nomes) */
-  @IsOptional() @IsBoolean() settings?: boolean;
-  @IsOptional() @IsBoolean() aiAgents?: boolean;
-  @IsOptional() @IsBoolean() ticketTypes?: boolean;
-  /** departamentos do modelo que o cliente não tem (com a hierarquia) */
-  @IsOptional() @IsBoolean() departments?: boolean;
-  /** só calcula (prévia), sem gravar */
-  @IsOptional() @IsBoolean() dryRun?: boolean;
-}
-class CaptureDto {
-  @IsUUID() tenantId: string;
-  @IsString() @MaxLength(60) name: string;
-}
+import { CaptureDto, CreateDto, RolloutDto, UpdateDto } from './tenant-templates.dto';
 
 /**
  * Modelos de perfil (Farmácia, Clínica…) — só o dono do sistema. O conteúdo entra e sai como

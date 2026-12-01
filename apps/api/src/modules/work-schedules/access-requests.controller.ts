@@ -1,6 +1,5 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { IsISO8601, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
@@ -8,19 +7,7 @@ import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { ShiftAccessService } from '../auth/shift-access.service';
 import { can } from '../auth/permissions';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
-
-class TokenDto {
-  @IsString() token: string;
-}
-class CreateRequestDto extends TokenDto {
-  @IsString() @MinLength(3) @MaxLength(300) reason: string;
-  /** gestor que vai aprovar; ausente = qualquer um com `team.manage` */
-  @IsOptional() @IsUUID() approverId?: string;
-}
-class ApproveDto {
-  /** até quando vale a liberação (dia + hora escolhidos pelo gestor) */
-  @IsISO8601() validUntil: string;
-}
+import { ApproveDto, CreateRequestDto, TokenDto } from './access-requests.dto';
 
 /** a liberação aprovada vale no máximo isto a partir de agora */
 const MAX_APPROVAL_MS = 7 * 86_400_000;

@@ -1,29 +1,22 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { IsISO8601, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles, RolesGuard } from '../auth/roles.guard';
 import { NoTenantOk } from '../auth/tenant.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
-
-class OpenDto {
-  @IsUUID() userId: string;
-}
-class SendDto {
-  @IsString() @IsNotEmpty() @MaxLength(4000) text: string;
-  @IsOptional() @IsUUID() replyToId?: string;
-}
-class PageQuery {
-  @IsOptional() @IsISO8601() before?: string;
-}
+import { OpenDto, PageQuery, SendDto } from './staff-chat.dto';
 
 const PAGE = 50;
+
 /** canal da equipe inteira do suporte — um só */
 const TEAM_KEY = 'team';
+
 const MEMBER_SELECT = { userId: true, user: { select: { id: true, name: true, isActive: true } } } as const;
+
 const MESSAGE_INCLUDE = { replyTo: { select: { id: true, authorId: true, authorName: true, text: true } } } as const;
+
 /**
  * quem é da equipe do suporte: toda PESSOA dona ativa — o login principal (docs/multiempresa.md),
  * super_admin, marcado `isSystemOwner` ou com um vínculo marcado (docs/donos-do-sistema.md)

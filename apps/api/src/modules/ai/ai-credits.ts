@@ -1,5 +1,4 @@
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, NotFoundException, OnModuleInit, Param, Post, Put, UseGuards } from '@nestjs/common';
-import { IsBoolean, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { AI_MODEL_PRICE, aiCostUsd, cpfCnpjDigits, isValidCpfCnpj } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -15,16 +14,19 @@ import { AI_CREDIT_REF, AsaasService } from '../billing/asaas.service';
 import { diaSP } from '../billing/monthly-billing';
 import { creditCharge } from './ai-quota';
 import { aiPeriodOf } from './ai-usage.service';
+import { AI_CREDIT_MAX, AI_CREDIT_MIN, AutoUseDto, GrantDto, MarkupDto, PurchaseDto } from './ai-credits.dto';
 
-export const AI_CREDIT_MIN = 10;
-export const AI_CREDIT_MAX = 5000;
 const MARKUP_TTL_MS = 60_000;
+
 const AVG_TTL_MS = 10 * 60_000;
+
 /** sem histórico ainda: estimativa de uma resposta típica (≈ 2.000 tokens de entrada e 300 de saída) */
 const TYPICAL_IN = 2000;
+
 const TYPICAL_OUT = 300;
 
 const num = (d: Prisma.Decimal | number | null | undefined) => Number(d ?? 0);
+
 const monthRange = (period = aiPeriodOf()) => {
   const [y, m] = period.split('-').map(Number);
   return { gte: new Date(Date.UTC(y, m - 1, 1)), lt: new Date(Date.UTC(y, m, 1)) };
@@ -222,21 +224,6 @@ export class AiCreditsService implements OnModuleInit {
       recent: recent.map((p) => ({ id: p.id, tenantId: p.tenantId, tenantName: p.tenant.name, amountBrl: num(p.amountBrl), status: p.status, paidVia: p.paidVia, note: p.note, createdAt: p.createdAt.toISOString() })),
     };
   }
-}
-
-class PurchaseDto {
-  @IsNumber() @Min(AI_CREDIT_MIN) @Max(AI_CREDIT_MAX) amountBrl: number;
-  @IsOptional() @IsString() @MaxLength(20) document?: string;
-}
-class AutoUseDto {
-  @IsBoolean() autoUseOnFreeLimit: boolean;
-}
-class MarkupDto {
-  @IsNumber() @Min(0) @Max(1000) markupPct: number;
-}
-class GrantDto {
-  @IsNumber() @Min(-AI_CREDIT_MAX) @Max(AI_CREDIT_MAX) amountBrl: number;
-  @IsOptional() @IsString() @MaxLength(200) note?: string;
 }
 
 /** Quem compra é quem cuida da conta e do pagamento: `billing.manage`. */

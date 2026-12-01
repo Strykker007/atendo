@@ -1,5 +1,4 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { TZ_DEFAULT } from '../../common/time';
@@ -12,29 +11,13 @@ import { dayIndex, shiftDuration, splitLocal, type ShiftRule } from '../auth/shi
 import { plannedShifts, type DayException, type PlannedShift } from '../auth/shift-calendar';
 import { localOf } from '../tenants/schedule-clock';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
+import { ExceptionDto, MoveDto, YMD } from './calendar.dto';
 
-const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
-const YMD = /^\d{4}-\d{2}-\d{2}$/;
 /** mês inteiro + as bordas da grade (semanas incompletas) */
 const MAX_DAYS = 45;
 
-class ExceptionDto {
-  @IsUUID() userId: string;
-  @Matches(YMD) date: string;
-  @IsIn(['off', 'extra']) kind: 'off' | 'extra';
-  @IsOptional() @Matches(HM) startTime?: string;
-  @IsOptional() @Matches(HM) endTime?: string;
-  @IsOptional() @IsString() @MaxLength(200) reason?: string;
-}
-class MoveDto {
-  @IsUUID() userId: string;
-  @Matches(YMD) date: string;
-  @IsUUID() toUserId: string;
-  @Matches(YMD) toDate: string;
-  @IsOptional() @IsString() @MaxLength(200) reason?: string;
-}
-
 const hm = (abs: number) => splitLocal(abs).hm;
+
 const ymdOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 
 /**

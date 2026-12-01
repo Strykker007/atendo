@@ -1,6 +1,5 @@
 import { Body, Controller, Delete, Get, Injectable, NotFoundException, Put, UseGuards } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
-import { AI_KEY_PROVIDERS, AI_KEY_PROVIDER_IDS, type AiKeyProvider, type AiOwnKeyStatus } from '@atendo/shared';
+import { AI_KEY_PROVIDERS, type AiKeyProvider, type AiOwnKeyStatus } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { CryptoService } from '../../common/crypto/crypto.service';
 import { AppLogger } from '../../common/observability/app-logger';
@@ -13,6 +12,7 @@ import { UsageService } from '../billing/usage.service';
 import { AiProviderRegistry } from './ai-provider.registry';
 import { GeminiProvider } from './providers/gemini.provider';
 import type { Prisma } from '@prisma/client';
+import { SaveOwnKeyDto } from './ai-own-key.dto';
 
 interface Credentials { apiKey: string }
 
@@ -134,13 +134,6 @@ export class AiOwnKeyService {
     if (!count) throw new NotFoundException('Nenhuma chave gravada');
     return this.status(tenantId);
   }
-}
-
-class SaveOwnKeyDto {
-  @IsIn(AI_KEY_PROVIDER_IDS) provider: AiKeyProvider;
-  @IsString() @MinLength(20) @MaxLength(400) apiKey: string;
-  /** vazio = padrão do fornecedor; só letras, números, ponto, hífen, dois-pontos e barra */
-  @IsOptional() @IsString() @MaxLength(100) @Matches(/^[\w.:\/-]*$/) model?: string;
 }
 
 /** Quem mexe na chave é quem cuida da conta e do pagamento: `billing.manage`. */
