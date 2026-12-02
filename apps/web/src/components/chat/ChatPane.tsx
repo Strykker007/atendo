@@ -43,6 +43,7 @@ import { ChatJumpButtons } from './ChatJumpButtons';
 import { useChatJumps } from './useChatJumps';
 import { useConversationTicketsState } from './useConversationTicketsState';
 import { useComposerAttachment } from './useComposerAttachment';
+import { FileDropOverlay, useFileDrop } from './FileDrop';
 import { ChatHeader } from './ChatHeader';
 import { ChatPaneDialogs } from './ChatPaneDialogs';
 
@@ -240,6 +241,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   const { attachment, criarProtegida, podeProteger, protegida, setAttachment, setProtegida, setUploading, setValidade, uploading, validade } = useComposerAttachment();
   // arquivo escolhido ainda NÃO enviado: fica na prévia até a pessoa confirmar
   const [previa, setPrevia] = useState<File | null>(null);
+  // arrastar arquivo para a conversa abre a prévia (na nota: a imagem da nota). Só com o campo liberado
+  const soltar = useFileDrop({ conversationId, pode: () => noteMode || !!fileRef.current, onArquivo: (f) => (noteMode ? void anexarNaNota(f) : setPrevia(f)) });
   // imagens e vídeos desta conversa, na ordem em que aparecem: as setas do visualizador andam por eles
   // a foto/vídeo do status respondido entra antes da mensagem: é o que ela está respondendo
   const midias: ViewerMedia[] = mensagens.filter((m) => !m.deletedAt).flatMap((m) => [
@@ -749,6 +752,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
       </div>
 
       {/* Mensagens */}
+      <div className="relative flex-1 min-h-0 flex flex-col" {...soltar.handlers}>
+      {soltar.arrastando && <FileDropOverlay texto={noteMode ? 'Solte a imagem para anexar à nota' : `Solte para enviar a ${nomeContato}`} />}
       <div ref={rolagemRef} onScroll={aoRolar} className="flex-1 overflow-y-auto chat-bg px-4 py-2.5 space-y-1 scrollbar-thin">
         {/* h-0 para não empurrar as mensagens; items-start senão o flex estica o selo para 0 de altura e o texto vaza do balão */}
         <div aria-hidden className="sticky top-0 z-10 h-0 flex items-start justify-center pointer-events-none">
@@ -770,6 +775,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
         {typing && <TypingBubble recording={typing.state === 'recording'} />}
         <div ref={bottomRef} />
         <ChatJumpButtons longeDoFim={saltos.longeDoFim} novas={saltos.novas} mencoes={saltos.mencoes} onFim={saltos.irParaFim} onMencao={saltos.irParaMencao} />
+      </div>
       </div>
 
       
@@ -890,7 +896,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
           {botaoNota}
         </div>
       ) : (
-        <form onSubmit={submit} className="bg-panel border-t border-line px-2.5 py-1.5 space-y-1.5">
+        <form onSubmit={submit} className="bg-panel border-t border-line px-2.5 py-1.5 space-y-1.5" onDragOver={soltar.handlers.onDragOver} onDrop={soltar.handlers.onDrop}>
           <AbasDoEnvio nota={false} onNota={setModoNota} podeNota={podeNota} onOrcamento={() => setOrcando(true)} />
           {ownedByOther && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft border border-warn/30 px-3 py-1.5 text-xs text-warn-ink">

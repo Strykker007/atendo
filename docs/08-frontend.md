@@ -507,7 +507,8 @@ gasta, cobrada e vista pelo contato.
 | Imagem | a imagem, com rabisco (6 cores, 3 espessuras, desfazer/refazer/apagar) |
 | Vídeo | o vídeo com controles |
 | Áudio | o áudio com controles — inclusive o que acabou de ser gravado |
-| Documento | nome e aviso de que o contato recebe para baixar |
+| PDF | as páginas, no leitor do próprio navegador (rola para ver todas), e abaixo o cartão do documento. No celular, onde o navegador não mostra PDF embutido, só o cartão |
+| Outro documento | cartão como o do WhatsApp: ícone com a extensão, nome, tipo e tamanho |
 
 O áudio gravado passa pela mesma prévia: dá para ouvir antes de mandar, em vez de descobrir
 depois que ficou ruim.
@@ -521,6 +522,20 @@ borra marcação fina.
 Se o envio falhar, **a prévia continua aberta** com o arquivo e a legenda: o trabalho de
 marcar a imagem não se perde num erro de rede.
 
+
+### Arrastar arquivo
+
+Como no WhatsApp Web: arrastar um arquivo do computador para a conversa mostra a faixa *"Solte
+para enviar a Fulano"* sobre as mensagens. Soltar **não envia**: abre a mesma prévia do clipe
+(`useFileDrop`, `FileDropOverlay` em `chat/FileDrop.tsx`).
+
+- Vale soltando nas mensagens ou no campo de envio. Soltar fora de uma área que trata o arquivo
+  faria o navegador abrir o arquivo na aba e o painel se perderia.
+- Só aceita com o campo de mensagem liberado (não aceita com conversa de outra pessoa, número
+  desconectado, cota esgotada, encerrada ou janela da Meta fechada). Fora disso o cursor mostra
+  que não aceita.
+- No modo nota interna, a imagem solta vai para a nota (só imagem, como no colar).
+- Vários arquivos de uma vez: abre o primeiro e avisa. A prévia é de um arquivo só.
 
 ## Ver imagem e vídeo em tela cheia
 
