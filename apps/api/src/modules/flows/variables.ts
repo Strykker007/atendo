@@ -1,6 +1,6 @@
 import { transformVariable } from './variable-transforms';
 import type { VariableAssignment } from '@atendo/shared';
-import { interpolate, type InterpolateCtx } from './answer';
+import { interpolate, type InterpolateCtx } from '../../common/interpolation/answer';
 import { toNumber } from './conditions';
 
 /**

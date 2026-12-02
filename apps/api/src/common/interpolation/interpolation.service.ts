@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { GLOBAL_VARIABLE_PREFIX, attributeVarKey, greetingAt } from '@atendo/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import type { InterpolateCtx } from '../../modules/flows/answer';
+import type { InterpolateCtx } from './answer';
 
 type ContactLike = InterpolateCtx['contact'] & { id: string };
 

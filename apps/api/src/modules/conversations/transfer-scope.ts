@@ -1,6 +1,8 @@
 import { effectiveNumberIds } from '../auth/company-scope';
 import { canSeeDepartment } from '../auth/department-scope';
 import { canUseNumber } from '../auth/number-scope';
+import type { PermissionsService } from '../auth/permissions.service';
+import type { Principal } from '../auth/permissions';
 
 /**
  * Quem pode receber uma transferência: quem conseguiria abrir a conversa. Mesma régua do
@@ -31,4 +33,18 @@ export function canReceiveTransfer(
     ? effectiveNumberIds({ userNumberIds: target.numberIds, userCompanyIds: target.companyIds, companyNumbers }).numberIds
     : target.numberIds;
   return canUseNumber({ role: target.role, numberIds }, conv.numberId) && canSeeDepartment(target, conv.departmentId);
+}
+
+/**
+ * `canReceiveTransfer` com o escopo da pessoa montado pelo PermissionsService: ela conseguiria
+ * abrir esta conversa? (transferência, aviso de nota interna, fila).
+ */
+export async function canReceiveConversation(
+  permissions: Pick<PermissionsService, 'scope' | 'companyNumbers'>,
+  tenantId: string,
+  user: { id: string; role: Principal['role'] },
+  conv: { numberId: string; departmentId: string | null },
+) {
+  const [scope, companyNumbers] = await Promise.all([permissions.scope(user), permissions.companyNumbers(tenantId)]);
+  return canReceiveTransfer({ role: user.role, ...scope }, conv, companyNumbers);
 }

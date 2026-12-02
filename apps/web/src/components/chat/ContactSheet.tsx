@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { UserRound, Mail, MapPin, StickyNote, X, Plus, Trash2 } from 'lucide-react';
+import { UserRound, Mail, MapPin, StickyNote, Plus, Trash2 } from 'lucide-react';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';

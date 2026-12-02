@@ -10,6 +10,7 @@ import { useUI, type ConversationTab } from '../store';
 import { useReviewGate } from '../review-gate';
 import type { BillingCycle, ConversationStatus, PlanLimits, FlowDefinition, FlowTrigger, Permission, QuotedRef, MessageContent, SendLimits, DeletedMessageOriginal, TagKind, ReplyField } from '@atendo/shared';
 import { ALL_PERMISSIONS } from '@atendo/shared';
+import { isFreeConversation } from '@atendo/shared';
 
 export interface Tag { id: string; name: string; color: string; /** transição = do atendimento (padrão); permanente = da pessoa (📌) */ kind?: TagKind; isKanban?: boolean; position?: number; /** aparece ao encerrar como "Comprou" */ showOnWon?: boolean; /** aparece ao encerrar como "Não comprou" */ showOnLost?: boolean; /** opostas diretas: marcar esta tira estas (nos dois sentidos) */ conflictIds?: string[] }
 export type SendDelayProfile = 'instant' | 'fast' | 'short' | 'moderate' | 'medium' | 'long';
@@ -62,7 +63,8 @@ export interface Conversation {
  * Conversa livre: aberta e sem dono, fora da fila — o grupo (docs/grupos.md) e as de contato isento
  * marcadas antes de o isento seguir a fila. Mesma regra de `LIVRE` na API.
  */
-export const isFreeChat = (c: Pick<Conversation, 'ticketExempt' | 'status' | 'assignee'>) => !!c.ticketExempt && c.status === 'in_progress' && !c.assignee;
+/** Conversa livre — regra única do shared (`isFreeConversation`, Fase 4 do docs/plano-arquitetura.md). */
+export const isFreeChat = (c: Pick<Conversation, 'ticketExempt' | 'status' | 'assignee'>) => isFreeConversation(c);
 export interface Message {
   id: string; conversationId: string; direction: 'in' | 'out'; type: string; status: string;
   text: string | null; mediaUrl: string | null; mediaMime: string | null; mediaName: string | null; createdAt: string; error?: string | null;

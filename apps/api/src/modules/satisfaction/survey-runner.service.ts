@@ -4,7 +4,7 @@ import { isSurveyCommentSkip, parseSurveyAnswer, surveyInteractive, surveyPrompt
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
 import { ConversationsService } from '../conversations/conversations.service';
-import { interpolate } from '../flows/answer';
+import { interpolate } from '../../common/interpolation/answer';
 import { UsageService } from '../billing/usage.service';
 
 /** O que a resposta do cliente pede de volta (`followUp`). */

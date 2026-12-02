@@ -4,7 +4,6 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsISO8601, IsOptional, IsString
 import { Type } from 'class-transformer';
 import { TemplateChoiceDto } from '../whatsapp/template.dto';
 import { AUDIENCE_MAX, SegmentationService } from './segmentation.service';
-import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -14,7 +13,7 @@ import { isolatedNumbers } from '../auth/team-scope';
 import { BillingModule } from '../billing/billing.module';
 import { FeatureGuard, RequireFeature } from '../billing/feature.guard';
 import { TenantsModule } from '../tenants/tenants.module';
-import { WhatsAppModule } from '../whatsapp/whatsapp.module';
+import { WhatsAppCoreModule } from '../whatsapp/whatsapp-core.module';
 import { ConversationsModule } from '../conversations/conversations.module';
 import { CampaignsService, type Audience } from './campaigns.service';
 import { CampaignProcessor } from './campaign.processor';
@@ -73,7 +72,6 @@ class StatusDto {
 class CampaignsController {
   constructor(
     private readonly campaigns: CampaignsService,
-    private readonly prisma: PrismaService,
   ) {}
 
   @Get()
@@ -121,7 +119,7 @@ class CampaignsController {
 }
 
 @Module({
-  imports: [AuthModule, BillingModule, TenantsModule, WhatsAppModule, ConversationsModule, BullModule.registerQueue({ name: QUEUE_CAMPAIGN })],
+  imports: [AuthModule, BillingModule, TenantsModule, WhatsAppCoreModule, ConversationsModule, BullModule.registerQueue({ name: QUEUE_CAMPAIGN })],
   controllers: [CampaignsController],
   providers: [CampaignsService, SegmentationService, CampaignProcessor, GroupSender],
   exports: [CampaignsService],

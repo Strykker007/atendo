@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { globalVarKey, globalVarKeyError } from '@atendo/shared';
-import { interpolate, type InterpolateCtx } from '../src/modules/flows/answer';
+import { interpolate, type InterpolateCtx } from '../src/common/interpolation/answer';
 
 // como o InterpolationService monta: `global.<key>` sempre, `<key>` sem colisão
 const ctx: InterpolateCtx = {

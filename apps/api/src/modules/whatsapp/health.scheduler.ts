@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { TrackedWorkerHost } from '../../common/observability/tracked-worker.host';
 import { Job, Queue } from 'bullmq';

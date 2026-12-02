@@ -22,9 +22,11 @@
     "logs": "tail -f .logs/api.log",
     "start:all": "bash scripts/up.sh",
     "stop:all": "bash scripts/down.sh",
-    "test:local": "bash scripts/test/local.sh"
+    "test:local": "bash scripts/test/local.sh",
+    "cycles": "node scripts/check-cycles.mjs"
   },
   "devDependencies": {
+    "madge": "8.0.0",
     "prettier": "^3.9.8",
     "turbo": "^2.10.13",
     "typescript": "^5.9.3"

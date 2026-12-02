@@ -6,7 +6,6 @@ import { GlobalVarsMenuSection } from '@/components/variables/GlobalVariables';
 import { ScheduleMessageModal } from './ScheduledMessages';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui/Toast';
-import { usePersistedState } from '@/lib/persisted';
 import { useStartFlowConfirm } from './useStartFlowConfirm';
 import { QUICK_REPLY_EVENT, type QuickReplyEventDetail } from './quick-reply-event';
 import { FormBadge, openQuickReplyForm } from './QuickReplyFill';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ReportDefinition } from '../src/modules/reports/reports.module';
+import { ReportDefinition } from '../src/modules/reports/reports.service';
 
 const valido = { metric: 'conversations', groupBy: 'day', from: '2026-09-01', to: '2026-09-30' };
 

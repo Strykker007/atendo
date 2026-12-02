@@ -5,6 +5,7 @@ Monorepo pnpm/Turborepo. `apps/api` (NestJS + Prisma), `apps/web` (Next.js App R
 ## 🚨 REGRAS DE ECONOMIA DE TOKENS (OBRIGATÓRIO)
 - NÃO use comandos Bash para rodar servidores de desenvolvimento (ex: `pnpm dev`, `next dev`). O usuário gerencia o servidor externamente.
 - NÃO execute comandos de build global ou typecheck (`pnpm build`, `pnpm typecheck`) de forma autônoma, a menos que o usuário peça explicitamente. O usuário rodará isso no terminal dele para poupar contexto.
+  - **Exceção (01/12/2026): refatoração do `docs/plano-arquitetura.md`.** Nela o Claude roda typecheck/test **só do pacote afetado** (`pnpm --filter @atendo/api typecheck`, `... test`) com a saída filtrada nos erros — nunca o monorepo inteiro nem build.
   - **API local (01/12/2026):** o Claude pode subir a API/worker quando precisar validar (ex.: injeção de dependência), **só** contra banco descartável (`atendo_di_check`) e Redis db 9, sem Evolution, e derrubar ao terminar. A API liga os processors de fila no próprio processo: contra o banco local de verdade poderia enviar WhatsApp real.
 - NÃO use ferramentas de busca global por todo o monorepo. Se precisar de um arquivo, pergunte o caminho ou limite a busca à pasta específica (ex: `apps/api` ou `apps/web`).
 - Seja extremamente direto nas respostas. Foque apenas no código e na modificação cirúrgica.

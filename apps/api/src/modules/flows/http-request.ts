@@ -1,5 +1,5 @@
 import { HTTP_MAX_RESPONSE_BYTES, HTTP_VAR_MAX, WEBHOOK_DEFAULT_TIMEOUT_SEC, WEBHOOK_MAX_TIMEOUT_SEC, jsonValueText, readJsonPath, type HttpNode } from '@atendo/shared';
-import { interpolate, jsonEscape, type InterpolateCtx } from './answer';
+import { interpolate, jsonEscape, type InterpolateCtx } from '../../common/interpolation/answer';
 import { callWebhook } from './webhook';
 
 export interface HttpOutcome {

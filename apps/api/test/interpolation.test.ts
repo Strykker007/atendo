@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatPhone, lastName, parseVariableExpr, titleCase } from '@atendo/shared';
-import { interpolate, jsonEscape, type InterpolateCtx } from '../src/modules/flows/answer';
+import { interpolate, jsonEscape, type InterpolateCtx } from '../src/common/interpolation/answer';
 
 const ctx = (name: string | null, phone = '5562999999999'): InterpolateCtx => ({
   contact: { name, phone, attributes: { placa_do_carro: 'abc1d23' } },

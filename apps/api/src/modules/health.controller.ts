@@ -16,6 +16,7 @@ export class HealthController {
   async check() {
     const started = Date.now();
     try {
+      // eslint-disable-next-line no-restricted-syntax -- health check: o ping no banco É a função da rota
       await Promise.all([this.prisma.$queryRaw`select 1`, this.redis.ping()]);
     } catch (err) {
       throw new ServiceUnavailableException({ ok: false, error: err instanceof Error ? err.message : String(err) });

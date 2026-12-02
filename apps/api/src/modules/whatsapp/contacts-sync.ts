@@ -5,7 +5,7 @@ import { TrackedWorkerHost } from '../../common/observability/tracked-worker.hos
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { NumbersService } from './numbers.service';
 import { ProviderRegistry } from './providers/provider.registry';
-import { InboundService } from '../conversations/inbound.service';
+import { InboundContactsService } from '../conversations/inbound-contacts.service';
 
 export const QUEUE_CONTACTS_SYNC = 'wa-contacts-sync';
 /**
@@ -61,7 +61,7 @@ export class ContactsSyncProcessor extends TrackedWorkerHost {
     private readonly prisma: PrismaService,
     private readonly numbers: NumbersService,
     private readonly registry: ProviderRegistry,
-    private readonly inbound: InboundService,
+    private readonly inboundContacts: InboundContactsService,
   ) {
     super(QUEUE_CONTACTS_SYNC);
   }
@@ -75,7 +75,7 @@ export class ContactsSyncProcessor extends TrackedWorkerHost {
       if (!provider.listContacts) continue;
       try {
         const ctx = await this.numbers.context(n.id);
-        const r = await this.inbound.syncPhonebook(n, await provider.listContacts(ctx));
+        const r = await this.inboundContacts.syncPhonebook(n, await provider.listContacts(ctx));
         if (r.changed) this.log.log(`Agenda de ${n.label}: ${r.changed} de ${r.total} contato(s) atualizados`);
       } catch (err) {
         // um número com problema não impede os outros

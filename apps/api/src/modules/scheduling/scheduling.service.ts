@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, forwardRef } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { AppointmentStatus, AppointmentSource, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ConversationsService } from '../conversations/conversations.service';
@@ -34,7 +34,7 @@ export class SchedulingService {
     private readonly conversations: ConversationsService,
     private readonly gateway: ConversationsGateway,
     private readonly tenantSettings: TenantSettingsService,
-    @Inject(forwardRef(() => NumbersService)) private readonly numbers: NumbersService,
+    private readonly numbers: NumbersService,
   ) {}
 
   // ---------- preferências ----------

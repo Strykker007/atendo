@@ -1,4 +1,4 @@
-import { choose } from '../flows/answer';
+import { choose } from '../../common/interpolation/answer';
 
 /** Opções do lembrete de véspera. Na Meta viram botões; na Evolution, "1 -" / "2 -". */
 export const REMINDER_OPTIONS = [

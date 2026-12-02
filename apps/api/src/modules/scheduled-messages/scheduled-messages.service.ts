@@ -5,7 +5,9 @@ import type { AuthUser } from '../auth/current-user.decorator';
 import { numberFilter } from '../auth/number-scope';
 import { departmentWhere } from '../auth/department-scope';
 import { ConversationsService } from '../conversations/conversations.service';
+import { ConversationNotesService } from '../conversations/conversation-notes.service';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
+import { ConversationLifecycleService } from '../conversations/conversation-lifecycle.service';
 import { NumbersService } from '../whatsapp/numbers.service';
 import { renderTemplatePreview, type TemplateChoice } from '@atendo/shared';
 import { clip } from '../../common/clip';
@@ -67,6 +69,8 @@ export class ScheduledMessagesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly conversations: ConversationsService,
+    private readonly lifecycle: ConversationLifecycleService,
+    private readonly notes: ConversationNotesService,
     private readonly gateway: ConversationsGateway,
     private readonly numbers: NumbersService,
   ) {}
@@ -223,7 +227,7 @@ export class ScheduledMessagesService {
     if (!s || s.status !== 'pending') return;
     try {
       // conversa encerrada: quem agendou está "voltando a falar" com o cliente — reabre com ele
-      if (s.conversation.status === 'closed') await this.conversations.setStatus(s.tenantId, s.conversationId, 'in_progress', s.userId);
+      if (s.conversation.status === 'closed') await this.lifecycle.setStatus(s.tenantId, s.conversationId, 'in_progress', s.userId);
       if (s.template) {
         const message = await this.sendTemplate(s.tenantId, s.userId, s.conversationId, s.contactId, s.template as unknown as TemplateChoice, `scheduled-${s.id}`);
         await this.prisma.scheduledMessage.update({ where: { id }, data: { status: 'sent', sentAt: new Date(), messageId: message.id, error: null } });
@@ -248,7 +252,7 @@ export class ScheduledMessagesService {
       await this.prisma.scheduledMessage.update({ where: { id }, data: { status: 'failed', error: error.slice(0, 500) } });
       // nota interna: quem abrir a conversa vê o motivo no histórico, não só na faixa
       const quando = await this.formatWhen(s.tenantId, s.scheduledFor);
-      await this.conversations.systemNote(s.conversationId, `⏰ A mensagem agendada para ${quando} não foi enviada: ${error}`).catch(() => undefined);
+      await this.notes.systemNote(s.conversationId, `⏰ A mensagem agendada para ${quando} não foi enviada: ${error}`).catch(() => undefined);
     }
     this.gateway.emitScheduledMessages(s.tenantId, s.conversationId);
   }

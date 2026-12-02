@@ -13,6 +13,8 @@ jobs:
       - run: pnpm --filter @atendo/shared build
       - run: pnpm --filter @atendo/api prisma generate
       - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm cycles
       - run: pnpm test
       - run: pnpm --filter @atendo/api build
   images:
