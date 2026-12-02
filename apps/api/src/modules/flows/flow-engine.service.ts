@@ -235,6 +235,17 @@ export class FlowEngineService {
   }
 
   /**
+   * Contato isento (docs/contatos-isentos.md): não inicia fluxo, não manda boas-vindas nem
+   * resposta de horário. Mas um fluxo que o atendente disparou à mão nesta conversa e está
+   * esperando resposta recebe a mensagem — senão ele trava na pergunta para sempre.
+   */
+  async onExemptInbound(conversation: Conversation, message: Message) {
+    if (botPaused(conversation)) return;
+    const active = await this.prisma.flowRun.findFirst({ where: { conversationId: conversation.id, status: 'waiting' } });
+    if (active) await this.deliverAnswer(active, message);
+  }
+
+  /**
    * Chamado pelo InboundProcessor para toda mensagem recebida (docs/horarios.md → Comportamento).
    * 1) Faixa de horário atual do quadro do número decide: boas-vindas, resposta da faixa (uma vez
    *    por período), seguir ou parar. 2) Atendimento normal: run ativo esperando → entrega a

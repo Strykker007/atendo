@@ -83,6 +83,9 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
       // o que o cliente digitou no celular dele entra no histórico, mas não aciona nada:
       // responder com um fluxo ao dono do número seria o robô conversando com o chefe
       // `quiet`: "ok"/"obrigada" logo depois de encerrar — fica no histórico, sem automação
+      // contato isento: nada de gatilho, boas-vindas, horário ou agenda — só o fluxo que um
+      // atendente iniciou nesta conversa recebe a resposta (senão ele fica esperando para sempre)
+      if (result && !result.fromMe && result.exemptRunOnly) await this.flows.onExemptInbound(result.conversation, result.message).catch((err) => this.log.error(`fluxo (isento): ${err instanceof Error ? err.message : err}`));
       if (result && !result.fromMe && !result.quiet) {
         // "sair"/"parar": descadastra de TODO envio automático (campanha, fluxo, boas-vindas,
         // lembrete). Vem antes da automação porque responder com um fluxo a quem pediu para sair
