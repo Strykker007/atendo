@@ -49,6 +49,8 @@ export class AttendanceModeAllDto {
 
 export class UpdateNumberDto {
   @IsOptional() @IsString() @MaxLength(60) label?: string;
+  /** corrigir o telefone digitado errado (só QR Code: o da API oficial vem da Meta). Ao conectar, o WhatsApp informa o real e ele é gravado de novo */
+  @IsOptional() @Matches(/^\+?[1-9]\d{7,14}$/, { message: 'Telefone inválido: use DDI + DDD + número, só dígitos' }) phone?: string;
   /** modo de atendimento (docs/contatos-isentos.md#modo-do-número). Só o admin da conta */
   @IsOptional() @IsEnum(NumberAttendanceMode) attendanceMode?: NumberAttendanceMode;
   @IsOptional() @Matches(/^#[0-9a-fA-F]{6}$/) color?: string;

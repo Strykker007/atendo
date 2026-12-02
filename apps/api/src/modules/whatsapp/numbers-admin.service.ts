@@ -177,9 +177,27 @@ export class NumbersAdminService {
     return this.numbers.switchProvider(id, dto.provider, config);
   }
 
+  /**
+   * Troca do telefone pela edição (docs/04-providers-whatsapp.md#editar-nome-e-telefone). Só QR Code — na API
+   * oficial o telefone é o da Meta. Confere com e sem o nono dígito contra os outros números da
+   * conta, inclusive excluídos: o `@@unique([tenantId, phone])` vale para eles também, e o
+   * excluído com esse telefone é o que volta com o histórico ao recadastrar.
+   */
+  private async checkPhoneChange(tenantId: string, id: string, digitado: string) {
+    const phone = digitado.replace(/^\+/, '');
+    const n = await this.prisma.whatsAppNumber.findFirst({ where: { id, tenantId, deletedAt: null }, select: { provider: true, phone: true } });
+    if (!n) throw new NotFoundException('Número não encontrado');
+    if (n.phone === phone) return undefined;
+    if (n.provider === 'meta') throw new BadRequestException('Na API oficial o telefone vem da Meta e não pode ser editado.');
+    const outro = await this.prisma.whatsAppNumber.findFirst({ where: { tenantId, id: { not: id }, phone: { in: phoneVariants(phone) } }, select: { label: true, deletedAt: true } });
+    if (outro) throw new ConflictException(outro.deletedAt ? `Este telefone é de um número excluído (${outro.label}). Para usá-lo, cadastre-o de novo em "Novo número": ele volta com o histórico.` : `Este telefone já está no número "${outro.label}".`);
+    return phone;
+  }
+
   async update(user: AuthUser, id: string, dto: UpdateNumberDto) {
     await this.manageable(user, id);
-    const { infraCostMonth, sendLimits, endWarmup, sendDelay, sendDailyLimit, campaignDailyLimit, ...resto } = dto;
+    const { infraCostMonth, sendLimits, endWarmup, sendDelay, sendDailyLimit, campaignDailyLimit, phone: phoneDigitado, ...resto } = dto;
+    const telefone = phoneDigitado !== undefined ? await this.checkPhoneChange(user.tenantId, id, phoneDigitado) : undefined;
     // reservar decide quem enxerga o número: é do admin da conta, não de quem só configura conexão
     if (dto.reserved !== undefined && user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta reserva números.');
     if (dto.attendanceMode !== undefined && user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta muda o modo de atendimento.');
@@ -216,8 +234,8 @@ export class NumbersAdminService {
       : {};
     const saved = await this.prisma.whatsAppNumber.update({
       where: { id, tenantId: user.tenantId, deletedAt: null },
-      data: { ...resto, ...doDono },
-      select: { id: true, label: true, color: true, isActive: true, reserved: true, attendanceMode: true, defaultDepartmentId: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, infraCostMonth: true, warmupStartedAt: true },
+      data: { ...resto, ...doDono, ...(telefone && { phone: telefone }) },
+      select: { id: true, phone: true, label: true, color: true, isActive: true, reserved: true, attendanceMode: true, defaultDepartmentId: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, infraCostMonth: true, warmupStartedAt: true },
     });
     // quem enxerga o número mudou: vale na próxima requisição, não daqui a 15 s
     // reservado e departamento do número mudam quem enxerga o número (docs/departamentos.md#hierarquia)

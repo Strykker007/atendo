@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { ProviderForm, toConfig, useProviderState } from './ProviderForm';
 import { MetaSignupButton } from './MetaSignupButton';
-import { useCreateNumber, useSwitchProvider, useMetaSignupConfig, type NumberItem } from '@/lib/hooks';
+import { useCreateNumber, useSwitchProvider, useMetaSignupConfig, useUpdateNumber, type NumberItem } from '@/lib/hooks';
 import { toast } from '@/components/ui/Toast';
 
 type Done = (r: { id: string; qrCode?: string; provider: 'meta' | 'evolution' }) => void;
@@ -110,6 +110,63 @@ export function SwitchProviderModal({ number, onClose, onDone }: { number: Numbe
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="ghost" onClick={onClose} disabled={sw.isPending}>Cancelar</Button>
           <Button type="submit" loading={sw.isPending} loadingText={soCredenciais ? 'Salvando…' : 'Trocando…'} disabled={ps.provider === number?.provider && !soCredenciais}>{soCredenciais ? 'Salvar e reconectar' : 'Trocar agora'}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * Editar nome e telefone (docs/04-providers-whatsapp.md#editar-nome-e-telefone). Telefone só no
+ * QR Code: na API oficial ele é o da Meta. Ao conectar, o WhatsApp informa o telefone real e ele é
+ * gravado por cima — a edição corrige o que foi digitado errado antes disso.
+ */
+export function EditNumberModal({ number, onClose }: { number: NumberItem | null; onClose: () => void }) {
+  const [label, setLabel] = useState('');
+  const [phone, setPhone] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const update = useUpdateNumber();
+  useEffect(() => {
+    if (!number) return;
+    setLabel(number.label);
+    setPhone(number.phone);
+    setError(null);
+  }, [number]);
+  const oficial = number?.provider === 'meta';
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!number) return;
+    setError(null);
+    const nome = label.trim();
+    if (!nome) return setError('Informe o nome do número.');
+    try {
+      await update.mutateAsync({ id: number.id, label: nome, ...(!oficial && phone !== number.phone && { phone }) });
+      toast.ok('Número atualizado.');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro');
+    }
+  }
+
+  return (
+    <Modal open={!!number} onClose={onClose} title="Editar número">
+      <form onSubmit={submit} className="space-y-3">
+        <Field label="Nome (como aparece no painel)"><input className={inputCls} value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} required /></Field>
+        <Field label="Telefone do WhatsApp">
+          {oficial
+            ? <input className={inputCls} value={`+${number?.phone ?? ''}`} disabled />
+            : <PhoneInput value={phone} onChange={setPhone} required />}
+        </Field>
+        <p className="text-[12px] text-muted">
+          {oficial
+            ? 'Na API oficial o telefone vem da Meta e não pode ser editado.'
+            : 'Corrige o telefone digitado errado. Não desconecta o número. Ao conectar pelo QR, o telefone do celular conectado é gravado automaticamente.'}
+        </p>
+        {error && <p className="text-sm text-danger">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" loading={update.isPending}>Salvar</Button>
         </div>
       </form>
     </Modal>
