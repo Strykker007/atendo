@@ -27,21 +27,30 @@ com o banco já nas migrations novas, a imagem antiga roda `prisma migrate deplo
 **Não serve** se o deploy tiver migration destrutiva (remover/renomear coluna, `NOT NULL` novo sem
 padrão). Nesse caso, o plano de volta é o da própria migration (CLAUDE.md → Migrations).
 
-## Roteiro da subida
+## Roteiro da subida de 02/12 (rollback que desfaz só a refatoração)
+
+O `restore` volta para o que estava no ar **antes do último deploy**. Para ele desfazer só a
+refatoração e manter as features e correções, a subida é feita em dois deploys:
 
 ```bash
-# 1. guardar o que está no ar
+cd ~/Projetos/atendo-release
+# 1. main = v1.28.1 + features + correções, SEM refatoração (branch release/1-sem-refatoracao)
+git reset --hard release/1-sem-refatoracao
+bash scripts/deploy.sh ubuntu@163.176.200.252 recurso      # → v1.29.0
+#    testar rápido (mensagem entra e sai)
+# 2. guardar a v1.29.0 como ponto de volta
 bash scripts/prod/rollback.sh snapshot
-# 2. publicar normalmente (pasta atendo-release, na main)
-bash scripts/deploy.sh ubuntu@163.176.200.252 grande
-# 3. testar (abaixo); se começar a falhar muita coisa:
+bash scripts/prod/rollback.sh status                        # "Guardado: 1.29.0+…"
+# 3. a refatoração por cima
+git merge --no-edit develop
+bash scripts/deploy.sh ubuntu@163.176.200.252 recurso      # → v1.30.0
+# 4. se começar a falhar muita coisa: volta para a v1.29.0 (só a refatoração sai)
 bash scripts/prod/rollback.sh restore
 ```
 
-Depois de um `restore`, a produção roda a versão anterior, mas a `main`, a tag e o código em
-`~/atendo` continuam na versão nova. Corrija na develop e publique de novo; o próximo deploy
-reconstrói tudo. Antes desse novo deploy, rode `snapshot` outra vez: ele guarda a versão
-restaurada, que é a boa.
+Depois de um `restore`, a produção roda a v1.29.0, mas a `main`, a tag e o código em `~/atendo`
+continuam na versão com a refatoração. Corrija e publique de novo. Antes desse novo deploy, rode
+`snapshot` outra vez, para guardar a versão boa.
 
 ## O que olhar logo depois de subir
 
