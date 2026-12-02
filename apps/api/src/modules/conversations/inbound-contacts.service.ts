@@ -50,8 +50,10 @@ export class InboundContactsService {
   }
 
   async createContact(number: WhatsAppNumber, phone: string, pushName?: string) {
+    // agenda de número reservado (ex.: celular pessoal do dono) não dá nome a contato: o contato é
+    // um só na conta e o nome apareceria para quem atende pelos outros números (docs/agenda-do-numero.md)
     const agenda = escolherDaAgenda(
-      await this.prisma.phonebookEntry.findMany({ where: { tenantId: number.tenantId, phone }, take: 10 }),
+      await this.prisma.phonebookEntry.findMany({ where: { tenantId: number.tenantId, phone, number: { reserved: false } }, take: 10 }),
       number.id,
     );
     const inicial = agenda ? { name: normalizeContactName(agenda.name), nameSource: 'agenda' as const } : { name: normalizeContactName(pushName) || null, nameSource: 'whatsapp' as const };
@@ -117,7 +119,8 @@ export class InboundContactsService {
       // nome da agenda trocado fica no log: é o rastro para auditar se a troca era mesmo agenda
       if (atual) this.log.log(`agenda ${number.id} …${c.phone.slice(-4)}: "${atual.name}" → "${registro.name}"`);
     }
-    if (!contact || !nomeDaAgendaTroca(contact, name, false)) return;
+    // número reservado: a agenda fica guardada só nele, sem renomear o contato da conta inteira
+    if (number.reserved || !contact || !nomeDaAgendaTroca(contact, name, false)) return;
     await this.prisma.contact.update({ where: { id: contact.id, tenantId: number.tenantId }, data: { name, nameSource: 'agenda' } });
     if (changedContactIds) changedContactIds.add(contact.id);
     else await this.emitContactConversations(number.tenantId, contact.id);
