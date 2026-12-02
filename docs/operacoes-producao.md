@@ -43,3 +43,14 @@ WHERE lower(p.email) = 'tatasousafarias@gmail.com'
 -- sessionStartedAt 8 dias atrás => warmupPhase() devolve null (passa das 168 h).
 UPDATE whatsapp_numbers SET "sessionStartedAt" = now() - interval '8 days' WHERE id = '5d37b8ad-11f7-4654-9598-a8ad5fb0fe8f';
 ```
+
+## 2026-12-02 13:48 — Vida Urbana: fluxos desativados ainda rodando
+
+- quem: Tiago Lima · linhas: 8 · arquivo: `scripts/prod/ops/2026-12-02-vidaurbana-encerrar-runs.sql`
+
+```sql
+-- ID Vida Urbana: encerra os fluxos que ficaram rodando depois de o cliente desativar tudo
+-- (F2 Menu + Atendimento com IA). Desativar o fluxo não encerra quem já está dentro dele.
+UPDATE flow_runs SET status = 'stopped', "endedAt" = now(), error = 'fluxo desativado (encerrado manualmente)', "pausedFrom" = NULL
+WHERE "tenantId" = '267a00b8-5d8c-439b-9903-f1c96c1080d8' AND status IN ('running', 'waiting', 'paused');
+```
