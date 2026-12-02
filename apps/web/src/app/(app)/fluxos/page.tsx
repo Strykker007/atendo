@@ -15,6 +15,9 @@ import { SectionTabs } from '@/components/layout/SectionTabs';
 
 const TRIGGER_LABEL = { manual: 'Manual (pelo chat)', new_conversation: 'Toda conversa nova', keyword: 'Palavra-chave' };
 
+/** Desativar encerra quem estava dentro do fluxo (docs/fluxos.md#desativar): diz quantos. */
+const saiuDoFluxo = (n?: number) => (n ? ` ${n === 1 ? '1 conversa saiu' : `${n} conversas saíram`} do fluxo.` : '');
+
 export default function FluxosPage() {
   const me = useMe();
   // esconder na tela é conveniência; quem autoriza é a API
@@ -68,8 +71,8 @@ export default function FluxosPage() {
   /** Liga/desliga a seleção. Os que não podem ser ativados (desenho inválido) ficam como estão, com o motivo. */
   async function onSetActive(isActive: boolean) {
     try {
-      const { updated, failed } = await setActive.mutateAsync({ ids: sel, isActive });
-      if (updated) toast.ok(isActive ? `${updated} fluxo(s) ativado(s).` : `${updated} fluxo(s) desativado(s) — não disparam mais sozinhos nem aparecem no chat.`);
+      const { updated, failed, stoppedRuns } = await setActive.mutateAsync({ ids: sel, isActive });
+      if (updated) toast.ok(isActive ? `${updated} fluxo(s) ativado(s).` : `${updated} fluxo(s) desativado(s) — não disparam mais sozinhos nem aparecem no chat.${saiuDoFluxo(stoppedRuns)}`);
       failed.forEach((f) => toast.err(`"${f.name}" não foi ativado: ${f.reason}`));
       if (!failed.length) setSelected([]);
     } catch (err) { toast.err(err); }
@@ -80,8 +83,8 @@ export default function FluxosPage() {
   async function onToggleActive(f: FlowSummary) {
     setToggling(f.id);
     try {
-      await update.mutateAsync({ id: f.id, isActive: !f.isActive });
-      toast.ok(f.isActive ? `"${f.name}" desativado — não dispara mais sozinho nem aparece no chat.` : `"${f.name}" ativado.`);
+      const r = await update.mutateAsync({ id: f.id, isActive: !f.isActive });
+      toast.ok(f.isActive ? `"${f.name}" desativado — não dispara mais sozinho nem aparece no chat.${saiuDoFluxo(r.stoppedRuns)}` : `"${f.name}" ativado.`);
     } catch (err) { toast.err(err); }
     finally { setToggling(null); }
   }

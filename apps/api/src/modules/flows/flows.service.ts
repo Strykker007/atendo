@@ -108,7 +108,9 @@ export class FlowsService {
       data: { ...dto, trigger: dto.trigger as object | undefined, definition: dto.definition as object | undefined, version: { increment: 1 } },
     });
     if (!saved.count) throw new ConflictException({ code: 'flow_version_conflict', message: 'Este fluxo foi alterado por outra pessoa ou pelo sistema. Recarregue para ver a versão atual.' });
-    return this.prisma.flow.findUniqueOrThrow({ where: { id } });
+    // desativou: quem estava dentro do fluxo sai junto (docs/fluxos.md#desativar)
+    const stoppedRuns = dto.isActive === false && current.isActive ? await this.engine.stopRunsOfFlows(u.tenantId, [id], 'fluxo desativado') : 0;
+    return { ...(await this.prisma.flow.findUniqueOrThrow({ where: { id } })), stoppedRuns };
   }
 
   async remove(u: AuthUser, id: string) {
@@ -219,8 +221,11 @@ export class FlowsService {
     }
     // só os que vão de fato ligar contam para `maxFlows`; o lote inteiro é recusado se não couber
     if (dto.isActive) await this.usage.assertRoom(u.tenantId, 'maxFlows', ok.filter((id) => !flows.find((f) => f.id === id)!.isActive).length);
+    const desligados = dto.isActive ? [] : ok.filter((id) => flows.find((f) => f.id === id)!.isActive);
     if (ok.length) await this.prisma.flow.updateMany({ where: { id: { in: ok }, tenantId: u.tenantId }, data: { isActive: dto.isActive, version: { increment: 1 } } });
-    return { updated: ok.length, failed };
+    // desativou: quem estava dentro dos fluxos sai junto (docs/fluxos.md#desativar)
+    const stoppedRuns = await this.engine.stopRunsOfFlows(u.tenantId, desligados, 'fluxo desativado');
+    return { updated: ok.length, failed, stoppedRuns };
   }
 
   /** Arquivo para levar o fluxo a OUTRO cliente. Ver `scrubFlowDefinition` (shared/portable.ts) para o que não viaja. */

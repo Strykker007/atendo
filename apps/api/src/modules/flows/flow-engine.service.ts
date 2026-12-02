@@ -854,6 +854,24 @@ export class FlowEngineService {
     await this.markConversation(run.conversationId, null);
   }
 
+  /**
+   * Fluxo desativado: encerra quem ainda está dentro dele (rodando, esperando ou pausado). Desativar
+   * só impedia de COMEÇAR — quem já estava no menu continuava recebendo resposta do robô (caso do
+   * ID Vida Urbana, 02/12/2026; docs/fluxos.md#desativar). Jobs agendados (Aguardar, tempo limite)
+   * viram nada: só avançam run em `waiting`. Devolve quantos foram encerrados.
+   */
+  async stopRunsOfFlows(tenantId: string, flowIds: string[], reason: string) {
+    if (!flowIds.length) return 0;
+    const ativos = ['running', 'waiting', 'paused'] as const;
+    const runs = await this.prisma.flowRun.findMany({ where: { tenantId, flowId: { in: flowIds }, status: { in: [...ativos] } }, select: { id: true } });
+    if (!runs.length) return 0;
+    const ids = runs.map((r) => r.id);
+    await this.prisma.flowRun.updateMany({ where: { id: { in: ids }, status: { in: [...ativos] } }, data: { status: 'stopped', endedAt: new Date(), error: reason, pausedFrom: null } });
+    const convs = await this.prisma.conversation.findMany({ where: { tenantId, activeFlowRunId: { in: ids } }, select: { id: true } });
+    for (const c of convs) await this.markConversation(c.id, null);
+    return runs.length;
+  }
+
   private async markConversation(conversationId: string, runId: string | null) {
     const conv = await this.prisma.conversation.update({ where: { id: conversationId }, data: { activeFlowRunId: runId } });
     this.gateway.emitConversation(conv.tenantId, conv);
