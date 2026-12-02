@@ -3,6 +3,123 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.30.0 — 2026-12-02
+
+- docs(produção): subida em dois deploys para o rollback desfazer só a refatoração
+- chore(produção): rollback rápido sem build e operações do Vida Urbana
+- chore(refatoração): scripts de validação no repositório (verify, di-check, smoke HTTP)
+- docs(arquitetura): fumaça HTTP develop × refatoração (177 rotas GET, status idênticos)
+- docs(arquitetura): roteiro de validação da refatoração
+- chore(segurança): auditoria de isolamento por rota (scripts/audit-tenant-routes.cjs)
+- refactor(modo): regra do modo da conversa com fonte única no shared
+- feat(números): modo de atendimento por número (sem relatório / livre / livre com relatório)
+- chore(qualidade): Vitest no web e max-lines como erro
+- refactor(chat): cabeçalho e diálogos do ChatPane em componentes próprios
+- refactor(chat): estado da nota interna, tickets, pulo até a mensagem e anexo saem do ChatPane em hooks
+- refactor(camadas): nenhum controller acessa o banco; lint impede voltar
+- refactor(conversas): regras de enviar, iniciar, encerrar, digitando e lida saem do controller
+- refactor(conversas): DTOs do controller de conversas em conversations.dto.ts
+- refactor(companies): AdminCompaniesController fino; regras em CompaniesSystemAdminService
+- refactor(companies): CompaniesController fino; regras em CompaniesAdminService
+- refactor(scheduling): SchedulingController fino; regras em SchedulingAdminService
+- refactor(whatsapp): NumbersController fino; regras em NumbersAdminService
+- refactor(ia): controllers de créditos, agentes e chave própria em arquivos .controller.ts
+- refactor(ciclos): WhatsAppCoreModule e fim dos ciclos e forwardRefs da API
+- refactor(histórico): HistorySyncService vai para o módulo de conversas
+- refactor(ciclos): conversas deixa de importar o módulo de fluxos
+- refactor(camadas): answer.ts (interpolação de variáveis) sai de flows para common/interpolation
+- feat(templates): template no bloco Conteúdo dos fluxos e em mensagens agendadas; resposta rápida no agendamento
+- feat(conversas): troca do número de envio também para QR Code
+- docs(arquitetura): andamento das fases 0–3, pendências e validação de cada fatia
+- refactor(ia): validação das etapas do agente em agent-stages.ts (ciclo ai-agents ↔ portable-db sai)
+- refactor(dto): DTOs de números e agenda saem dos controllers
+- refactor(work-schedules): UsersScheduleController fino; regras em WorkSchedulesService
+- refactor(work-schedules): WorkSchedulesController fino; regras em WorkSchedulesService
+- refactor(audit): AuditController fino; regras em AuditService
+- refactor(auth): AccessLogController fino; regras em AccessLogService
+- refactor(close-reasons): CloseReasonsController fino; regras em CloseReasonsService
+- refactor(pix-keys): PixKeysController fino; regras em PixKeysService
+- refactor(tags): TagsController fino; regras em TagsService (KINDS no dto, sem ciclo)
+- refactor(whatsapp): GroupsController fino; regras em GroupsService
+- refactor(billing): BillingController fino; regras em BillingService
+- refactor(flows): FlowsController fino; regras em FlowsService
+- refactor(work-schedules): AccessRequestsController fino; regras em AccessRequestsService
+- refactor(work-schedules): PublicAccessRequestsController fino; regras em PublicAccessRequestsService
+- refactor(work-schedules): ScheduleCalendarController fino; regras em ScheduleCalendarService
+- refactor(tenants): SystemOwnersController fino; regras em SystemOwnersService
+- refactor(tenants): TenantTemplatesController fino; regras em TenantTemplatesService
+- refactor(tenants): ProfilesController fino; regras em ProfilesService
+- refactor(internal-chat): StaffChatController fino; regras em StaffChatService
+- refactor(dto): DTOs saem de dentro dos controllers para arquivos .dto.ts
+- refactor(flows): FlowStopController fino; regras em FlowStopService
+- refactor(ignored-contacts): IgnoredContactsController fino; regras em IgnoredContactsService
+- refactor(global-variables): GlobalVariablesController fino; regras em GlobalVariablesService
+- refactor(work-schedules): ShiftController fino; regras em ShiftService
+- refactor(satisfaction): SatisfactionReportController fino; regras em SatisfactionReportService
+- refactor(satisfaction): SatisfactionSurveysController fino; regras em SatisfactionSurveysService
+- refactor(notices): NoticesController fino; regras em NoticesService
+- refactor(internal-chat): SupportController fino; regras em SupportService
+- refactor(internal-chat): InternalChatController fino; regras em InternalChatService
+- refactor(quick-replies): QuickRepliesController fino; regras em QuickRepliesService
+- refactor(tenants): TenantsController fino; regras em TenantsService
+- refactor(departments): DepartmentsController fino; regras em DepartmentsService
+- refactor(monitor): MonitorController fino; regras em MonitorService
+- refactor(contact-attributes): ContactAttributesController fino; regras em ContactAttributesService
+- refactor(metas): GoalsController fino; regras em GoalsService
+- refactor(monitor): monitor.module.ts separado em dto, service, controller e module
+- refactor(notices): notices.module.ts separado em dto, service, controller e module
+- refactor(audit): audit.module.ts separado em dto, service, controller e module
+- refactor(contact-attributes): contact-attributes.module.ts separado em dto, service, controller e module
+- refactor(global-variables): global-variables.module.ts separado em dto, service, controller e module
+- refactor(pix-keys): pix-keys.module.ts separado em dto, service, controller e module
+- refactor(goals): goals.module.ts separado em dto, service, controller e module
+- refactor(tenants): tenant-lifecycle.module.ts separado em dto, service, controller e module
+- refactor(close-reasons): close-reasons.module.ts separado em dto, service, controller e module
+- refactor(departments): departments.module.ts separado em dto, service, controller e module
+- refactor(ignored-contacts): ignored-contacts.module.ts separado em dto, service, controller e module
+- refactor(web): chat interno, clientes e editor de modelos divididos em componentes
+- refactor(fechamento): página do fechamento financeiro dividida por seção
+- fix(ciclos): checagem do web enxerga os aliases e o último ciclo do web sai
+- refactor(chat): subcomponentes do ChatPane em arquivos próprios; ciclos checados também no web
+- refactor(secure-media, kanban): separação do secure-media e ciclo dto↔service do kanban desfeito
+- revert: separação automática do secure-media.module saiu errada
+- refactor(kanban): kanban.module.ts separado em dto, service, controller e module
+- refactor(finance-reports): client-costs.module.ts separado em dto, service, controller e module
+- refactor(secure-media): secure-media.module.ts separado em dto, service, controller e module
+- refactor(auto-reassign): auto-reassign.module.ts separado em dto, service, controller e module
+- refactor(contacts): contacts.module.ts separado em dto, service, controller e module
+- refactor(quick-replies): quick-replies.module.ts separado em dto, service, controller e module
+- refactor(tags): tags.module.ts separado em dto, service, controller e module
+- refactor(payments): payments.module.ts separado em dto, service, controller e module
+- refactor(billing): meta-costs.module.ts separado em dto, service, controller e module
+- refactor(companies): companies.module.ts separado em dto, service, controller e module
+- refactor(attendance-queue): attendance-queue.module.ts separado em dto, service, controller e module
+- refactor(satisfaction): satisfaction.module.ts separado em dto, service, controller e module
+- refactor(reviews): reviews.module.ts separado em dto, service, controller e module
+- refactor(work-schedules): work-schedules.module.ts separado em dto, service, controller e module
+- refactor(internal-chat): internal-chat.module.ts separado em dto, service, controller e module
+- refactor(tenants): tenants.module.ts separado em dto, service, controller e module
+- refactor(orçamentos): budgets.module separado em dto, service, controller e module
+- refactor(relatórios): controller fino, ReportsService e relatório diário em arquivos próprios
+- refactor(fluxos): mensagens automáticas e jobs saem do motor
+- refactor(fluxos): saída e passos-folha saem do FlowEngineService
+- refactor(entrada): InboundService dividido por caminho do dado
+- docs(claude): como o Claude sobe a API local com segurança (banco descartável, sem Evolution)
+- docs(arquitetura): andamento da Fase 2 e mapa do módulo de conversas
+- refactor(conversas): atribuição e nova conversa saem do ConversationsService
+- refactor(conversas): ciclo de vida do atendimento sai para ConversationLifecycleService
+- refactor(conversas): consultas saem para ConversationQueryService
+- refactor(conversas): tags da conversa saem para ConversationTagsService
+- refactor(conversas): notas internas saem para ConversationNotesService
+- refactor(conversas): ações sobre mensagens saem para MessageActionsService
+- refactor(conversas): apresentação de mensagens sai do ConversationsService (MessagePresenter)
+- chore(qualidade): fase 0 do plano de arquitetura — lint, ciclos e testes confiáveis
+- docs: plano de arquitetura (fases 0–5) da auditoria de 01/12
+- perf(banco): raw sem miniatura base64, índice sem uso removido e tsbuildinfo fora do git
+- feat(respostas rápidas): templates da Meta no painel quando o número é oficial
+- feat(grupos): aviso de quem entrou/saiu/adicionou no grupo e fim das bolhas técnicas
+- docs: plano da auditoria automática de atendimentos (sinais + IA com calibração)
+
 ## 1.29.0 — 2026-12-02
 
 - docs(produção): subida em dois deploys para o rollback desfazer só a refatoração
