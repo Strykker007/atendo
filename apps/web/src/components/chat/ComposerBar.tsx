@@ -9,6 +9,8 @@ import { toast } from '@/components/ui/Toast';
 import { usePersistedState } from '@/lib/persisted';
 import { useStartFlowConfirm } from './useStartFlowConfirm';
 import { QUICK_REPLY_EVENT, type QuickReplyEventDetail } from './quick-reply-event';
+import { FormBadge, openQuickReplyForm } from './QuickReplyFill';
+import { replyNeedsForm } from '@atendo/shared';
 import {
   useAgents, useActiveRun, useFlows, useHasFeature, useMe, useQuickReplies, useConversation, usePauseBot, useResumeBot, useCancelFlow, botPaused, useCan, useRecentStickers,
   type QuickReplyItem, type RecentSticker,
@@ -268,6 +270,8 @@ function QuickReplyPicker({ conversationId, onEscolhido, onCancelar, dicas }: { 
 
   // mesmo caminho do painel da direita: contagem regressiva e envio (ou só insere, fora do modo de responder)
   const escolher = (r: QuickReplyItem) => {
+    // modelo com campos: o formulário (no chat) monta a mensagem
+    if (replyNeedsForm(r)) { openQuickReplyForm(r); onEscolhido(); return; }
     const media = r.mediaKey && r.mediaUrl ? { key: r.mediaKey, url: r.mediaUrl, mimeType: r.mediaMime ?? '', fileName: r.mediaName ?? 'arquivo', size: 0 } : undefined;
     window.dispatchEvent(new CustomEvent<QuickReplyEventDetail>(QUICK_REPLY_EVENT, { detail: { title: r.title, text: resolver(r), media } }));
     onEscolhido();
@@ -308,6 +312,7 @@ function QuickReplyPicker({ conversationId, onEscolhido, onCancelar, dicas }: { 
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
                 <span className="text-[13px] font-medium text-ink truncate">{r.title}</span>
+                <FormBadge r={r} />
                 <span className="ml-auto shrink-0 rounded bg-field px-1.5 py-px text-[10.5px] text-muted">{r.pasta}</span>
               </span>
               <span className="block text-[11.5px] text-muted line-clamp-2 whitespace-pre-line">{r.body || r.mediaName}</span>

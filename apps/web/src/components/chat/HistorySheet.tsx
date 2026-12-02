@@ -88,6 +88,7 @@ function Linha({ e }: { e: ConversationEvent }) {
         </div>
         {e.viaFlow && <div className="text-xs text-muted">{e.actor ? <>Conta para <b>{e.actor.name}</b> (dono da conversa)</> : 'Sem dono: conta só no total da empresa'}</div>}
         {e.reason && <div className="text-xs text-muted">{e.reason}</div>}
+        {e.closeNote && <div className="text-xs text-ink whitespace-pre-wrap break-words rounded-md bg-field px-2 py-1 mt-0.5">{e.closeNote}</div>}
         <div className="text-[11px] text-faint tnum">{new Date(e.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
       </div>
     </li>

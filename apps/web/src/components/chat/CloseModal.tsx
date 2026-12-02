@@ -141,7 +141,7 @@ export function CloseReasonField({ outcome, value, onChange, erro, opcional }: {
 }
 
 /**
- * "Atendimento interno": tira o atendimento dos relatórios (TMR, volume, encerramentos,
+ * "Não gerar relatório" (encerramento interno): tira o atendimento dos relatórios (TMR, volume, encerramentos,
  * conversão). Só aparece com `conversations.close_internal` — a API recusa sem ela — e cada
  * uso fica na auditoria (docs/06-modelo-de-dados.md#encerramento-interno).
  */
@@ -152,7 +152,7 @@ export function InternalCloseToggle({ value, onChange }: { value: boolean; onCha
     <label className={cn('flex items-start gap-2 rounded-lg border px-3 py-2 text-[12.5px] cursor-pointer', value ? 'border-warn bg-warn-soft' : 'border-line hover:bg-field')}>
       <input type="checkbox" className="mt-0.5 accent-current" checked={value} onChange={(e) => onChange(e.target.checked)} />
       <span className="min-w-0">
-        <span className="flex items-center gap-1.5 font-medium text-ink"><EyeOff size={13} /> Atendimento interno</span>
+        <span className="flex items-center gap-1.5 font-medium text-ink"><EyeOff size={13} /> Não gerar relatório</span>
         <span className="block text-muted">Não contabilizar nos relatórios de desempenho. Fica registrado na auditoria.</span>
       </span>
     </label>
@@ -231,6 +231,8 @@ function FullCloseModal({ conversationId, onClose, onClosed }: CloseProps) {
   const [observacoes, setObservacoes] = useState('');
   /** observação fica atrás de um link: quase nunca se usa, e o campo aberto pesava o modal */
   const [comObs, setComObs] = useState(false);
+  /** observação livre do resultado negativo (`lost`, nome da empresa em `labels.lost`); o contato não vê */
+  const [notaPerda, setNotaPerda] = useState('');
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [closeReasonId, setCloseReasonId] = useState<string | null>(null);
   const reasons = useCloseReasons();
@@ -306,7 +308,7 @@ function FullCloseModal({ conversationId, onClose, onClosed }: CloseProps) {
     if (faltaMotivoInterno) { setTentou(true); return; }
     try {
       await setStatus.mutateAsync({ id: conversationId, status: 'closed', internal: true, closeReasonId: closeReasonId ?? undefined, flowId: null });
-      toast.ok('Atendimento interno encerrado (fora dos relatórios)');
+      toast.ok('Encerrado sem gerar relatório');
       onClose();
       onClosed?.();
     } catch (err) { toast.err(err); }
@@ -329,6 +331,7 @@ function FullCloseModal({ conversationId, onClose, onClosed }: CloseProps) {
         // em lista, a API soma os itens e monta o resumo em `products`
         items: lista && itensValidos.length ? itensValidos : undefined,
         notes: comVenda ? observacoes.trim() || undefined : undefined,
+        closeNote: outcome === 'lost' ? notaPerda.trim() || undefined : undefined,
         // sem o recurso o servidor decide; com ele, o que está na tela é o que vale ("Nenhum" = null).
         // Antes de carregar as configurações, deixa o servidor aplicar o padrão.
         flowId: flowsFeature.has && carregou ? flowId || null : undefined,
@@ -410,6 +413,9 @@ function FullCloseModal({ conversationId, onClose, onClosed }: CloseProps) {
         ))}
 
         {outcome && <CloseReasonField outcome={outcome} value={closeReasonId} onChange={setCloseReasonId} erro={tentou && faltaMotivo} opcional={!motivoObrigatorio} />}
+        {outcome === 'lost' && (
+          <textarea className={`${inputCls} resize-none text-[12.5px]`} rows={2} placeholder="Observação (opcional, o contato não vê)" aria-label="Observação do encerramento" value={notaPerda} onChange={(e) => setNotaPerda(e.target.value)} maxLength={1000} />
+        )}
         {outcome && <CloseTagsField outcome={outcome} value={tagIds} onChange={setTagIds} />}
 
         {outcome && pesquisas.length > 0 && (

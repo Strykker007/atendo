@@ -35,6 +35,7 @@ import { BudgetModal, OrcamentosAguardando } from './BudgetModal';
 import { ScheduledMessagesBar } from './ScheduledMessages';
 import { useAutoResize } from './useAutoResize';
 import { QUICK_REPLY_EVENT, type QuickReplyEventDetail } from './quick-reply-event';
+import { QuickReplyFillHost } from './QuickReplyFill';
 import { MESSAGE_EDIT_WINDOW_MS, OWN_MESSAGE_DELETE_WINDOW_MS, SECURE_MEDIA_DEFAULT_HOURS, SECURE_MEDIA_MIMES, SECURE_MEDIA_VALIDITY_HOURS, secureMediaValidityLabel } from '@atendo/shared';
 import { useCreateSecureMedia } from '@/lib/hooks';
 import { SecureMediaChip } from './SecureMediaChip';
@@ -649,7 +650,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   useEffect(() => {
     const h = (e: Event) => {
       const d = (e as CustomEvent<QuickReplyEventDetail>).detail;
-      if (!podeResponderRef.current) {
+      if (!podeResponderRef.current || d.insertOnly) {
         if (d.media) setAttachment(d.media);
         setText((t) => (d.media ? d.text : (t ? `${t} ` : '') + d.text));
         return;
@@ -996,8 +997,9 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
 
       {/* Mensagens */}
       <div ref={rolagemRef} onScroll={aoRolar} className="flex-1 overflow-y-auto chat-bg px-4 py-2.5 space-y-1 scrollbar-thin">
-        <div aria-hidden className="sticky top-0 z-10 h-0 flex justify-center pointer-events-none">
-          <span className={cn('mt-1 text-[11px] font-semibold uppercase tracking-wider text-ink bg-panel rounded-full px-3 py-1 shadow-md border border-line transition-opacity duration-300', diaFlutuante ? 'opacity-100' : 'opacity-0')}>{diaFlutuante ?? ' '}</span>
+        {/* h-0 para não empurrar as mensagens; items-start senão o flex estica o selo para 0 de altura e o texto vaza do balão */}
+        <div aria-hidden className="sticky top-0 z-10 h-0 flex items-start justify-center pointer-events-none">
+          <span className={cn('mt-1 whitespace-nowrap leading-none text-[11px] font-semibold uppercase tracking-wider text-ink bg-panel rounded-full px-3 py-1 shadow-md border border-line transition-opacity duration-300', diaFlutuante ? 'opacity-100' : 'opacity-0')}>{diaFlutuante ?? ' '}</span>
         </div>
         {messages.isFetchingNextPage && <div className="py-2 text-center text-[11.5px] text-muted">Carregando mensagens anteriores…</div>}
         {!messages.hasNextPage && !messages.isLoading && mensagens.length >= PAGINA_MENSAGENS && (
@@ -1245,6 +1247,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
             </div>
           )}
           <div className="relative flex items-end gap-2">
+          {/* formulário dos modelos com campos (painel e atalho `/` pedem por evento) */}
+          <QuickReplyFillHost conversationId={conv.id} />
           {barra !== null && (
             <QuickReplyPopover
               conversationId={conv.id}

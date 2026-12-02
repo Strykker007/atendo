@@ -73,7 +73,7 @@ export class TenantProvisioningService {
       }
       const title = f.titles.includes(it.title) ? copyName(it.title, f.titles) : it.title;
       f.titles.push(title);
-      await tx.quickReply.create({ data: { folderId: f.id, title, body: it.body, position: f.next++ } });
+      await tx.quickReply.create({ data: { folderId: f.id, title, body: it.body, position: f.next++, ...(it.fields?.length && { fields: it.fields as unknown as Prisma.InputJsonValue }), ...(it.askMedia && { askMedia: true }) } });
     }
 
     // tipos de ticket e agentes antes dos fluxos: o fluxo os cita pelo nome

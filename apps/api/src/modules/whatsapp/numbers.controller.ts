@@ -68,6 +68,8 @@ class AttendanceModeAllDto {
 
 class UpdateNumberDto {
   @IsOptional() @IsString() @MaxLength(60) label?: string;
+  /** corrigir o telefone digitado errado (só QR Code: o da API oficial vem da Meta). Ao conectar, o WhatsApp informa o real e ele é gravado de novo */
+  @IsOptional() @Matches(/^\+?[1-9]\d{7,14}$/, { message: 'Telefone inválido: use DDI + DDD + número, só dígitos' }) phone?: string;
   /** modo de atendimento (docs/contatos-isentos.md#modo-do-número). Só o admin da conta */
   @IsOptional() @IsEnum(NumberAttendanceMode) attendanceMode?: NumberAttendanceMode;
   @IsOptional() @Matches(/^#[0-9a-fA-F]{6}$/) color?: string;
@@ -194,6 +196,23 @@ export class NumbersController {
     return { ...n, verifiedName: r.verifiedName, registerError: r.registerError ?? null, syncErrors, business: r.business };
   }
 
+  /**
+   * Troca do telefone pela edição (docs/04-providers-whatsapp.md#editar-nome-e-telefone). Só QR Code — na API
+   * oficial o telefone é o da Meta. Confere com e sem o nono dígito contra os outros números da
+   * conta, inclusive excluídos: o `@@unique([tenantId, phone])` vale para eles também, e o
+   * excluído com esse telefone é o que volta com o histórico ao recadastrar.
+   */
+  private async checkPhoneChange(tenantId: string, id: string, digitado: string) {
+    const phone = digitado.replace(/^\+/, '');
+    const n = await this.prisma.whatsAppNumber.findFirst({ where: { id, tenantId, deletedAt: null }, select: { provider: true, phone: true } });
+    if (!n) throw new NotFoundException('Número não encontrado');
+    if (n.phone === phone) return undefined;
+    if (n.provider === 'meta') throw new BadRequestException('Na API oficial o telefone vem da Meta e não pode ser editado.');
+    const outro = await this.prisma.whatsAppNumber.findFirst({ where: { tenantId, id: { not: id }, phone: { in: phoneVariants(phone) } }, select: { label: true, deletedAt: true } });
+    if (outro) throw new ConflictException(outro.deletedAt ? `Este telefone é de um número excluído (${outro.label}). Para usá-lo, cadastre-o de novo em "Novo número": ele volta com o histórico.` : `Este telefone já está no número "${outro.label}".`);
+    return phone;
+  }
+
   private async createNumber(user: AuthUser, dto: CreateNumberDto) {
     const evo = dto.provider === 'evolution' ? evolutionClientConfig(dto.config, user.tenantId) : undefined;
     const externalId = String((evo ? evo.instanceName : (dto.config.phoneNumberId ?? dto.config.instanceName)) ?? `atendo-${user.tenantId.slice(0, 8)}-${dto.phone}`);
@@ -259,7 +278,8 @@ export class NumbersController {
   @RequirePermission('numbers.manage')
   async update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateNumberDto) {
     await this.manageable(user, id);
-    const { infraCostMonth, sendLimits, endWarmup, sendDelay, sendDailyLimit, campaignDailyLimit, ...resto } = dto;
+    const { infraCostMonth, sendLimits, endWarmup, sendDelay, sendDailyLimit, campaignDailyLimit, phone: phoneDigitado, ...resto } = dto;
+    const telefone = phoneDigitado !== undefined ? await this.checkPhoneChange(user.tenantId, id, phoneDigitado) : undefined;
     // reservar decide quem enxerga o número: é do admin da conta, não de quem só configura conexão
     if (dto.reserved !== undefined && user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta reserva números.');
     if (dto.attendanceMode !== undefined && user.role !== 'tenant_admin' && !user.impersonatorId) throw new ForbiddenException('Só o administrador da conta muda o modo de atendimento.');
@@ -296,8 +316,8 @@ export class NumbersController {
       : {};
     const saved = await this.prisma.whatsAppNumber.update({
       where: { id, tenantId: user.tenantId, deletedAt: null },
-      data: { ...resto, ...doDono },
-      select: { id: true, label: true, color: true, isActive: true, reserved: true, attendanceMode: true, defaultDepartmentId: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, infraCostMonth: true, warmupStartedAt: true },
+      data: { ...resto, ...doDono, ...(telefone && { phone: telefone }) },
+      select: { id: true, phone: true, label: true, color: true, isActive: true, reserved: true, attendanceMode: true, defaultDepartmentId: true, sendDelay: true, sendDailyLimit: true, campaignDailyLimit: true, sendLimits: true, infraCostMonth: true, warmupStartedAt: true },
     });
     // quem enxerga o número mudou: vale na próxima requisição, não daqui a 15 s
     // reservado e departamento do número mudam quem enxerga o número (docs/departamentos.md#hierarquia)

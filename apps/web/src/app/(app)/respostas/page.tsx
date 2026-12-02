@@ -9,10 +9,12 @@ import { Button } from '@/components/ui/Button';
 import { TextWithVars, type FlowVar } from '@/components/flows/TextWithVars';
 import { ConfirmDialog } from '@/components/ui/Confirm';
 import { PixKeysSection } from '@/components/settings/PixKeysSection';
+import { ReplyFieldsEditor } from '@/components/settings/ReplyFieldsEditor';
+import { attributeVarKey, replyFieldErrors, unknownReplyVariables } from '@atendo/shared';
 import { usePersistedState } from '@/lib/persisted';
 import { cn, downloadJson, safeFileName } from '@/lib/utils';
 import { toast } from '@/components/ui/Toast';
-import { uploadFile, mediaTypeOf, useCan, useMe, useQuickReplies, useCreateFolder, useUpdateFolder, useDeleteFolder, useCreateReply, useUpdateReply, useDeleteReply, useReorderFolders, useReorderReplies, useExportReply, useExportReplies, useDuplicateReplies, useImportReplies, type QuickReplyItem, type Folder as FolderT } from '@/lib/hooks';
+import { uploadFile, mediaTypeOf, useCan, useMe, useQuickReplies, useCreateFolder, useUpdateFolder, useDeleteFolder, useCreateReply, useUpdateReply, useDeleteReply, useReorderFolders, useReorderReplies, useExportReply, useExportReplies, useDuplicateReplies, useImportReplies, useGlobalVariables, useContactAttributeLabels, type QuickReplyItem, type Folder as FolderT } from '@/lib/hooks';
 
 /** Além das do sistema e dos campos da ficha (que o TextWithVars já traz). */
 const REPLY_VARS: FlowVar[] = [{ key: 'agent.name', label: 'Nome de quem está atendendo', source: 'system' }];
@@ -144,13 +146,23 @@ export default function RespostasPage() {
       setFolderModal(null);
     } catch (err) { toast.err(err); }
   }
+  // modelo com campos (docs/respostas-rapidas.md): campo/variável que não existe bloqueia salvar
+  const globais = useGlobalVariables().data ?? [];
+  const fichaKeys = (useContactAttributeLabels().data ?? []).map((l) => attributeVarKey(l.label));
+  const problemas = replyModal ? [
+    ...replyFieldErrors(replyModal.body, replyModal.fields ?? []),
+    ...unknownReplyVariables(replyModal.body, { globals: globais.map((g) => g.key), contactKeys: fichaKeys }).map((k) => `{{${k}}} não existe: confira a digitação (campos da ficha só valem se algum contato já tiver esse campo).`),
+  ] : [];
+
   async function saveReply(e: React.FormEvent) {
     e.preventDefault();
     if (!replyModal) return;
+    if (problemas.length) { toast.err(new Error(problemas[0])); return; }
     try {
       const midia = { mediaKey: replyModal.mediaKey ?? null, mediaType: replyModal.mediaType ?? null, mediaName: replyModal.mediaName ?? null, mediaMime: replyModal.mediaMime ?? null };
-      if (replyModal.id) await updateReply.mutateAsync({ id: replyModal.id, title: replyModal.title, body: replyModal.body, ...midia });
-      else await createReply.mutateAsync({ folderId: replyModal.folderId, title: replyModal.title, body: replyModal.body, ...midia });
+      const modelo = { fields: replyModal.fields?.length ? replyModal.fields : null, askMedia: !!replyModal.askMedia };
+      if (replyModal.id) await updateReply.mutateAsync({ id: replyModal.id, title: replyModal.title, body: replyModal.body, ...midia, ...modelo });
+      else await createReply.mutateAsync({ folderId: replyModal.folderId, title: replyModal.title, body: replyModal.body, ...midia, ...modelo });
       toast.ok('Resposta salva');
       setReplyModal(null);
     } catch (err) { toast.err(err); }
@@ -229,14 +241,14 @@ export default function RespostasPage() {
                                     <span {...dp.dragHandleProps} className={cn('text-faint mt-1 shrink-0', podeEditar && 'hover:text-ink cursor-grab')} title={podeEditar ? 'Arraste para reordenar' : undefined}><GripVertical size={14} /></span>
                                     {podeEditar && <input type="checkbox" className="mt-1 shrink-0" aria-label={`Selecionar ${r.title}`} checked={sel.includes(r.id)} onChange={(e) => toggle([r.id], e.target.checked)} />}
                                     <div className="min-w-0 flex-1">
-                                      <div className="text-sm font-medium">{r.title}</div>
+                                      <div className="text-sm font-medium flex items-center gap-2">{r.title}{(r.fields?.length || r.askMedia) ? <span className="rounded bg-accent-soft px-1.5 text-[10.5px] font-semibold text-accent-ink">modelo · {r.fields?.length ?? 0} campo(s){r.askMedia ? ' + foto' : ''}</span> : null}</div>
                                       <div className="text-xs text-muted whitespace-pre-wrap line-clamp-2">{r.body}</div>
                                     </div>
                                     {podeEditar && <>
                                       {f.replies.length > 1 && <Arrows label={r.title} first={ri === 0} last={ri === f.replies.length - 1} onMove={(d) => move('REPLY', f.id, ri, d)} />}
                                       <button title="Duplicar" onClick={() => onDuplicate([r.id])} className="text-faint hover:text-accent-ink p-1"><Copy size={14} /></button>
                                       <button title="Exportar para usar em outro cliente" onClick={() => onExport(r)} className="text-faint hover:text-accent-ink p-1"><Download size={14} /></button>
-                                      <button onClick={() => setReplyModal({ id: r.id, folderId: f.id, title: r.title, body: r.body })} className="text-faint hover:text-ink p-1"><Pencil size={14} /></button>
+                                      <button onClick={() => setReplyModal({ ...r, folderId: f.id })} className="text-faint hover:text-ink p-1"><Pencil size={14} /></button>
                                       <button onClick={() => setConfirm({ kind: 'reply', id: r.id, name: r.title })} className="text-faint hover:text-danger p-1"><Trash2 size={14} /></button>
                                     </>}
                                   </li>
@@ -277,11 +289,27 @@ export default function RespostasPage() {
               formatting
               className="min-h-32"
               maxLength={4096}
-              required={!replyModal?.mediaKey}
+              required={!replyModal?.mediaKey && !replyModal?.askMedia}
+              extraGroup={['Campos para preencher', (replyModal?.fields ?? []).map((f) => ({ key: `campo.${f.key}`, label: f.label, source: 'system' as const }))]}
+            />
+          </Field>
+          <Field label="Campos para preencher (opcional)" hint="Para mensagens que mudam a cada envio (apartamento, data, artigos): ao escolher a resposta no chat, abre um formulário. Sem campos, ela funciona como sempre.">
+            <ReplyFieldsEditor
+              fields={replyModal?.fields ?? []}
+              onChange={(fields) => setReplyModal((m) => m && { ...m, fields })}
+              onInsert={(token) => setReplyModal((m) => m && { ...m, body: m.body.includes(token) ? m.body : `${m.body}${m.body && !m.body.endsWith('\n') ? ' ' : ''}${token}` })}
             />
           </Field>
           <Field label="Anexo (opcional)" hint="Áudio, foto, vídeo ou arquivo. Com anexo, a mensagem acima vira a legenda.">
-            {replyModal?.mediaKey ? (
+            <div className="mb-2 inline-flex rounded-lg border border-line p-0.5 text-[12.5px]">
+              {([['fixo', 'Anexo fixo'], ['hora', 'Pedir foto na hora do envio']] as const).map(([k, l]) => {
+                const on = k === 'hora' ? !!replyModal?.askMedia : !replyModal?.askMedia;
+                return <button key={k} type="button" aria-pressed={on} onClick={() => setReplyModal((m) => m && (k === 'hora' ? { ...m, askMedia: true, mediaKey: null, mediaType: null, mediaName: null, mediaMime: null, mediaUrl: null } : { ...m, askMedia: false }))} className={cn('rounded-md px-2 py-0.5', on ? 'bg-accent-soft text-accent-ink font-medium' : 'text-muted hover:text-ink')}>{l}</button>;
+              })}
+            </div>
+            {replyModal?.askMedia ? (
+              <p className="text-[12px] text-muted">No envio, o formulário pede a foto (ou arquivo) — obrigatória. A mensagem acima vira a legenda.</p>
+            ) : replyModal?.mediaKey ? (
               <div className="flex items-center gap-2 rounded-lg bg-field px-3 py-2 text-sm">
                 {replyModal.mediaType === 'image' && replyModal.mediaUrl
                   ? <img src={replyModal.mediaUrl} alt="" className="w-12 h-12 rounded object-cover" />
@@ -310,7 +338,12 @@ export default function RespostasPage() {
             )}
           </Field>
 
-          <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="ghost" onClick={() => setReplyModal(null)}>Cancelar</Button><Button type="submit" loading={createReply.isPending || updateReply.isPending} loadingText="Salvando…">Salvar</Button></div>
+          {problemas.length > 0 && (
+            <ul className="rounded-lg bg-danger-soft px-3 py-2 text-[12px] text-danger-ink space-y-0.5">
+              {problemas.map((p) => <li key={p}>{p}</li>)}
+            </ul>
+          )}
+          <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="ghost" onClick={() => setReplyModal(null)}>Cancelar</Button><Button type="submit" disabled={problemas.length > 0} loading={createReply.isPending || updateReply.isPending} loadingText="Salvando…">Salvar</Button></div>
         </form>
       </Modal>
 

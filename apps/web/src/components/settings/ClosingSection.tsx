@@ -90,7 +90,7 @@ function CloseMessageFields() {
       <Regra on={on} disabled={update.isPending}
         onToggle={() => update.mutateAsync({ closeMessageEnabled: !on }).then(() => toast.ok(!on ? 'O contato será avisado ao encerrar' : 'Encerramento sem aviso ao contato')).catch(toast.err)}
         titulo="Avisar o contato ao encerrar"
-        desc={on ? 'Ligado: a mensagem abaixo vai para o contato quando o atendente encerra (antes da pesquisa de satisfação, se houver). Não sai no encerramento interno nem no em massa.' : 'Desligado: o atendimento é encerrado sem mensagem ao cliente.'} />
+        desc={on ? 'Ligado: a mensagem abaixo vai para o contato quando o atendente encerra (antes da pesquisa de satisfação, se houver). Não sai no encerramento sem relatório nem no em massa.' : 'Desligado: o atendimento é encerrado sem mensagem ao cliente.'} />
       {on && (
         <div className="space-y-2">
           <label className="block space-y-1">
@@ -156,7 +156,7 @@ function OutcomeLabelsFields() {
 /** "Interno" não é um resultado: é o motivo `ignoreInReports`, que só aparece no encerramento interno */
 type ReasonKind = CloseReasonOutcome | 'internal';
 const REASON_KINDS: ReasonKind[] = ['lost', 'won', 'both', 'internal'];
-const kindLabel = (k: ReasonKind, labels: { won: string; lost: string }) => (k === 'won' || k === 'lost' ? labels[k] : k === 'both' ? 'Os dois' : 'Interno (fora dos relatórios)');
+const kindLabel = (k: ReasonKind, labels: { won: string; lost: string }) => (k === 'won' || k === 'lost' ? labels[k] : k === 'both' ? 'Os dois' : 'Não gerar relatório');
 const kindOf = (r: CloseReason): ReasonKind => (r.ignoreInReports ? 'internal' : r.outcome);
 const kindPatch = (k: ReasonKind) => (k === 'internal' ? { ignoreInReports: true } : { outcome: k, ignoreInReports: false });
 

@@ -166,6 +166,8 @@ export interface AttendanceRow {
   tags: { id: string; name: string; color: string }[];
   /** motivo do encerramento (lista da empresa) */
   closeReason: { id: string; name: string; color: string } | null;
+  /** observação livre do resultado `lost` */
+  closeNote: string | null;
   /** motivo em texto de encerramento antigo, sem cadastro */
   reason: string | null;
   /** etapa do Kanban em que o atendimento estava */

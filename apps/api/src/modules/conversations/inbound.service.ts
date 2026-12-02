@@ -89,7 +89,7 @@ export class InboundService {
 
   // ---------- inbound (worker) ----------
 
-  async ingestInbound(number: WhatsAppNumber, msg: InboundMessage): Promise<{ message: Message; conversation: Conversation; isNew: boolean; isNewContact: boolean; returningAfterClosed: boolean; hoursSinceLastMessage: number | null; fromMe?: boolean; /** confirmação na carência do encerramento: não reabriu e não aciona automação */ quiet?: boolean; /** resposta da pesquisa de satisfação: o processor manda o próximo passo */ survey?: SurveyClaim } | null> {
+  async ingestInbound(number: WhatsAppNumber, msg: InboundMessage): Promise<{ message: Message; conversation: Conversation; isNew: boolean; isNewContact: boolean; returningAfterClosed: boolean; hoursSinceLastMessage: number | null; fromMe?: boolean; /** confirmação na carência do encerramento: não reabriu e não aciona automação */ quiet?: boolean; /** contato isento: não aciona gatilho nem boas-vindas, mas a resposta vai ao fluxo que alguém iniciou nesta conversa (docs/contatos-isentos.md) */ exemptRunOnly?: boolean; /** resposta da pesquisa de satisfação: o processor manda o próximo passo */ survey?: SurveyClaim } | null> {
     // idempotência: o mesmo webhook pode chegar duas vezes. É também o que descarta o eco do
     // que o PAINEL enviou: aquela mensagem já está no banco com este externalId.
     // Por NÚMERO: quando um número nosso fala com outro, o WhatsApp usa o mesmo id nos dois
@@ -230,8 +230,9 @@ export class InboundService {
     this.gateway.emitMessage(number.tenantId, this.conversations.present(message));
     this.gateway.emitConversation(number.tenantId, conversation);
     // quieta: nada de fluxo, boas-vindas nem agenda — é só o "ok" de quem já foi atendido.
-    // Contato isento também não aciona automação, mas entra na fila (acima) como atendimento
-    return { message, conversation, isNew: decisao.acao === 'criar', isNewContact, returningAfterClosed: returningAfterClosed && !quieta && !isento, hoursSinceLastMessage, quiet: quieta || isento, ...(pesquisa && { survey: pesquisa }) };
+    // Contato isento também não aciona automação, mas entra na fila (acima) como atendimento.
+    // Exceção: fluxo que um atendente iniciou nesta conversa recebe a resposta (`exemptRunOnly`)
+    return { message, conversation, isNew: decisao.acao === 'criar', isNewContact, returningAfterClosed: returningAfterClosed && !quieta && !isento, hoursSinceLastMessage, quiet: quieta || isento, exemptRunOnly: isento && !quieta, ...(pesquisa && { survey: pesquisa }) };
   }
 
   /**

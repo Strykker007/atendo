@@ -8,7 +8,7 @@ import { io, type Socket } from 'socket.io-client';
 import { api, ApiError, onAccessToken } from '../api';
 import { useUI, type ConversationTab } from '../store';
 import { useReviewGate } from '../review-gate';
-import type { BillingCycle, ConversationStatus, PlanLimits, FlowDefinition, FlowTrigger, Permission, QuotedRef, MessageContent, SendLimits, DeletedMessageOriginal, TagKind } from '@atendo/shared';
+import type { BillingCycle, ConversationStatus, PlanLimits, FlowDefinition, FlowTrigger, Permission, QuotedRef, MessageContent, SendLimits, DeletedMessageOriginal, TagKind, ReplyField } from '@atendo/shared';
 import { ALL_PERMISSIONS } from '@atendo/shared';
 
 export interface Tag { id: string; name: string; color: string; /** transição = do atendimento (padrão); permanente = da pessoa (📌) */ kind?: TagKind; isKanban?: boolean; position?: number; /** aparece ao encerrar como "Comprou" */ showOnWon?: boolean; /** aparece ao encerrar como "Não comprou" */ showOnLost?: boolean; /** opostas diretas: marcar esta tira estas (nos dois sentidos) */ conflictIds?: string[] }
@@ -112,7 +112,7 @@ export type SendInput = ({ type: 'text'; text: string } | { type: 'text'; /** ch
   /** uma por envio (não por tentativa): a API devolve a mesma mensagem se a requisição repetir */
   idempotencyKey?: string;
 };
-export interface QuickReplyItem { id: string; title: string; body: string; mediaKey?: string | null; mediaType?: 'image' | 'audio' | 'video' | 'document' | null; mediaName?: string | null; mediaMime?: string | null; mediaUrl?: string | null }
+export interface QuickReplyItem { id: string; title: string; body: string; mediaKey?: string | null; mediaType?: 'image' | 'audio' | 'video' | 'document' | null; mediaName?: string | null; mediaMime?: string | null; mediaUrl?: string | null; /** campos para preencher (docs/respostas-rapidas.md#campos-para-preencher); vazio = resposta comum */ fields?: ReplyField[] | null; /** pede foto/arquivo na hora do envio */ askMedia?: boolean }
 export interface Folder { id: string; name: string; replies: QuickReplyItem[] }
 
 export const useNumbers = () => useQuery({ queryKey: ['numbers'], queryFn: () => api<NumberItem[]>('/numbers') });
@@ -660,7 +660,7 @@ export const mediaTypeOf = (mime: string): 'image' | 'audio' | 'video' | 'docume
 export const useSetStatus = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; status: ConversationStatus; outcome?: ConversationOutcome; value?: number; tagIds?: string[]; products?: string; items?: { description: string; value: number }[]; notes?: string; flowId?: string | null; surveyId?: string | null; closeReasonId?: string; internal?: boolean }) => api(`/conversations/${id}/status`, { method: 'PATCH', body: JSON.stringify(body) }),
+    mutationFn: ({ id, ...body }: { id: string; status: ConversationStatus; outcome?: ConversationOutcome; value?: number; tagIds?: string[]; products?: string; items?: { description: string; value: number }[]; notes?: string; closeNote?: string; flowId?: string | null; surveyId?: string | null; closeReasonId?: string; internal?: boolean }) => api(`/conversations/${id}/status`, { method: 'PATCH', body: JSON.stringify(body) }),
     onSuccess: (_, v) => {
       // sai na hora das listas de outro status (sem esperar o refetch) e a aberta já vê o novo status
       for (const [key] of qc.getQueriesData<Conversation[]>({ queryKey: ['conversations'] })) {
@@ -758,6 +758,8 @@ export interface ConversationEvent {
   outcome: ConversationOutcome | null;
   outcomeValue: string | null;
   reason: string | null;
+  /** observação livre do resultado `lost` */
+  closeNote?: string | null;
   /** encerramento com resultado feito por fluxo: nome do fluxo; o `actor` é o dono que levou o crédito */
   viaFlow?: string | null;
   createdAt: string;
