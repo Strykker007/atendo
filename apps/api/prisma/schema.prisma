@@ -780,6 +780,8 @@ model WhatsAppNumber {
   id       String           @id @default(uuid())
   tenantId String
   phone    String // E.164
+  /// @lid do próprio número no WhatsApp (aprendido em mensagem digitada no celular num grupo): é como as menções em grupo chegam (docs/grupos.md#menções)
+  waLid    String?
   label    String
   /// Cor do canal: diferencia de relance, na lista e no chat, por qual número a conversa entrou
   color    String @default("#64748b")
@@ -1550,6 +1552,8 @@ model Message {
   /// então sem isto ninguém saberia de quem é cada mensagem (docs/grupos.md#grupos-nas-conversas)
   senderName     String?
   senderPhone    String?
+  /// grupo: a mensagem menciona o número da conversa com @ (docs/grupos.md#menções) — botão "@" do chat
+  mentionsMe     Boolean  @default(false)
   /// Nota interna (cadeado): só a equipe vê, nunca vai ao WhatsApp nem conta no uso
   internal       Boolean          @default(false)
   /// Veio do histórico guardado no provider, anterior à conversa existir no painel

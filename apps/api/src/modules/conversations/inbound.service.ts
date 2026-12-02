@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { mencionaONumero } from './mentions';
 import { Prisma } from '@prisma/client';
 import type { Conversation, Message, WhatsAppNumber } from '@prisma/client';
 import type { InboundMessage } from '@atendo/shared';
@@ -170,6 +171,8 @@ export class InboundService {
         ...this.support.conteudo(msg),
         senderName: msg.group?.senderName,
         senderPhone: msg.group?.senderPhone,
+        // grupo: alguém marcou o número com @ — botão "@" do chat (docs/grupos.md#menções)
+        mentionsMe: mencionaONumero(msg.mentions, number),
         externalId: msg.externalId,
         quotedId: msg.quotedExternalId,
         quotedMessageId: await this.support.resolveQuoted(number.id, msg.quotedExternalId),
@@ -232,6 +235,12 @@ export class InboundService {
    * robô respondendo ao dono do número.
    */
   private async ingestFromDevice(number: WhatsAppNumber, msg: InboundMessage) {
+    // digitada no celular num grupo: é o único lugar onde o WhatsApp revela o @lid do próprio
+    // número, e as menções em grupo chegam por @lid (docs/grupos.md#menções)
+    if (msg.ownLid && msg.ownLid !== number.waLid) {
+      await this.prisma.whatsAppNumber.update({ where: { id: number.id }, data: { waLid: msg.ownLid } }).catch(() => undefined);
+      number.waLid = msg.ownLid;
+    }
     // sem pushName: o desta mensagem é de quem a enviou (o dono do número), não do contato.
     // Nome só da agenda; senão chega na primeira mensagem que o contato mandar.
     const contact = await this.contacts.findContact(number.tenantId, msg.from)

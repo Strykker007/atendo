@@ -239,6 +239,31 @@ A rota `POST /conversations/:id/read` existia desde o começo e **ninguém a cha
 
 O socket do tempo real era criado num `useEffect` que desistia quando ainda não havia token — e o token chega depois, de uma chamada de refresh. Quando a corrida dava errado, o socket **nunca** era criado e o painel só recebia mensagem nova depois de um F5. `setAccessToken` agora avisa quem estiver esperando (`onAccessToken`), e o efeito refaz a conexão quando o token aparece.
 
+### Abrir onde começam as não lidas
+
+Como no WhatsApp: com não lidas, a conversa abre na faixa **"N mensagens não lidas"**, com a
+primeira não lida logo abaixo. Sem não lidas, abre no fim, como antes (02/12/2026).
+
+| Regra | Onde |
+|---|---|
+| O número vem do `unreadCount` da lista (ou do cartão do Kanban), lido **na renderização em que a conversa abre**, antes do "abriu = leu" zerar. Fica congelado até trocar de conversa, e a faixa também | `useNaoLidas` |
+| Conta como não lida o que o servidor conta: recebida (`direction: 'in'`), sem nota interna nem aviso de grupo (`type: 'system'`) | `useNaoLidas` |
+| Não lidas além da primeira página (50): busca as anteriores até achar a primeira, no máximo 6 páginas (300 mensagens). Passando disso, a faixa vai na mais antiga carregada. A tela só se posiciona depois de achar | `useNaoLidas`, `useLayoutEffect` do `ChatPane` |
+| Abrindo na faixa, o chat **não** fica colado no fim: mensagem nova não arrasta a pessoa para baixo | `ChatPane` (`noFim`) |
+
+### Botões de ir ao fim e de menção
+
+No canto de baixo da área das mensagens, numa faixa `sticky bottom-0` de altura zero (mesmo truque
+do selo do dia), aparecem dois botões (`ChatJumpButtons`, estado em `useChatJumps`):
+
+- **Seta para baixo**: aparece quando a pessoa está a mais de 150 px do fim. Leva ao fim com
+  rolagem suave e volta a acompanhar as mensagens novas. O número é quanta mensagem **recebida**
+  chegou enquanto ela estava lá em cima; zera ao chegar no fim.
+- **"@"**: só em grupo. Aparece quando há mensagem que menciona **o número da conversa** com @
+  (`mentionsMe`, [Grupos → Menções](grupos.md#menções)) entre as não lidas ao abrir ou chegada
+  depois, e que ainda não passou pela tela. Cada clique vai à próxima (centraliza e destaca, como
+  a citação). A que passou pela tela ao rolar some da conta.
+
 ## Recolher os dois painéis
 
 O menu da esquerda e o painel da direita recolhem pelo **próprio topo**, cada um com o botão na sua borda interna — quem quer mais espaço para a conversa fecha de onde está olhando.

@@ -88,6 +88,8 @@ export interface Message {
   noteReceipts?: { userId: string; userName: string; readAt: string | null }[];
   /** recebida num grupo: quem escreveu (docs/grupos.md#grupos-nas-conversas) */
   senderName?: string | null; senderPhone?: string | null;
+  /** grupo: menciona o número da conversa com @ (docs/grupos.md#menções) */
+  mentionsMe?: boolean;
   /** botões, lista, localização ou contato; o corpo continua em `text` */
   content?: MessageContent | null;
   /** encaminhada (pelo contato ou pelo atendente); score ≥ 5 = "com frequência" */

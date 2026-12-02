@@ -83,6 +83,20 @@ mensagens dele passam a chegar ao painel. Independente da marcação de transmis
 | Grupo não entra na exportação de contatos nem no público de transmissão por contato (`not ct."isGroup"`) — para transmissão, grupo só entra pelos autorizados | `contacts.module.ts`, `segmentation.service.ts` |
 | Histórico anterior (sync) não é importado para grupo | `ehMensagemDeConversa` (`evolution.provider.ts`) |
 
+### Menções
+
+Quando alguém marca **o número da conversa** com @ num grupo, a mensagem ganha `mentionsMe = true`,
+e o chat mostra o botão "@", que leva até ela ([Frontend → Botões de ir ao fim e de menção](08-frontend.md#botões-de-ir-ao-fim-e-de-menção)).
+
+| Regra | Onde |
+|---|---|
+| A Evolution manda os mencionados em `contextInfo.mentionedJid`: dentro do tipo da mensagem (`extendedTextMessage`, `imageMessage`…) ou, em texto puro, no topo do webhook. Vira `InboundMessage.mentions` | `mencionados` (`evolution.provider.ts`) |
+| O WhatsApp está migrando todos para o **LID**: a menção chega como `193716698529990@lid`, não como telefone. Grupo antigo ainda manda `<telefone>@s.whatsapp.net` | — |
+| O LID do próprio número só aparece numa mensagem **digitada no celular** dentro de um grupo (`key.participant`). A entrada guarda em `whatsapp_numbers.waLid` (`InboundMessage.ownLid`) | `lidDoJid` (provider), `ingestFromDevice` |
+| `mentionsMe`: algum mencionado é o telefone do número (com e sem o nono dígito) ou o `waLid`. Sem `waLid` aprendido, menção por @lid **não** marca (não chuta) | `mencionaONumero` (`conversations/mentions.ts`) |
+| Mensagem que chegou antes desta regra (02/12/2026) fica `mentionsMe = false`: o botão "@" vale para o que chegar daqui em diante | migration `20270303000000_group_mentions` |
+| Ainda falta: no texto, a menção aparece como `@193716698529990` (o WhatsApp troca pelo nome; aqui ainda não) | — |
+
 ### Avisos do grupo
 
 Quem entrou, saiu, foi adicionado, removido ou virou admin aparece como uma **linha no meio da
