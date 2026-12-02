@@ -3,6 +3,17 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.29.0 — 2026-12-02
+
+- docs(produção): subida em dois deploys para o rollback desfazer só a refatoração
+- chore(produção): rollback rápido sem build e operações do Vida Urbana
+- feat(números): editar nome e telefone do número
+- fix(conversa): selo flutuante do dia com o texto dentro do balão
+- fix(fluxos): contato isento responde ao fluxo que o atendente iniciou
+- feat(respostas rápidas): modelos com campos para preencher na hora do envio
+- feat(encerramento): observação livre no resultado negativo (lost)
+- feat(encerramento): "Atendimento interno" passa a se chamar "Não gerar relatório" na tela
+
 ## 1.28.1 — 2026-12-01
 
 - feat(transmissões): filtro por motivo do último atendimento; consulta do último encerramento sem subconsulta por contato
