@@ -3,6 +3,12 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.30.1 — 2026-12-02
+
+- fix(fluxos): desativar encerra as conversas que estão dentro do fluxo
+- fix(contatos): agenda de número reservado não nomeia contato da conta
+- feat(chat): abrir nas não lidas, botão de ir ao fim e botão "@" de menção
+
 ## 1.30.0 — 2026-12-02
 
 - docs(produção): subida em dois deploys para o rollback desfazer só a refatoração
