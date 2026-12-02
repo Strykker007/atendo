@@ -15,6 +15,16 @@ export interface InboundMessage {
    */
   group?: { senderPhone?: string; senderName?: string };
   /**
+   * Grupo: quem foi mencionado com @ (jids `…@lid` ou `<telefone>@s.whatsapp.net`). A entrada
+   * marca `mentionsMe` quando um deles é o próprio número (docs/grupos.md#menções).
+   */
+  mentions?: string[];
+  /**
+   * Grupo, mensagem nossa digitada no celular: o @lid do próprio número. O WhatsApp não informa
+   * o @lid do número de outro jeito, e as menções em grupo chegam por @lid.
+   */
+  ownLid?: string;
+  /**
    * Mensagem que SAIU do número do cliente. Acontece quando ele responde pelo celular em vez
    * do painel — o WhatsApp manda o mesmo evento, com esta marca. Precisa entrar no histórico,
    * senão o painel mostra só metade da conversa.

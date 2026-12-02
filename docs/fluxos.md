@@ -228,6 +228,21 @@ Dados: `{ flowId }` (`flowName` só no arquivo exportado). Sem saída: o fluxo a
 - **Exportar/importar**: `flowId` sai (vira `flowName`), card marcado *Reconfigurar*; a validação aceita o card sem destino enquanto marcado. Duplicar no mesmo cliente mantém o destino.
 
 
+## Desativar
+
+Desativar um fluxo (botão na lista, em massa ou pelo editor) faz duas coisas:
+
+- **não começa mais**: gatilho, faixa de horário, fluxo padrão e o menu "iniciar fluxo" do chat
+  deixam de usá-lo (`start` recusa fluxo inativo);
+- **encerra quem está dentro** (desde 02/12/2026): todo run rodando, esperando resposta ou pausado
+  desse fluxo vira `stopped` com o motivo *"fluxo desativado"*, e a conversa perde a marca de
+  fluxo em andamento. Jobs já agendados (Aguardar, tempo limite) não fazem nada, porque só avançam
+  run em `waiting`. A resposta traz `stoppedRuns`, e a tela avisa quantas conversas saíram do fluxo.
+
+Antes, desativar só impedia de começar. Quem já estava no menu continuava recebendo "Não entendi…"
+do robô. Foi o caso do ID Vida Urbana em 02/12/2026: 8 runs, um deles parado desde 12/11
+(`FlowEngineService.stopRunsOfFlows`, chamado por `FlowsService.update` e `setActiveBatch`).
+
 ## Pausar o robô na conversa
 
 Tarefa 1.5, refeita: o fluxo **congela** em vez de ser interrompido. O atendente desliga a automação **só na conversa aberta**; os outros contatos seguem com o robô normal.

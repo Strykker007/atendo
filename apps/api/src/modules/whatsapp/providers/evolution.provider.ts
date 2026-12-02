@@ -785,6 +785,8 @@ export class EvolutionProvider implements WhatsAppProvider {
       // grupo: o pushName é de quem escreveu, não o nome do grupo
       contactName: m.key.fromMe || grupo ? undefined : m.pushName,
       ...(grupo && !m.key.fromMe && { group: remetenteDoGrupo(m) }),
+      ...(grupo && mencionados(msg, m.contextInfo).length && { mentions: mencionados(msg, m.contextInfo) }),
+      ...(grupo && m.key.fromMe && lidDoJid(m.key.participant) && { ownLid: lidDoJid(m.key.participant) }),
       type: lido.type,
       text: lido.text,
       media: lido.media ? { ...lido.media, providerMediaId: m.key.id } : undefined,
@@ -924,6 +926,22 @@ export function remetenteDoGrupo(m: any): { senderPhone?: string; senderName?: s
   const pn = jids.find((j) => j.endsWith('@s.whatsapp.net'));
   const nome = typeof m?.pushName === 'string' ? m.pushName.trim() : '';
   return { senderPhone: pn ? pn.replace(/@.*$/, '').split(':')[0] : undefined, senderName: nome || undefined };
+}
+
+/** `1234…@lid` (sem o `:device`), ou undefined se não for @lid. */
+export function lidDoJid(v: unknown): string | undefined {
+  if (typeof v !== 'string' || !v.endsWith('@lid')) return undefined;
+  return `${v.replace(/@.*$/, '').split(':')[0]}@lid`;
+}
+
+/**
+ * Jids mencionados com @ (docs/grupos.md#menções). O `contextInfo.mentionedJid` fica dentro do
+ * tipo da mensagem (`extendedTextMessage`, `imageMessage`…) ou, em texto puro, no topo do webhook.
+ */
+export function mencionados(msg: any, topo?: any): string[] {
+  const fontes = [topo, ...Object.values(msg ?? {}).map((v: any) => v?.contextInfo)];
+  const jids = fontes.flatMap((c: any) => (Array.isArray(c?.mentionedJid) ? c.mentionedJid : [])).filter((j: unknown): j is string => typeof j === 'string');
+  return [...new Set(jids)];
 }
 
 const GROUP_ACTIONS = new Set(['add', 'remove', 'promote', 'demote']);

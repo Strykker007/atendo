@@ -464,6 +464,13 @@ A regra fica em `conversations/contact-name.ts` (`pushNameTrocaNome`, `nomeDaAge
 - se o contato já mandou mensagem com exatamente esse pushName, é pushName → ignorado (o caminho das mensagens cuida);
 - senão é agenda: grava em **`phonebook_entries`** (agenda do número: `numberId` + telefone + nome) e, se a pessoa já é contato, aplica a ela como `agenda`;
 - **não cria contato** — a agenda tem milhares de pessoas e não aparece no painel.
+- **número reservado não nomeia contato** (02/12/2026). Exemplo: o celular pessoal do dono, conectado
+  para ele atender. A agenda fica guardada só naquele número, mas não renomeia o contato
+  (`applyContactName`) nem dá nome a contato novo (`createContact` ignora `phonebook_entries` de
+  número reservado). O contato é **um só na conta**: o nome que o dono salvou no celular dele aparecia
+  para quem atende pela Portaria. Nas conversas do próprio número reservado, o contato fica com o
+  nome de perfil do WhatsApp. Os nomes que vazaram antes disso são desfeitos por
+  `scripts/prod/ops/2026-12-02-agenda-reservada-nomes.sql`.
 
 **A Evolution guarda UM nome por contato** e o sobrescreve com o nome de perfil do WhatsApp quando a pessoa manda mensagem — o nome da agenda some de lá. `phonebook_entries` é a nossa cópia e não pode seguir essa troca:
 

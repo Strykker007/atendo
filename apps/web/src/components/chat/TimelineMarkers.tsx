@@ -154,3 +154,16 @@ export function TicketsDaConversa({ tickets }: { tickets: ConversationTicket[] }
     </div>
   );
 }
+
+/** "N mensagens não lidas": onde a conversa abre (docs/08-frontend.md#não-lidas). */
+export function SeparadorNaoLidas({ n }: { n: number }) {
+  return (
+    <div id="nao-lidas" className="flex items-center gap-3 py-2 select-none">
+      <span className="h-px flex-1 bg-accent/30" />
+      <span className="text-[10.5px] font-semibold uppercase tracking-wider text-accent-ink bg-accent-soft rounded-full px-2.5 py-0.5 shadow-sm">
+        {n === 1 ? '1 mensagem não lida' : `${n} mensagens não lidas`}
+      </span>
+      <span className="h-px flex-1 bg-accent/30" />
+    </div>
+  );
+}

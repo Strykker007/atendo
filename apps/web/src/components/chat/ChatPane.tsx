@@ -34,10 +34,13 @@ import { useMinuto } from './ConversationList';
 import { formatPhone } from '@/components/ui/PhoneInput';
 import { AbasDoEnvio, ColdContactNotice } from './ChatPaneParts';
 import { Bubble } from './MessageBubble';
-import { MarcoDeAtendimento, SeparadorDeDia, SeparadorDeNumero, TypingBubble, mudouODia, rotuloDoDia } from './TimelineMarkers';
+import { MarcoDeAtendimento, SeparadorDeDia, SeparadorDeNumero, SeparadorNaoLidas, TypingBubble, mudouODia, rotuloDoDia } from './TimelineMarkers';
 import { resumoDaMensagem } from './message-utils';
 import { useInternalNoteDraft } from './useInternalNoteDraft';
 import { useJumpToMessage } from './useJumpToMessage';
+import { useNaoLidas } from './useNaoLidas';
+import { ChatJumpButtons } from './ChatJumpButtons';
+import { useChatJumps } from './useChatJumps';
 import { useConversationTicketsState } from './useConversationTicketsState';
 import { useComposerAttachment } from './useComposerAttachment';
 import { ChatHeader } from './ChatHeader';
@@ -195,6 +198,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   }, [mensagens, conv?.channelChangedAt]);
   const { abrirTicket, podeAbrirTicket, setTicketDe, ticketDe, ticketOpts, ticketsDaConversa, ticketsPorMensagem } = useConversationTicketsState({ conv, conversationId });
   useJumpToMessage({ conversationId, mensagens, messages });
+  // abrir onde começam as não lidas + botões "fim" e "@" (docs/08-frontend.md#abrir-onde-começam-as-não-lidas)
+  const naoLidas = useNaoLidas({ conversationId, conv, mensagens, messages });
   // cada encerramento fecha um atendimento: vira divisória entre as mensagens, para saber onde um
   // termina e o próximo começa (a mesma janela que a auditoria de Relatórios usa)
   const eventos = useConversationEvents(conversationId ?? null);
@@ -298,6 +303,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   const ultimaMsg = useRef<string | undefined>(undefined);
   /** até quando há uma rolagem suave em curso; o ResizeObserver acompanha suave nesse intervalo */
   const suaveAte = useRef(0);
+  const saltos = useChatJumps({ conversationId, mensagens, desde: naoLidas.desde, rolagemRef, noFim, suaveAte });
   /**
    * O container de rolagem só existe com a conversa carregada (ver o `if (!conv)` abaixo), e
    * conversa e mensagens são consultas separadas. Se as mensagens chegam primeiro, os efeitos
@@ -452,10 +458,19 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
       noFim.current = true;
       alturaAntes.current = 0;
       if (!mensagens.length) return; // ainda carregando: rola quando as mensagens chegarem
+      if (naoLidas.carregando) return; // buscando páginas até a primeira não lida
       conversaAberta.current = conversationId;
       ultimaMsg.current = ultima;
-      el.scrollTop = el.scrollHeight;
+      // com não lidas, abre na faixa "N mensagens não lidas" (como no WhatsApp); senão, no fim
+      const faixa = naoLidas.primeiraId ? document.getElementById('nao-lidas') : null;
+      if (faixa) {
+        el.scrollTop = faixa.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8;
+        noFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < 150;
+      } else {
+        el.scrollTop = el.scrollHeight;
+      }
       ultimaPosicao.current = el.scrollTop;
+      saltos.setLongeDoFim(!noFim.current);
       return;
     }
     if (alturaAntes.current) {
@@ -465,14 +480,18 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
     }
     const chegouNova = ultima !== ultimaMsg.current;
     ultimaMsg.current = ultima;
-    if (!noFim.current) return;
+    if (!noFim.current) {
+      if (chegouNova) saltos.chegouLonge(mensagens[mensagens.length - 1]);
+      return;
+    }
     if (chegouNova) {
       suaveAte.current = performance.now() + 500;
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     } else {
       el.scrollTop = el.scrollHeight;
     }
-  }, [conversationId, mensagens, temContainer]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- naoLidas: só o "ainda buscando" decide
+  }, [conversationId, mensagens, temContainer, naoLidas.carregando]);
 
   // o balão de "digitando" entra no fim da lista: acompanha se a pessoa já estava lá
   useLayoutEffect(() => {
@@ -490,6 +509,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
     // solta o chat do fim: uma imagem que carrega entre o `scrollTop = scrollHeight` e este
     // evento aumenta a distância até o fim e, antes, desligava o acompanhamento.
     noFim.current = subiu ? pertoDoFim : noFim.current || pertoDoFim;
+    saltos.aoRolar(el, pertoDoFim);
     marcarDiaNoTopo(el);
     // perto do topo = a pessoa está indo para trás na conversa: busca a página anterior
     if (el.scrollTop > 160 || !messages.hasNextPage || messages.isFetchingNextPage) return;
@@ -745,10 +765,11 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
             ))}
           </div>
         )}
-        {mensagens.map((m, i) => <Fragment key={m.id}>{encerradosAntes(mensagens[i - 1], m).map((e) => <MarcoDeAtendimento key={e.id} e={e} seguinte {...marcoFeedback(e)} />)}{mudouODia(mensagens[i - 1], m) && <SeparadorDeDia data={m.createdAt} />}{trocasDeNumero.has(m.id) && <SeparadorDeNumero label={nomeDoNumero.get(trocasDeNumero.get(m.id)!) ?? 'outro número'} recebida={m.direction === 'in'} />}<Bubble m={m} canResend={!numberOffline} onVerMidia={setVendoMidia} onResponder={setRespondendo} onEncaminhar={setEncaminhando} onApagar={podeApagar(m) ? setApagando : undefined} onEditar={podeEditar(m) ? setEditando : undefined} onNaoLida={naoLidaDaqui} onTicket={podeAbrirTicket ? abrirTicket : undefined} ticketsDaqui={ticketsPorMensagem.get(m.id)} podeVerApagada={podeVerApagada} citada={m.quotedId ? mensagens.find((x) => x.externalId === m.quotedId) : undefined} contato={nomeContato} /></Fragment>)}
+        {mensagens.map((m, i) => <Fragment key={m.id}>{encerradosAntes(mensagens[i - 1], m).map((e) => <MarcoDeAtendimento key={e.id} e={e} seguinte {...marcoFeedback(e)} />)}{mudouODia(mensagens[i - 1], m) && <SeparadorDeDia data={m.createdAt} />}{m.id === naoLidas.primeiraId && <SeparadorNaoLidas n={naoLidas.qtd} />}{trocasDeNumero.has(m.id) && <SeparadorDeNumero label={nomeDoNumero.get(trocasDeNumero.get(m.id)!) ?? 'outro número'} recebida={m.direction === 'in'} />}<Bubble m={m} canResend={!numberOffline} onVerMidia={setVendoMidia} onResponder={setRespondendo} onEncaminhar={setEncaminhando} onApagar={podeApagar(m) ? setApagando : undefined} onEditar={podeEditar(m) ? setEditando : undefined} onNaoLida={naoLidaDaqui} onTicket={podeAbrirTicket ? abrirTicket : undefined} ticketsDaqui={ticketsPorMensagem.get(m.id)} podeVerApagada={podeVerApagada} citada={m.quotedId ? mensagens.find((x) => x.externalId === m.quotedId) : undefined} contato={nomeContato} /></Fragment>)}
         {ultima && encerramentos.filter((e) => e.createdAt > ultima.createdAt).map((e) => <MarcoDeAtendimento key={e.id} e={e} {...marcoFeedback(e)} />)}
         {typing && <TypingBubble recording={typing.state === 'recording'} />}
         <div ref={bottomRef} />
+        <ChatJumpButtons longeDoFim={saltos.longeDoFim} novas={saltos.novas} mencoes={saltos.mencoes} onFim={saltos.irParaFim} onMencao={saltos.irParaMencao} />
       </div>
 
       
