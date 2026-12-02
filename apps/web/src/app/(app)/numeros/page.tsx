@@ -1,12 +1,12 @@
 'use client';
 import { useState } from 'react';
-import { Plus, QrCode, ArrowLeftRight, RefreshCw, Trash2, Power, ShieldCheck, Smartphone, BookUser, Unplug, RotateCw, Lock } from 'lucide-react';
+import { Plus, QrCode, ArrowLeftRight, RefreshCw, Trash2, Power, ShieldCheck, Smartphone, BookUser, Unplug, RotateCw, Lock, Pencil } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui/Toast';
 import { useCan, useDepartments, useMe, useNumbers, useConnectNumber, useUpdateNumber, useDeleteNumber, useDisconnectNumber, useRestartNumber, useUsage, useSyncPhonebook, type NumberItem } from '@/lib/hooks';
 import { Button } from '@/components/ui/Button';
 import { SkeletonCards } from '@/components/ui/Skeleton';
-import { CreateNumberModal, SwitchProviderModal } from '@/components/numbers/NumberDialogs';
+import { CreateNumberModal, SwitchProviderModal, EditNumberModal } from '@/components/numbers/NumberDialogs';
 import { SendingCard } from '@/components/numbers/SendingCard';
 import { MetaBusinessLine } from '@/components/numbers/MetaBusinessLine';
 import { MetaRegistrationNotice } from '@/components/numbers/MetaRegistrationNotice';
@@ -46,6 +46,7 @@ export default function NumerosPage() {
   const restart = useRestartNumber();
   const [creating, setCreating] = useState(false);
   const [switching, setSwitching] = useState<NumberItem | null>(null);
+  const [editing, setEditing] = useState<NumberItem | null>(null);
   const [qr, setQr] = useState<{ id: string; initial?: string } | null>(null);
   const [deleting, setDeleting] = useState<NumberItem | null>(null);
   const [disconnecting, setDisconnecting] = useState<NumberItem | null>(null);
@@ -254,6 +255,7 @@ export default function NumerosPage() {
                     {n.provider === 'evolution' && n.status === 'connected' && (
                       <Button size="sm" variant="ghost" icon={<Unplug size={14} />} title="Encerra a sessão do WhatsApp; o número e as conversas ficam" onClick={() => setDisconnecting(n)} disabled={busyId === n.id}>Desconectar</Button>
                     )}
+                    <Button size="sm" variant="ghost" icon={<Pencil size={14} />} onClick={() => setEditing(n)} disabled={busyId === n.id}>Editar</Button>
                     <Button size="sm" variant="ghost" icon={<ArrowLeftRight size={14} />} onClick={() => setSwitching(n)} disabled={busyId === n.id}>{n.provider === 'meta' ? 'Credenciais' : 'Trocar provider'}</Button>
                     <Button size="sm" variant="ghost" icon={<Power size={14} />} onClick={() => toggleActive(n)} loading={busyId === n.id && update.isPending}>{n.isActive ? 'Desativar' : 'Ativar'}</Button>
                     <Button size="sm" variant="subtle" icon={<Trash2 size={14} />} onClick={() => setDeleting(n)} disabled={busyId === n.id}>Excluir</Button>
@@ -267,6 +269,7 @@ export default function NumerosPage() {
 
       <CreateNumberModal open={creating} onClose={() => setCreating(false)} onDone={afterConnect} />
       <SwitchProviderModal number={switching} onClose={() => setSwitching(null)} onDone={afterConnect} />
+      <EditNumberModal number={editing} onClose={() => setEditing(null)} />
       <QrModal numberId={qr?.id ?? null} initialQr={qr?.initial} onClose={() => setQr(null)} />
       {pausado && (
         <Modal open onClose={() => setPausado(null)} title="Reconectar o número" width="max-w-xl">

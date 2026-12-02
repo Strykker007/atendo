@@ -265,6 +265,23 @@ Na UI: chip laranja "Anúncio" na lista e no cabeçalho (com o título e link pa
 
 `ctwa_clid` fica guardado para, no futuro, enviar conversões de volta ao Ads Manager (Conversions API).
 
+## Editar nome e telefone
+
+Botão **Editar** no cartão do número (tela Números, quem tem `numbers.manage` e gerencia o número):
+nome e telefone, pelo `PATCH /numbers/:id { label, phone }`.
+
+- **Telefone só no QR Code.** Na API oficial o telefone é o que a Meta informa no cadastro: o campo
+  aparece travado e a API recusa (400).
+- No QR Code o telefone digitado no cadastro não é usado para conectar (quem manda é o celular que lê
+  o QR), e ao conectar o `connection.update` traz o `wuid` e o telefone real é gravado por cima
+  (`numberConnectionChanged`). A edição serve para corrigir antes disso ou quando o evento não trouxe
+  o telefone. O telefone importa para a isenção automática dos números da própria conta
+  ([Contatos isentos](contatos-isentos.md)) e para reconhecer o número ao recadastrar.
+- Conferido **com e sem o nono dígito** contra os outros números da conta, **inclusive excluídos**
+  (`@@unique([tenantId, phone])`): outro número ativo → 409 com o nome dele; excluído → 409 pedindo
+  para recadastrar em "Novo número", que traz o excluído de volta com o histórico.
+- Não mexe no `externalId`/`instanceName` da Evolution nem na sessão: o número continua conectado.
+
 ## Adicionando um terceiro provider
 
 1. Crie `providers/<nome>.provider.ts` implementando `WhatsAppProvider`.

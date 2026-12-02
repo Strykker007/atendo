@@ -96,7 +96,7 @@ export const useUpdateNumber = () => {
   return useMutation({
     // reservar muda quem enxerga quais conversas: listas e contadores recarregam
     onSettled: (_d, _e, v) => { if (v.defaultDepartmentId !== undefined) qc.invalidateQueries({ queryKey: ['departments'] }); if (v.reserved !== undefined || v.defaultDepartmentId !== undefined || v.attendanceMode !== undefined) { qc.invalidateQueries({ queryKey: ['conversations'] }); qc.invalidateQueries({ queryKey: ['agents'] }); } },
-    mutationFn: ({ id, ...body }: { id: string; label?: string; color?: string; isActive?: boolean; reserved?: boolean; attendanceMode?: NumberAttendanceMode; defaultDepartmentId?: string | null; sendDelay?: SendDelayProfile; sendDailyLimit?: number; campaignDailyLimit?: number; endWarmup?: boolean; sendLimits?: Partial<SendLimits> | null; infraCostMonth?: number }) => api(`/numbers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    mutationFn: ({ id, ...body }: { id: string; label?: string; phone?: string; color?: string; isActive?: boolean; reserved?: boolean; attendanceMode?: NumberAttendanceMode; defaultDepartmentId?: string | null; sendDelay?: SendDelayProfile; sendDailyLimit?: number; campaignDailyLimit?: number; endWarmup?: boolean; sendLimits?: Partial<SendLimits> | null; infraCostMonth?: number }) => api(`/numbers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
     onSuccess: invalidateNumbers(qc),
   });
 };
