@@ -5,11 +5,11 @@ import type { Queue } from 'bullmq';
 // mammoth é `export =` e o projeto não liga esModuleInterop
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- forma TS de importar `export =`
 import mammoth = require('mammoth');
-import { KNOWLEDGE_MAX_CHARS, KNOWLEDGE_MAX_DOCS, type AgentKnowledgeDoc, type KnowledgeHit } from '@atendo/shared';
+import { KNOWLEDGE_FULL_MAX_CHARS, KNOWLEDGE_MAX_CHARS, KNOWLEDGE_MAX_DOCS, type AgentKnowledgeDoc, type KnowledgeHit } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AppLogger } from '../../common/observability/app-logger';
 import { AiUsageService } from './ai-usage.service';
-import { HITS_MAX_CHARS, HITS_TOP, chunkText, dot, fold, fuse, keywordQuery, packVector, searchableOf, unpackVector } from './knowledge-text';
+import { HITS_MAX_CHARS, HITS_TOP, chunkText, dot, fold, fuse, keywordTerms, packVector, searchableOf, selectiveTerms, unpackVector } from './knowledge-text';
 import { embed, embedCostUsd, embedJobBatch, embedModel, embeddingsOn } from './providers/embeddings';
 
 export const QUEUE_AI_KNOWLEDGE = 'ai';
@@ -133,24 +133,17 @@ export class KnowledgeService {
 
   /**
    * Os trechos mais úteis para a pergunta: busca por palavra (Postgres, português) + por
-   * significado (embeddings, comparados aqui), juntas por posição. Falha no embedding da
-   * pergunta não derruba: fica só a busca por palavra.
+   * significado (embeddings, comparados aqui), juntas por posição. `extra` = a pergunta reescrita
+   * com os termos do documento (`AiAgentsService.expandQuery`): entra nas duas buscas. Falha no
+   * embedding não derruba: fica só a busca por palavra.
    */
-  async search(tenantId: string, agentId: string, question: string, top = HITS_TOP): Promise<KnowledgeHit[]> {
+  async search(tenantId: string, agentId: string, question: string, opts: { extra?: string; top?: number } = {}): Promise<KnowledgeHit[]> {
     const q = question.trim().slice(0, 1000);
     if (!q) return [];
-    const tsq = keywordQuery(q);
-    const [keyword, semantic] = await Promise.all([
-      tsq
-        ? this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
-            SELECT id FROM ai_knowledge_chunks
-            WHERE "tenantId" = ${tenantId} AND "agentId" = ${agentId} AND tsv @@ to_tsquery('portuguese', ${tsq})
-            ORDER BY ts_rank_cd(tsv, to_tsquery('portuguese', ${tsq})) DESC
-            LIMIT ${CANDIDATES}`)
-        : Promise.resolve([]),
-      this.semantic(tenantId, agentId, q),
-    ]);
-    const ranked = fuse(keyword.map((r) => r.id), semantic).slice(0, top * 2);
+    const extra = opts.extra?.trim().slice(0, 300) || '';
+    const top = opts.top ?? HITS_TOP;
+    const [keyword, semantic] = await Promise.all([this.keyword(tenantId, agentId, extra ? `${q}\n${extra}` : q), this.semantic(tenantId, agentId, extra ? [q, extra] : [q])]);
+    const ranked = fuse(keyword, semantic).slice(0, top * 2);
     if (!ranked.length) return [];
     const rows = await this.prisma.aiKnowledgeChunk.findMany({
       where: { id: { in: ranked.map((r) => r.id) }, tenantId },
@@ -169,26 +162,63 @@ export class KnowledgeService {
     return hits;
   }
 
-  /** Ids dos trechos mais parecidos com a pergunta (vazio se a busca por significado está desligada ou falhou). */
-  private async semantic(tenantId: string, agentId: string, q: string): Promise<string[]> {
+  /**
+   * Busca por palavra: só os termos que distinguem (ver `selectiveTerms`). Uma consulta conta em
+   * quantos trechos cada termo aparece; outra busca com os que sobraram.
+   */
+  private async keyword(tenantId: string, agentId: string, text: string): Promise<string[]> {
+    const terms = keywordTerms(text, 24);
+    if (!terms.length) return [];
+    const counts = await this.prisma.$queryRaw<Record<string, number>[]>(Prisma.sql`
+      SELECT count(*)::int AS total, ${Prisma.join(terms.map((t, i) => Prisma.sql`count(*) FILTER (WHERE tsv @@ to_tsquery('portuguese', ${t}))::int AS ${Prisma.raw(`"t${i}"`)}`))}
+      FROM ai_knowledge_chunks WHERE "tenantId" = ${tenantId} AND "agentId" = ${agentId}`);
+    const row = counts[0] ?? {};
+    const kept = selectiveTerms(terms, terms.map((_, i) => Number(row[`t${i}`] ?? 0)), Number(row.total ?? 0));
+    if (!kept.length) return [];
+    const tsq = kept.join(' | ');
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT id FROM ai_knowledge_chunks
+      WHERE "tenantId" = ${tenantId} AND "agentId" = ${agentId} AND tsv @@ to_tsquery('portuguese', ${tsq})
+      ORDER BY ts_rank_cd(tsv, to_tsquery('portuguese', ${tsq})) DESC
+      LIMIT ${CANDIDATES}`);
+    return rows.map((r) => r.id);
+  }
+
+  /** Ids dos trechos mais parecidos com cada texto (lista vazia se a busca por significado está desligada ou falhou). */
+  private async semantic(tenantId: string, agentId: string, texts: string[]): Promise<string[][]> {
     if (!embeddingsOn()) return [];
     const model = embedModel();
     const rows = await this.prisma.aiKnowledgeChunk.findMany({ where: { tenantId, agentId, embedModel: model, NOT: { embedding: null } }, select: { id: true, embedding: true } });
     if (!rows.length) return [];
     try {
       // a pergunta custa ~20 tokens (milésimos de centavo): não vai ao ledger, só a indexação vai
-      const { vectors } = await embed([q], 8000);
-      const qv = unpackVector(packVector(vectors[0]));
-      return rows
-        .map((r) => ({ id: r.id, s: dot(qv, unpackVector(r.embedding!)) }))
-        .filter((r) => r.s > 0.2)
-        .sort((a, b) => b.s - a.s)
-        .slice(0, CANDIDATES)
-        .map((r) => r.id);
+      const { vectors } = await embed(texts, 8000);
+      const vs = rows.map((r) => ({ id: r.id, v: unpackVector(r.embedding!) }));
+      return vectors.map((vec) => {
+        const qv = unpackVector(packVector(vec));
+        return vs
+          .map((r) => ({ id: r.id, s: dot(qv, r.v) }))
+          .filter((r) => r.s > 0.2)
+          .sort((a, b) => b.s - a.s)
+          .slice(0, CANDIDATES)
+          .map((r) => r.id);
+      });
     } catch (err) {
       this.log.warn(`embedding da pergunta falhou (agente ${agentId}): ${err instanceof Error ? err.message : err}; só busca por palavra`);
       return [];
     }
+  }
+
+  /**
+   * Texto inteiro dos documentos do agente (modo "ler o documento inteiro", docs/agente-ia.md#documento-inteiro),
+   * remontado dos trechos na ordem. `null` = sem documento ou passou de `KNOWLEDGE_FULL_MAX_CHARS`
+   * (aí quem chama volta para a busca por trechos).
+   */
+  async fullText(tenantId: string, agentId: string): Promise<{ name: string; text: string }[] | null> {
+    const docs = await this.prisma.aiKnowledgeDoc.findMany({ where: { tenantId, agentId, status: 'ready' }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, chars: true } });
+    if (!docs.length || docs.reduce((s, d) => s + d.chars, 0) > KNOWLEDGE_FULL_MAX_CHARS) return null;
+    const chunks = await this.prisma.aiKnowledgeChunk.findMany({ where: { tenantId, agentId }, orderBy: [{ docId: 'asc' }, { position: 'asc' }], select: { docId: true, text: true } });
+    return docs.map((d) => ({ name: d.name, text: chunks.filter((c) => c.docId === d.id).map((c) => c.text).join('\n\n') }));
   }
 
   /**

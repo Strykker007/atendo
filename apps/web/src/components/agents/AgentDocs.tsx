@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { FileText, Search, Trash2, Upload } from 'lucide-react';
-import { KNOWLEDGE_ACCEPT, KNOWLEDGE_MAX_DOCS, KNOWLEDGE_MAX_FILE_MB, type AgentKnowledgeDoc, type KnowledgeHit } from '@atendo/shared';
+import { AGENT_DOCS_MODES, KNOWLEDGE_ACCEPT, KNOWLEDGE_FULL_MAX_CHARS, KNOWLEDGE_MAX_DOCS, KNOWLEDGE_MAX_FILE_MB, approxTokens, type AgentDocsMode, type AgentKnowledgeDoc, type KnowledgeHit } from '@atendo/shared';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Confirm';
@@ -21,9 +21,9 @@ function Situacao({ d, semantic }: { d: AgentKnowledgeDoc; semantic: boolean }) 
 /**
  * Documentos do agente (docs/agente-ia.md#documentos): regimento, manual, tabela. O agente busca
  * os trechos que falam do que o contato perguntou e responde só com eles. Vale na hora — não
- * depende do botão Salvar do agente.
+ * depende do botão Salvar do agente. O modo de leitura (`mode`) é do agente e vai no Salvar.
  */
-export function AgentDocs({ agentId }: { agentId: string }) {
+export function AgentDocs({ agentId, mode, onMode }: { agentId: string; mode: AgentDocsMode; onMode: (m: AgentDocsMode) => void }) {
   const q = useAgentDocs(agentId);
   const up = useUploadAgentDoc(agentId);
   const del = useDeleteAgentDoc(agentId);
@@ -34,6 +34,8 @@ export function AgentDocs({ agentId }: { agentId: string }) {
   const [achados, setAchados] = useState<KnowledgeHit[] | null>(null);
   const docs = q.data?.docs ?? [];
   const semantic = !!q.data?.semantic;
+  const totalChars = docs.filter((d) => d.status === 'ready').reduce((n, d) => n + d.chars, 0);
+  const cabeInteiro = totalChars <= KNOWLEDGE_FULL_MAX_CHARS;
 
   function enviar(file?: File) {
     if (!file) return;
@@ -76,6 +78,30 @@ export function AgentDocs({ agentId }: { agentId: string }) {
         <p className="text-[11.5px] text-faint">PDF, Word (.docx) ou texto · até {KNOWLEDGE_MAX_FILE_MB} MB · {KNOWLEDGE_MAX_DOCS} por agente. PDF escaneado (foto) não tem texto para ler.</p>
       </div>
 
+      {totalChars > 0 && (
+        <fieldset className="space-y-1.5">
+          <legend className="text-[12.5px] font-medium text-ink mb-1">Como o agente lê os documentos</legend>
+          {(Object.keys(AGENT_DOCS_MODES) as AgentDocsMode[]).map((m) => {
+            const off = m === 'full' && !cabeInteiro;
+            return (
+              <label key={m} className={cn('flex items-start gap-2 rounded-lg border px-3 py-2 cursor-pointer', mode === m ? 'border-accent bg-accent-soft/40' : 'border-line', off && 'opacity-50 cursor-not-allowed')}>
+                <input type="radio" name={`docs-mode-${agentId}`} className="mt-0.5" checked={mode === m} disabled={off} onChange={() => onMode(m)} />
+                <span className="text-[12.5px]">
+                  <b className="font-medium text-ink">{AGENT_DOCS_MODES[m]}</b>
+                  <span className="block text-muted">
+                    {m === 'search'
+                      ? 'Mais barato. Antes de buscar, a IA traduz a pergunta para os termos do documento ("andar nu" → "despido, nudez"). Pode não achar quando o assunto está espalhado.'
+                      : off
+                        ? `Os documentos passam de ${mil(KNOWLEDGE_FULL_MAX_CHARS)} caracteres: não cabem inteiros.`
+                        : `Acha praticamente tudo, mas cada resposta envia cerca de ${mil(approxTokens(totalChars))} tokens a mais para a IA. Indicado com chave própria e modelo de contexto grande.`}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+
       {docs.some((d) => d.status === 'ready') && (
         <div className="rounded-xl bg-field/50 p-3 space-y-2">
           <form onSubmit={testar} className="flex gap-2">
@@ -87,7 +113,7 @@ export function AgentDocs({ agentId }: { agentId: string }) {
               {achados.map((h, i) => <Trecho key={`${h.docId}-${h.position}`} h={h} i={i} />)}
             </ol>
           ) : <p className="text-[12px] text-muted">Nenhum trecho fala disso. Nesse caso o agente diz que vai verificar e chama um atendente.</p>)}
-          {!achados && <p className="text-[11.5px] text-faint">Mostra os trechos que o agente leria para responder. Não gasta interação de IA.</p>}
+          {!achados && <p className="text-[11.5px] text-faint">Mostra os trechos que o agente leria no modo de busca. Não gasta interação de IA (só uma chamada curta para traduzir a pergunta).</p>}
         </div>
       )}
 

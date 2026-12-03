@@ -40,7 +40,7 @@ export async function agentsToPortable(db: Db, tenantId: string, ids?: string[])
     if (comDocs.get(a.id)) warnings.push(`${a.name}: ${comDocs.get(a.id)} documento(s) não vão junto — envie de novo no destino.`);
     return {
       atendo: 'ai-agent', version: PORTABLE_VERSION, name: a.name, persona: a.persona, tone: a.tone as PortableAiAgent['tone'], rules: a.rules, knowledge: a.knowledge,
-      stages: a.stages as unknown as AgentStage[], maxReplies: a.maxReplies, isActive: a.isActive,
+      stages: a.stages as unknown as AgentStage[], maxReplies: a.maxReplies, isActive: a.isActive, docsMode: a.docsMode === 'full' ? 'full' : 'search',
       targets: {
         tagNames: (t.tagIds ?? []).map((id) => tagName.get(id)).filter((x): x is string => !!x),
         closeReasonNames: (t.closeReasonIds ?? []).map((id) => reasonName.get(id)).filter((x): x is string => !!x),
@@ -80,7 +80,7 @@ export async function createAgentsFromPortable(db: Db, tenantId: string, items: 
       data: {
         tenantId, name, persona: p.persona, tone: p.tone, rules: p.rules, knowledge: p.knowledge, stages: stages as unknown as Prisma.InputJsonValue,
         targets: { departmentIds: [], tagIds, closeReasonIds, contactFields: p.targets.contactFields ?? [] } as unknown as Prisma.InputJsonValue,
-        maxReplies: p.maxReplies || AGENT_DEFAULT_MAX_REPLIES, isActive: p.isActive,
+        maxReplies: p.maxReplies || AGENT_DEFAULT_MAX_REPLIES, isActive: p.isActive, docsMode: p.docsMode ?? 'search',
       },
     });
     out.created.push(name);

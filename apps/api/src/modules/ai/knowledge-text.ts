@@ -10,8 +10,8 @@ const CHUNK_MIN = 350;
 const CHUNK_MAX = 2000;
 const SECTION_MIN = 150;
 /** quantos trechos vão para a IA e o teto de texto somado */
-export const HITS_TOP = 5;
-export const HITS_MAX_CHARS = 6500;
+export const HITS_TOP = 6;
+export const HITS_MAX_CHARS = 8000;
 
 export interface Chunk {
   position: number;
@@ -29,6 +29,43 @@ const ARTICLE_RE = /^(art(igo|\.)?\s*\d+|§\s*\d+|par[áa]grafo\s+[úu]nico)/i;
 /** item de lista: nunca grudar na linha de cima */
 const ITEM_RE = /^([ivxlcdm]+\s*[-–—)]|[a-z]\)|\d+[.)]\s|[-•*]\s)/i;
 
+/** Texto em CAIXA ALTA (título): quase todas as letras maiúsculas. */
+function isCaps(s: string): boolean {
+  const letters = s.match(/\p{L}/gu) ?? [];
+  if (letters.length < 4) return false;
+  return letters.filter((c) => c !== c.toLowerCase()).length / letters.length >= 0.85;
+}
+
+/**
+ * Título numerado em caixa alta, comum em regimento de condomínio: "20. DOS ESPAÇOS DE EVENTOS".
+ * Linha do sumário ("20. DOS ESPAÇOS ........ 39") não conta: senão todo o começo do documento
+ * ganhava o último capítulo do sumário como título.
+ */
+function isNumberedTitle(s: string): boolean {
+  return s.length <= 240 && /^\d{1,2}\.\s+\S/.test(s) && !/\.{4,}|…{2,}/.test(s) && isCaps(s.replace(/^\d{1,2}\.\s+/, ''));
+}
+
+/** Título de capítulo/seção que dá nome aos trechos seguintes. */
+const isSectionTitle = (p: string) => (SECTION_RE.test(p) && p.length <= 160) || isNumberedTitle(p);
+
+/**
+ * Cabeçalho/rodapé de página ("Regimento Interno – ID VIDA URBANA"): linha curta que se repete
+ * em várias páginas. Some do texto — no meio de um parágrafo ele colava no artigo e virava ruído
+ * na busca por palavra e por significado.
+ */
+function repeatedLines(lines: string[]): Set<string> {
+  const count = new Map<string, number>();
+  for (const l of lines) {
+    if (l.length < 3 || l.length > 100) continue;
+    count.set(l, (count.get(l) ?? 0) + 1);
+  }
+  const out = new Set<string>();
+  for (const [l, n] of count) {
+    if (n >= 3 && !SECTION_RE.test(l) && !ARTICLE_RE.test(l) && !ITEM_RE.test(l) && !/^\d{1,2}(\.\d{1,2})*\.\s/.test(l)) out.add(l);
+  }
+  return out;
+}
+
 /**
  * Texto extraído → parágrafos. PDF quebra linha no meio da frase: junta a linha com a de cima
  * quando a de cima não terminou (sem ponto final) e a de baixo não começa um artigo/item/título.
@@ -41,6 +78,7 @@ export function paragraphs(raw: string): string[] {
     .replace(/(\p{L})-\n(\p{Ll})/gu, '$1$2')
     .split('\n')
     .map((l) => l.replace(/[ \t ]+/g, ' ').trim());
+  const header = repeatedLines(lines);
   const out: string[] = [];
   let cur = '';
   const flush = () => { if (cur) out.push(cur); cur = ''; };
@@ -48,7 +86,10 @@ export function paragraphs(raw: string): string[] {
     if (!l) { flush(); continue; }
     // número de página solto
     if (/^(p[áa]g(ina)?\.?\s*)?\d{1,4}(\s*(de|\/)\s*\d{1,4})?$/i.test(l)) continue;
+    if (header.has(l)) continue;
     const starts = SECTION_RE.test(l) || ARTICLE_RE.test(l) || ITEM_RE.test(l);
+    // título numerado quebrado em duas linhas ("20. DOS ESPAÇOS … GOURMET 01 (CHOPP)," / "ESPAÇO GOURMET 02 …")
+    if (cur && !starts && isNumberedTitle(cur) && !/[.;!?]$/.test(cur) && isCaps(l)) { cur += ` ${l}`; continue; }
     // título ("CAPÍTULO II", "DAS OBRAS") fica sozinho: não engole a linha de baixo
     const title = cur.length <= 160 && (SECTION_RE.test(cur) || (/\p{L}{3}/u.test(cur) && cur === cur.toUpperCase()));
     if (cur && !starts && !title && !/[.:;!?]$/.test(cur)) cur += ` ${l}`;
@@ -93,13 +134,13 @@ export function chunkText(raw: string): Chunk[] {
   const paras = paragraphs(raw);
   for (let i = 0; i < paras.length; i++) {
     const p = paras[i];
-    if (SECTION_RE.test(p) && p.length <= 160) {
+    if (isSectionTitle(p)) {
       // título do capítulo costuma vir na linha seguinte ("CAPÍTULO IV" / "DAS OBRAS")
       const next = paras[i + 1];
-      const title = next && next.length <= 120 && !ARTICLE_RE.test(next) && !/[.;]$/.test(next) && next === next.toUpperCase() ? next : null;
+      const title = SECTION_RE.test(p) && next && next.length <= 120 && !ARTICLE_RE.test(next) && !isSectionTitle(next) && !/[.;]$/.test(next) && next === next.toUpperCase() ? next : null;
       // capítulo novo é fronteira forte de assunto: corta mesmo com trecho curto
       if (len >= SECTION_MIN) flush();
-      section = title ? `${p} — ${title}` : p;
+      section = title ? `${p} — ${title}` : p.replace(/[\s,;:]+$/, '');
       if (!len) heading = section;
       cur.push(title ? `${p}\n${title}` : p);
       len += p.length + (title?.length ?? 0);
@@ -133,9 +174,29 @@ export const searchableOf = (c: Pick<Chunk, 'heading' | 'text'>) => (c.heading &
  */
 const CHAT_WORDS = new Set(['quais', 'qual', 'quero', 'queria', 'gostaria', 'preciso', 'precisava', 'saber', 'entao', 'temos', 'tem', 'sou', 'vou', 'ficar', 'fico', 'aqui', 'voces', 'voce', 'sobre', 'isso', 'favor', 'obrigado', 'obrigada', 'bom', 'boa', 'tarde', 'noite', 'ola', 'oi', 'tudo', 'bem', 'alguem', 'ajudar', 'duvida', 'pergunta', 'informacao', 'informar']);
 
+/**
+ * Termos da busca por palavra, já no formato do `to_tsquery`. Palavra de 4+ letras vai com prefixo
+ * (`hidro:*` acha "hidromassagem", `churras:*` acha "churrasqueira"); número vai exato.
+ */
+export function keywordTerms(q: string, max = 16): string[] {
+  const words = [...new Set((fold(q).match(/[a-z]{3,}|\d+/g) ?? []).filter((w) => !CHAT_WORDS.has(w)))].slice(0, max);
+  return words.map((w) => (/^[a-z]{4,}$/.test(w) ? `${w}:*` : w));
+}
+
 export function keywordQuery(q: string): string | null {
-  const words = [...new Set((fold(q).match(/[a-z]{3,}|\d+/g) ?? []).filter((w) => !CHAT_WORDS.has(w)))].slice(0, 16);
-  return words.length ? words.join(' | ') : null;
+  const terms = keywordTerms(q);
+  return terms.length ? terms.join(' | ') : null;
+}
+
+/**
+ * Palavra que aparece em quase todo trecho não ajuda a achar nada: num regimento, "portaria",
+ * "condomínio" e "área" puxavam trechos aleatórios e empurravam o certo para fora (no OU, quem
+ * tem mais dessas palavras ganha). Fica só o termo que aparece em até `maxShare` dos trechos.
+ * Documento pequeno (< `minChunks` trechos) não filtra: lá toda palavra conta.
+ */
+export function selectiveTerms(terms: string[], df: number[], total: number, maxShare = 0.2, minChunks = 15): string[] {
+  if (total < minChunks) return terms.filter((_, i) => df[i] > 0);
+  return terms.filter((_, i) => df[i] > 0 && df[i] / total <= maxShare);
 }
 
 /** Vetor → bytes (Float32) normalizado: com norma 1, cosseno vira produto escalar. */
@@ -165,17 +226,19 @@ export function dot(a: Float32Array, b: Float32Array): number {
  * Junta as duas listas (palavra e significado) por posição — Reciprocal Rank Fusion. Quem aparece
  * bem nas duas sobe; não precisa calibrar a nota de uma contra a outra.
  */
-export function fuse(keyword: string[], semantic: string[], k = 60): { id: string; via: ('keyword' | 'semantic')[] }[] {
+export function fuse(keyword: string[], semantic: string[] | string[][], k = 60): { id: string; via: ('keyword' | 'semantic')[] }[] {
   const score = new Map<string, { s: number; via: ('keyword' | 'semantic')[] }>();
   const add = (ids: string[], via: 'keyword' | 'semantic') =>
     ids.forEach((id, rank) => {
       const cur = score.get(id) ?? { s: 0, via: [] };
       cur.s += 1 / (k + rank + 1);
-      cur.via.push(via);
+      if (!cur.via.includes(via)) cur.via.push(via);
       score.set(id, cur);
     });
   add(keyword, 'keyword');
-  add(semantic, 'semantic');
+  // uma lista por texto buscado (a pergunta e a versão reescrita com os termos do documento)
+  const lists = semantic.length && Array.isArray(semantic[0]) ? (semantic as string[][]) : [semantic as string[]];
+  for (const l of lists) add(l, 'semantic');
   return [...score.entries()].sort((a, b) => b[1].s - a[1].s).map(([id, v]) => ({ id, via: v.via }));
 }
 
@@ -183,4 +246,28 @@ export function fuse(keyword: string[], semantic: string[], k = 60): { id: strin
 export function queryFromHistory(history: { direction: 'in' | 'out'; text: string | null; internal?: boolean }[]): string {
   const ins = history.filter((m) => m.direction === 'in' && !m.internal && m.text?.trim()).map((m) => m.text!.trim());
   return ins.slice(-2).join('\n').slice(-600);
+}
+
+// ---------- pergunta reescrita com os termos do documento (docs/agente-ia.md#busca) ----------
+
+/**
+ * O contato escreve "posso andar nu na portaria?"; o regimento diz "circular despido". Nem a busca
+ * por palavra ("nu" tem 2 letras) nem a por significado ligavam as duas. Uma chamada curta ao
+ * modelo traduz a pergunta para o vocabulário formal antes de buscar.
+ */
+export const QUERY_EXPANSION_SYSTEM = [
+  'Você ajuda a buscar trechos num documento formal (regimento interno, convenção, contrato, manual, política da empresa).',
+  'Recebe a mensagem de um cliente escrita do jeito do WhatsApp e devolve SÓ uma linha com termos de busca separados por vírgula, sem explicação.',
+  'Inclua: o assunto com as palavras que o documento provavelmente usa (formais, por extenso), sinônimos, o nome completo do que tiver apelido ou abreviação, e as palavras-chave da própria mensagem.',
+  'No máximo 15 termos. Não responda a pergunta. Se a mensagem for só cumprimento ou agradecimento, devolva uma linha vazia.',
+  'Exemplos:',
+  'posso andar nu na portaria? → nudez, despido, circular despido, sem camisa, trajes, vestimenta, atentado ao pudor, áreas comuns, portaria, proibições',
+  'quanto é a hidro? → hidromassagem, spa, taxa de uso, valor, salário mínimo, reserva',
+  'meu cachorro pode ir na piscina? → animais, animais domésticos, cães, pet, piscina, áreas de lazer, proibição',
+].join('\n');
+
+/** Resposta do modelo → termos limpos (uma linha, sem aspas/marcadores, até 300 caracteres). */
+export function parseExpansion(raw: string): string {
+  const line = raw.replace(/```[a-z]*|```/gi, '').split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+  return line.replace(/^[-*•>\s]*(termos?:)?\s*/i, '').replace(/["“”]/g, '').slice(0, 300).trim();
 }

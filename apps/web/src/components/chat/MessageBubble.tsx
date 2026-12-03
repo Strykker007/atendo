@@ -20,8 +20,46 @@ import { ASSINATURA, resumoDaMensagem, irParaMensagem } from './message-utils';
 
 function TextoAssinado({ texto }: { texto: string }) {
   const m = ASSINATURA.exec(texto);
-  if (!m) return <>{texto}</>;
-  return <><span className="font-bold">{m[1].trim()}:</span>{'\n'}{texto.slice(m[0].length)}</>;
+  if (!m) return <ComLinks texto={texto} />;
+  return <><span className="font-bold">{m[1].trim()}:</span>{'\n'}<ComLinks texto={texto.slice(m[0].length)} /></>;
+}
+
+/** `http://` ou `https://` até o próximo espaço. Só esses esquemas: `javascript:` nunca vira link. */
+const URL_RE = /(https?:\/\/[^\s<>"]+)/gi;
+
+/**
+ * Pontuação colada no fim não faz parte do link ("veja https://site.com." ou "(https://site.com)"),
+ * como o WhatsApp faz. Parêntese só sai se estiver sobrando (links da Wikipédia têm "(...)").
+ */
+function aparar(url: string): [string, string] {
+  let u = url;
+  while (u.length) {
+    const c = u[u.length - 1];
+    if ('.,;:!?\'"*_~'.includes(c)) u = u.slice(0, -1);
+    else if (c === ')' && (u.match(/\(/g)?.length ?? 0) < (u.match(/\)/g)?.length ?? 0)) u = u.slice(0, -1);
+    else break;
+  }
+  return [u, url.slice(u.length)];
+}
+
+/** Texto com os endereços clicáveis (abrem em outra aba). O resto do texto sai igual. */
+export function ComLinks({ texto }: { texto: string }) {
+  const partes = texto.split(URL_RE);
+  if (partes.length === 1) return <>{texto}</>;
+  return (
+    <>
+      {partes.map((p, i) => {
+        if (i % 2 === 0) return p && <Fragment key={i}>{p}</Fragment>;
+        const [url, resto] = aparar(p);
+        return (
+          <Fragment key={i}>
+            <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 break-all hover:opacity-80" onClick={(e) => e.stopPropagation()}>{url}</a>
+            {resto}
+          </Fragment>
+        );
+      })}
+    </>
+  );
 }
 
 /**
@@ -67,14 +105,64 @@ function TextoDaNota({ texto }: { texto: string }) {
     <p className="whitespace-pre-wrap break-words text-ink leading-relaxed">
       {partes.map((p, i) => (mencao(i)
         ? <span key={i} className="rounded px-1 py-px bg-warn/20 text-warn-ink font-semibold">{p}</span>
-        : <span key={i}>{p}</span>))}
+        : <span key={i}><ComLinks texto={p} /></span>))}
     </p>
   );
+}
+
+/** quanto arrastar para responder, e o máximo que a bolha anda */
+const ARRASTE_RESPONDE = 64;
+const ARRASTE_MAX = 96;
+
+/**
+ * Arrastar a bolha para a direita responde a mensagem, como no WhatsApp do celular. Só com o dedo
+ * (ou caneta): com o mouse, arrastar sobre o texto é selecionar, e isso continua funcionando.
+ * `touch-action: pan-y` no elemento deixa a rolagem vertical com o navegador e o gesto lateral
+ * com a gente; o gesto só "pega" quando começa claramente para o lado.
+ */
+function useArrastarParaResponder(onResponder?: () => void) {
+  const [dx, setDx] = useState(0);
+  const ini = useRef<{ x: number; y: number; id: number; lateral: boolean | null; avisou: boolean } | null>(null);
+  if (!onResponder) return { dx: 0, handlers: {} };
+  const fim = () => {
+    const s = ini.current;
+    ini.current = null;
+    if (s?.lateral && dx >= ARRASTE_RESPONDE) onResponder();
+    setDx(0);
+  };
+  return {
+    dx,
+    handlers: {
+      style: { touchAction: 'pan-y' } as React.CSSProperties,
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.pointerType === 'mouse') return;
+        ini.current = { x: e.clientX, y: e.clientY, id: e.pointerId, lateral: null, avisou: false };
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const s = ini.current;
+        if (!s || s.id !== e.pointerId) return;
+        const mx = e.clientX - s.x;
+        const my = e.clientY - s.y;
+        if (s.lateral === null) {
+          if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+          s.lateral = mx > 0 && Math.abs(mx) > Math.abs(my) * 1.5;
+          if (!s.lateral) { ini.current = null; return; }
+        }
+        const d = Math.max(0, Math.min(ARRASTE_MAX, mx));
+        // vibração curta ao passar do ponto, como no WhatsApp (onde o aparelho deixa)
+        if (d >= ARRASTE_RESPONDE && !s.avisou) { s.avisou = true; navigator.vibrate?.(10); }
+        setDx(d);
+      },
+      onPointerUp: fim,
+      onPointerCancel: fim,
+    },
+  };
 }
 
 export function Bubble({ m, canResend, onVerMidia, onResponder, onEncaminhar, onApagar, onEditar, onNaoLida, onTicket, ticketsDaqui, podeVerApagada, citada, contato }: { m: Message; canResend: boolean; onVerMidia?: (url: string) => void; onResponder?: (m: Message) => void; onEncaminhar?: (m: Message) => void; onApagar?: (m: Message) => void; onEditar?: (m: Message) => void; onNaoLida?: (m: Message) => void; onTicket?: (m: Message) => void; ticketsDaqui?: ConversationTicket[]; podeVerApagada: boolean; citada?: Message; contato: string }) {
   const out = m.direction === 'out';
   const resend = useResend();
+  const arraste = useArrastarParaResponder(onResponder && !m.internal && !m.deletedAt ? () => onResponder(m) : undefined);
   if (m.type === 'call') return <LinhaDeLigacao m={m} />;
   if (m.type === 'system') return <LinhaDeAviso m={m} />;
   const estruturado = structuredBody(m);
@@ -122,7 +210,15 @@ export function Bubble({ m, canResend, onVerMidia, onResponder, onEncaminhar, on
   // figurinha como no WhatsApp: solta, sem balão, com a hora numa pílula
   const figurinha = m.type === 'sticker' && !!m.mediaUrl && !estruturado && !m.text && !m.quoted && !m.quotedId && !citada && !m.forwarded;
   return (
-    <div id={`msg-${m.id}`} className={cn('group flex items-center gap-1 rounded-lg transition-colors duration-700', out ? 'justify-end' : 'justify-start')}>
+    <div className="relative" {...arraste.handlers}>
+    {arraste.dx > 0 && (
+      <span className="absolute left-1 top-1/2 -translate-y-1/2 grid place-items-center w-7 h-7 rounded-full bg-panel border border-line text-muted shadow-sm pointer-events-none"
+        style={{ opacity: Math.min(1, arraste.dx / ARRASTE_RESPONDE), transform: `translateY(-50%) scale(${arraste.dx >= ARRASTE_RESPONDE ? 1.1 : 0.85})` }} aria-hidden>
+        <Reply size={14} />
+      </span>
+    )}
+    <div id={`msg-${m.id}`} className={cn('group flex items-center gap-1 rounded-lg transition-colors duration-700', out ? 'justify-end' : 'justify-start')}
+      style={arraste.dx ? { transform: `translateX(${arraste.dx}px)` } : { transition: 'transform 150ms ease-out, background-color 700ms' }}>
       {out && <AcoesDaBolha m={m} out onResponder={onResponder} onEncaminhar={onEncaminhar} onApagar={onApagar} onEditar={onEditar} onTicket={onTicket} podeReagir={canResend} />}
       <div className={cn('relative max-w-[72%] text-[13px]', m.reactions?.length && 'mb-3', figurinha ? '' : 'px-2.5 py-1.5', figurinha ? '' : out ? 'bub-out text-chat-out-ink rounded-2xl rounded-br-md' : 'bub-in bg-chat-in text-chat-in-ink rounded-2xl rounded-bl-md')}>
         {!out && m.senderName && <span className="block text-[11.5px] font-semibold text-accent truncate" title={m.senderPhone ?? undefined}>{m.senderName}</span>}
@@ -131,7 +227,7 @@ export function Bubble({ m, canResend, onVerMidia, onResponder, onEncaminhar, on
         {estruturado ?? (
           <>
             <MediaBody m={m} onVerMidia={onVerMidia} />
-            {m.text && <p className="whitespace-pre-wrap break-words">{out ? <TextoAssinado texto={m.text} /> : m.text}</p>}
+            {m.text && <p className="whitespace-pre-wrap break-words">{out ? <TextoAssinado texto={m.text} /> : <ComLinks texto={m.text} />}</p>}
             {out && m.type === 'text' && <SecureMediaChip conversationId={m.conversationId} text={m.text} onVerMidia={onVerMidia} />}
           </>
         )}
@@ -168,6 +264,7 @@ export function Bubble({ m, canResend, onVerMidia, onResponder, onEncaminhar, on
         )}
       </div>
       {!out && <AcoesDaBolha m={m} out={false} onResponder={onResponder} onEncaminhar={onEncaminhar} onApagar={onApagar} onNaoLida={onNaoLida} onTicket={onTicket} podeReagir={canResend} />}
+    </div>
     </div>
   );
 }

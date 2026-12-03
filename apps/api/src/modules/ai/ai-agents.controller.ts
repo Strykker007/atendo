@@ -89,7 +89,8 @@ export class AiAgentsController {
   @Post(':id/knowledge/search')
   async searchDocs(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: KnowledgeSearchDto) {
     await this.agents.get(u.tenantId, id);
-    return this.knowledge.search(u.tenantId, id, dto.q);
+    // mesma busca da conversa (com a pergunta reescrita): o que aparece aqui é o que a IA leria
+    return (await this.agents.searchDocs(u.tenantId, id, dto.q)).sources;
   }
 
   /**

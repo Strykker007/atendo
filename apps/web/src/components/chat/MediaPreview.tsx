@@ -52,6 +52,7 @@ export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
   const ehImagem = file.type.startsWith('image/');
   const ehVideo = file.type.startsWith('video/');
   const ehAudio = file.type.startsWith('audio/');
+  const ehPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
 
   const [desenhando, setDesenhando] = useState(false);
   // saiu do desenho: volta para a legenda (o clique no lápis tinha levado o foco)
@@ -110,12 +111,16 @@ export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
         )}
         {ehVideo && url && <video src={url} controls className="max-h-full max-w-full rounded-lg" />}
         {ehAudio && url && <audio src={url} controls className="w-full max-w-md" />}
-        {!ehImagem && !ehVideo && !ehAudio && (
-          <div className="text-center text-white/80 space-y-2">
-            <FileText size={48} className="mx-auto" />
-            <div className="text-sm">{file.name}</div>
-            <div className="text-xs text-white/50">Documento — o contato recebe para baixar</div>
+        {/* PDF: o próprio leitor do navegador mostra as páginas, como a prévia do WhatsApp.
+            Celular costuma não abrir PDF em iframe: lá fica o cartão abaixo (docs/08-frontend.md#prévia-antes-de-enviar-mídia) */}
+        {ehPdf && url && (
+          <div className="w-full max-w-3xl h-full py-2 flex flex-col gap-2">
+            <iframe src={`${url}#toolbar=0&navpanes=0&view=FitH`} title={file.name} className="flex-1 min-h-0 w-full rounded-lg bg-white hidden sm:block" />
+            <CartaoDocumento file={file} />
           </div>
+        )}
+        {!ehImagem && !ehVideo && !ehAudio && !ehPdf && (
+          <div className="w-full max-w-md"><CartaoDocumento file={file} /></div>
         )}
       </div>
 
@@ -190,6 +195,27 @@ export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
       </div>
     </div>
   );
+}
+
+/** Como o documento chega no WhatsApp: ícone com a extensão, nome e tamanho. */
+function CartaoDocumento({ file }: { file: File }) {
+  const ext = (file.name.match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? 'arquivo').toUpperCase();
+  return (
+    <div className="flex items-center gap-3 rounded-xl bg-white/10 px-3.5 py-3 text-white">
+      <span className="relative shrink-0">
+        <FileText size={36} className="text-white/80" />
+        <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-danger px-1 text-[9px] font-bold leading-tight">{ext}</span>
+      </span>
+      <div className="min-w-0">
+        <div className="text-sm font-medium truncate">{file.name}</div>
+        <div className="text-xs text-white/60">{ext} · {tamanho(file.size)} · o contato recebe como documento</div>
+      </div>
+    </div>
+  );
+}
+
+function tamanho(b: number) {
+  return b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
 }
 
 // ---------------------------------------------------------------------------

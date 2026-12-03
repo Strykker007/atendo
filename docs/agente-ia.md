@@ -25,6 +25,7 @@ encerrar). É a fase 1 do plano em [22 — Agente de IA](22-agente-ia.md). O que
 | `targets` | alvos liberados: `departmentIds`, `tagIds`, `closeReasonIds`, `contactFields` (`name`, `email`, `address`, `note1`, `note2`, `attribute:<rótulo>`) |
 | `maxReplies` | respostas por conversa antes de sair por Não conseguiu (freio de custo; padrão 20) |
 | `isActive` | desligado = o bloco sai por Não conseguiu, com nota interna |
+| `docsMode` | como lê os [documentos](#documentos): `search` (trechos buscados, padrão) ou `full` ([documento inteiro](#documento-inteiro)) |
 
 Tipos e rótulos em `packages/shared/src/ai-agent.ts`.
 
@@ -73,6 +74,23 @@ limite do plano grátis (`AiBusyError`, Gemini): a rodada é reagendada (job `ai
 interna na primeira. Cota do dia esgotada ou tentativas acabadas → Não conseguiu, com nota. Ver
 [Gemini e o plano grátis](15-ia.md#gemini-e-o-plano-grátis).
 
+### Várias mensagens
+
+O modelo responde **uma vez** por rodada. Quando ele quer mandar várias mensagens (ou a regra
+do agente pede "mande em 4 mensagens"), ele as junta no `reply`. `splitAgentReply`
+(`packages/shared/src/ai-agent.ts`) corta o texto e cada parte sai como **mensagem própria**:
+
+- corta em **quebra de linha**, **linha em branco** e linha que é só separador (`---`, `///`, `|||`, `***`);
+- **não corta** item de lista (`-`, `•`, `1.`, `2)`, `✅`...): a lista vai inteira com a frase que a
+  apresenta; linha terminada em `:` leva a seguinte junto; barra no meio do texto (`R$ 30/mês`) não corta;
+- no máximo **5** mensagens por rodada (`AGENT_REPLY_MAX_PARTS`): o excedente vai junto na última;
+- da 2ª em diante, pausa de "digitando" (`minGapMs`) de 35 ms por caractere, entre 1,2 s e 4 s.
+
+Só vale para texto da IA: Conteúdo do fluxo e atendente saem como foram escritos. O prompt avisa
+o modelo de que linha em branco separa mensagens. O simulador mostra os mesmos balões. Cada parte é
+uma mensagem enviada: conta na quota de mensagens e no ledger (`UsageService.record`) — a
+interação de IA continua sendo **uma** por rodada.
+
 ## Documentos
 
 Regimento interno, manual, tabela grande: o cliente envia o arquivo no editor do agente (seção
@@ -83,8 +101,14 @@ Vale na hora do envio — não depende do Salvar do agente.
 `.txt`/`.md`; até 10 MB, 20 documentos e ~600 mil caracteres por documento, 5.000 trechos por
 agente. O **arquivo não é guardado**: o texto é extraído (`unpdf`, `mammoth`) e cortado em trechos
 de ~1.200 caracteres (`knowledge-text.ts`): junta linha quebrada do PDF, desfaz hifenização, tira
-número de página, corta no começo de capítulo/artigo e guarda em cada trecho o capítulo em que
-está (`heading`). PDF escaneado (foto) não tem texto: o envio é recusado com explicação (OCR fica
+número de página e **cabeçalho/rodapé repetido** (linha curta que aparece 3+ vezes, ex.
+"Regimento Interno – ID VIDA URBANA", que colava no meio dos artigos), corta no começo de
+capítulo/artigo e guarda em cada trecho o capítulo em que está (`heading`). Capítulo = "CAPÍTULO
+II", "Título I"… **ou título numerado em caixa alta** ("20. DOS ESPAÇOS DE EVENTOS", mesmo quebrado
+em duas linhas), formato comum em regimento de condomínio; linha de sumário (com pontilhado) não
+conta. Antes de 03/12/2026 esse formato não era reconhecido (o regimento da ID Vida Urbana ficou com
+0 de 137 trechos com título): documento enviado antes disso só ganha título e perde o cabeçalho
+**enviando de novo**. PDF escaneado (foto) não tem texto: o envio é recusado com explicação (OCR fica
 para depois).
 
 **Tabelas** (migration `20270205000000_ai_knowledge_docs`, só acrescenta):
@@ -92,20 +116,34 @@ para depois).
 `heading`, `search` = texto minúsculo sem acento, `tsv` com índice GIN, `embedding` BYTEA,
 `embedModel`). Apagar o agente ou o documento apaga os trechos (cascade).
 
-**Busca, a cada rodada do agente** (`KnowledgeService.search`), com as duas últimas mensagens do
-contato como pergunta:
+### Busca
 
+**A cada rodada do agente** (`AiAgentsService.searchDocs` → `KnowledgeService.search`), com as duas
+últimas mensagens do contato como pergunta:
+
+0. **pergunta reescrita** (`expandQuery`): uma chamada curta ao modelo (`QUERY_EXPANSION_SYSTEM`,
+   até 120 tokens, temperatura 0) traduz a mensagem para os termos do documento — "posso andar nu
+   na portaria?" → "nudez, despido, trajes, atentado ao pudor, áreas comuns…"; "hidro" →
+   "hidromassagem, spa, taxa de uso". Os termos entram nas duas buscas abaixo. Motivo (03/12/2026,
+   regimento da ID Vida Urbana): "nu" tem 2 letras e saía da busca por palavra, e nem o embedding
+   ligava "nu" a "despido" — o agente dizia "não encontrei" com o item 4.37 no documento. Vai ao
+   ledger como `kind: knowledge` (não é interação). Mensagem só de cumprimento não chama; falhou,
+   sem cota ou limite do fornecedor: busca só com a pergunta, como antes;
 1. **por palavra**: `to_tsquery('portuguese', …)` no `tsv` — dicionário português (obras → obra),
    sem acento dos dois lados, palavras com OU, só `[a-z0-9]` (nada do contato vira operador);
+   palavra de 4+ letras vai **com prefixo** (`hidro:*` acha "hidromassagem"); antes de buscar, uma
+   consulta conta em quantos trechos cada termo aparece e **descarta o que está em mais de 20% dos
+   trechos** (`selectiveTerms`; documento com menos de 15 trechos não filtra) — num regimento,
+   "portaria", "condomínio" e "valor" puxavam trechos aleatórios e empurravam o certo para fora;
    número de artigo entra ("art 12"); palavras de conversa ("quero", "saber", "vou", "ficar",
    "quais"…, `CHAT_WORDS`) ficam de fora — no OU elas puxavam artigo sem relação ("vou ficar 3
    dias" trazia o de animais). "dia/dias" ficam: ligam a prazos do regimento ("locação superior a
    45 dias");
-2. **por significado** (só com `AI_EMBED_API_KEY`): embedding da pergunta comparado com os dos
-   trechos **na API**, sem pgvector — vetores de 512 posições (2 KB) normalizados, produto
-   escalar; 400 trechos levam milissegundos;
-3. as duas listas se juntam por posição (Reciprocal Rank Fusion) e vão para a IA os 5 melhores,
-   até 6.500 caracteres.
+2. **por significado** (só com `AI_EMBED_API_KEY`): embedding da pergunta **e o da pergunta
+   reescrita** (um pedido só) comparados com os dos trechos **na API**, sem pgvector — vetores de
+   512 posições (2 KB) normalizados, produto escalar; 400 trechos levam milissegundos;
+3. as listas se juntam por posição (Reciprocal Rank Fusion) e vão para a IA os 6 melhores, até
+   8.000 caracteres.
 
 No prompt entram como **TRECHOS DOS DOCUMENTOS** (documento · capítulo), com a ordem de responder
 só com eles e citar a fonte de forma curta. Agente com documento e nada encontrado: o prompt diz
@@ -133,8 +171,27 @@ chave, fica só a busca por palavra — a tela mostra "pronto" do mesmo jeito.
 e no teto do cliente, mas **não conta como interação**. O embedding da pergunta (~20 tokens) não
 vai ao ledger. Para a resposta, os trechos (~1.500 tokens) substituem colar o documento inteiro.
 
-**Testar**: no editor, "Teste a busca" mostra os trechos que o agente leria (não chama o modelo de
-chat, não gasta interação); o simulador mostra, embaixo de cada resposta, os trechos consultados.
+**Testar**: no editor, "Teste a busca" mostra os trechos que o agente leria (mesma busca, com a
+pergunta reescrita; não gasta interação); o simulador mostra, embaixo de cada resposta, os termos
+buscados ("🔎 buscou: …") e os trechos consultados.
+
+### Documento inteiro
+
+Opção por agente (`ai_agents.docsMode`, migration `20270304000000_ai_agent_docs_mode`, só acrescenta
+coluna com padrão `search`): em **Documentos → Como o agente lê os documentos**, "Ler o documento
+inteiro a cada resposta" (`full`). Não é campo para colar texto: o sistema remonta o texto dos
+trechos já enviados (`KnowledgeService.fullText`) e manda tudo no prompt, na seção **DOCUMENTOS
+(texto completo)**, pedindo para procurar pelo assunto e não só pela palavra. Sem busca nem
+chamada de reescrita.
+
+- **Quando usar:** quando a busca ainda erra e o cliente aceita o custo — cada resposta leva o
+  documento inteiro (regimento de 62 páginas ≈ 143 mil caracteres ≈ 36 mil tokens; com o Gemini
+  flash-lite, frações de centavo por resposta). Indicado com chave própria e modelo de contexto
+  grande. A tela mostra a estimativa de tokens.
+- **Teto:** `KNOWLEDGE_FULL_MAX_CHARS` = 250 mil caracteres somados. Acima disso a opção fica
+  desligada na tela e, se já estava ligada, o agente volta para a busca (com aviso no log).
+- O simulador mostra "📄 leu o documento inteiro (N mil caracteres)". Vai no export/import do
+  agente (`docsMode`; arquivo antigo = `search`).
 
 Configuração (API e worker):
 
@@ -220,11 +277,11 @@ respostas saem da conta dele e não contam na cota.
 | DELETE | `/ai/agents/:id` | Apaga; blocos que o usavam saem por Não conseguiu |
 | GET | `/ai/agents/export?ids=` | `{bundle, warnings}` — formato portável (docs/20-modelos-de-perfil.md); documentos e departamentos não vão |
 | POST | `/ai/agents/import` | `{portable}` — arquivo ou lote; nome repetido vira "(cópia)"; etiquetas e motivos pelo nome |
-| POST | `/ai/agents/:id/simulate` | `{messages: [{from: contact\|agent, text}], stageId?}` → `AgentTurn` (com `sources` quando o agente tem documento) |
+| POST | `/ai/agents/:id/simulate` | `{messages: [{from: contact\|agent, text}], stageId?}` → `AgentTurn` (com `sources` e `searchTerms` quando o agente busca nos documentos; `readFull` no modo documento inteiro) |
 | GET | `/ai/agents/:id/knowledge` | `{semantic, docs: AgentKnowledgeDoc[]}` — `embedded` < `chunks` = busca por significado em preparo |
 | POST | `/ai/agents/:id/knowledge` | multipart `file` → `{id, chunks, semantic}` |
 | DELETE | `/ai/agents/:id/knowledge/:docId` | Apaga o documento e os trechos |
-| POST | `/ai/agents/:id/knowledge/search` | `{q}` → `KnowledgeHit[]` (teste da busca, sem modelo de chat) |
+| POST | `/ai/agents/:id/knowledge/search` | `{q}` → `KnowledgeHit[]` (teste da busca; só a chamada curta de reescrita, sem interação) |
 
 ## Ainda não (próximas fases, ver doc 22)
 

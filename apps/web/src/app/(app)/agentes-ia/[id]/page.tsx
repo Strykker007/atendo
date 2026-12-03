@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowDown, ArrowLeft, ArrowUp, Bot, Plus, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import {
-  AGENT_MAX_STAGES, AGENT_TONES, AGENT_TOOLS, AGENT_TOOL_KEYS, CONTACT_FIELD_LABEL,
+  AGENT_MAX_STAGES, AGENT_TONES, AGENT_TOOLS, AGENT_TOOL_KEYS, CONTACT_FIELD_LABEL, splitAgentReply,
   type AgentAction, type AgentStage, type AgentToolKey, type AgentTone, type AgentTurn, type AiAgentConfig,
 } from '@atendo/shared';
 import { cn } from '@/lib/utils';
@@ -101,8 +101,8 @@ export default function AgenteIaPage() {
             </Field>
           </Secao>
 
-          <Secao titulo="Documentos" texto="Regimento interno, manual, tabela de preços. A cada mensagem, o agente procura os trechos que falam do assunto e responde só com eles, citando a fonte. Vale assim que o documento é enviado.">
-            <AgentDocs agentId={id} />
+          <Secao titulo="Documentos" texto="Regimento interno, manual, tabela de preços. O agente responde só com o que está neles, citando a fonte. O documento vale assim que é enviado; o modo de leitura, ao salvar.">
+            <AgentDocs agentId={id} mode={f.docsMode ?? 'search'} onMode={(m) => set({ docsMode: m })} />
           </Secao>
 
           <Secao titulo="Roteiro em etapas" texto="Cada etapa é um bloco: o que a IA faz ali, quando passa para a próxima e o que pode fazer no sistema. A conversa começa na primeira.">
@@ -300,7 +300,9 @@ function Simulador({ id, stages, cat, sujo }: { id: string; stages: AgentStage[]
     setTexto('');
     sim.mutate({ id, stageId: etapa, messages: lista.map((m) => ({ from: m.from, text: m.text })).filter((m) => m.text) }, {
       onSuccess: (turn) => {
-        setMsgs((cur) => [...cur, { from: 'agent', text: turn.reply, turn }]);
+        // igual ao fluxo: a resposta sai em várias mensagens; os detalhes da rodada ficam na última
+        const partes = splitAgentReply(turn.reply);
+        setMsgs((cur) => [...cur, ...(partes.length ? partes : ['']).map((text, i, a): SimMsg => ({ from: 'agent', text, ...(i === a.length - 1 && { turn }) }))]);
         if (turn.actions.some((a) => a.tool === 'transfer_department' || a.tool === 'handoff' || a.tool === 'close')) setEncerrado(true);
       },
       onError: (err) => { toast.err(err); setMsgs((cur) => cur.slice(0, -1)); setTexto(t); },
@@ -330,6 +332,8 @@ function Simulador({ id, stages, cat, sujo }: { id: string; stages: AgentStage[]
                 {m.turn.actions.map((a, k) => <p key={k} className="text-[11px] text-ok">⚙ {descreve(a, cat)}</p>)}
                 {m.turn.rejected.map((r, k) => <p key={k} className="text-[11px] text-faint" title="O sistema recusou o pedido da IA">✕ {r}</p>)}
                 {m.turn.done && <p className="text-[11px] text-muted">✓ atendimento concluído</p>}
+                {m.turn.readFull && <p className="text-[11px] text-muted">📄 leu {m.turn.readFull.docs === 1 ? 'o documento inteiro' : `os ${m.turn.readFull.docs} documentos inteiros`} ({Math.round(m.turn.readFull.chars / 1000)} mil caracteres)</p>}
+                {m.turn.searchTerms && <p className="text-[11px] text-faint text-left" title="A pergunta reescrita com os termos do documento, usada na busca">🔎 buscou: {m.turn.searchTerms}</p>}
                 {m.turn.sources && (
                   m.turn.sources.length ? (
                     <details className="text-left">

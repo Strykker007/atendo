@@ -24,6 +24,8 @@ export interface ChatHeaderProps {
   ai: ReturnType<typeof useAiStatus>;
   canalOpen: boolean;
   claim: ReturnType<typeof useClaim>;
+  /** assumiu pelo botão: o chat devolve o foco ao campo de mensagem */
+  onAssumiu?: () => void;
   conv: Conversation;
   departments: ReturnType<typeof useDepartments>;
   deptOpen: boolean;
@@ -63,7 +65,7 @@ export interface ChatHeaderProps {
 }
 
 /** Extraído do ChatPane (docs/plano-arquitetura.md, Fase 2). */
-export function ChatHeader({ abrirTicket, ai, canalOpen, claim, conv, departments, deptOpen, embedded, filaTravada, isentando, mine, mostraCanal, opcoesDeCanal, podeAbrirTicket, podeExcluir, podeIsentar, podeLimpar, podeMexerNoCanal, podeTransferir, release, sched, setCanalOpen, setClosing, setConversation, setDepartment, setDeptOpen, setExcluindo, setFilterStatus, setHistorico, setIsentando, setLimpando, setScheduling, setStatus, setTransferOpen, setTrocandoPara, ticketsDaConversa, transfer, transferOpen, transferTargets, typing }: ChatHeaderProps) {
+export function ChatHeader({ onAssumiu, abrirTicket, ai, canalOpen, claim, conv, departments, deptOpen, embedded, filaTravada, isentando, mine, mostraCanal, opcoesDeCanal, podeAbrirTicket, podeExcluir, podeIsentar, podeLimpar, podeMexerNoCanal, podeTransferir, release, sched, setCanalOpen, setClosing, setConversation, setDepartment, setDeptOpen, setExcluindo, setFilterStatus, setHistorico, setIsentando, setLimpando, setScheduling, setStatus, setTransferOpen, setTrocandoPara, ticketsDaConversa, transfer, transferOpen, transferTargets, typing }: ChatHeaderProps) {
   return (
     <><header className="bg-panel border-b border-line px-3 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
         {!embedded && (
@@ -143,7 +145,7 @@ export function ChatHeader({ abrirTicket, ai, canalOpen, claim, conv, department
           </span>
         )}
         {conv.status === 'waiting' && !(filaTravada && !conv.assignee) && (
-          <Button size="sm" icon={<Hand size={14} />} loading={claim.isPending} loadingText="Assumindo…" onClick={() => claim.mutateAsync(conv.id).then(() => { toast.ok('Você assumiu este atendimento'); setFilterStatus('in_progress', true); }).catch(toast.err)} title="Assumir atendimento">
+          <Button size="sm" icon={<Hand size={14} />} loading={claim.isPending} loadingText="Assumindo…" onClick={() => claim.mutateAsync(conv.id).then(() => { toast.ok('Você assumiu este atendimento'); setFilterStatus('in_progress', true); onAssumiu?.(); }).catch(toast.err)} title="Assumir atendimento">
             <span className="hidden sm:inline">Assumir</span>
           </Button>
         )}
