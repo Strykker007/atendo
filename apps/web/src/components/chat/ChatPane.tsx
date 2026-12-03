@@ -276,6 +276,28 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   /** o composer está no modo de responder ao contato? (senão a resposta rápida só entra no campo) */
   const podeResponderRef = useRef(false);
 
+  /**
+   * Devolve o foco ao campo de mensagem depois de uma ação (responder, enviar pelo botão,
+   * resposta rápida, figurinha, orçamento, assumir): a próxima coisa é digitar, sem caçar o campo
+   * com o mouse. Cursor no fim do texto. Em tela de toque só quando a ação é de escrever
+   * (`toque`: responder): depois de enviar, abrir o teclado taparia a conversa.
+   */
+  function focarCampo(opts: { toque?: boolean; nota?: boolean } = {}) {
+    if (!opts.toque && typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return;
+    requestAnimationFrame(() => {
+      const el = opts.nota ? notaRef.current : campoRef.current;
+      if (!el || el.disabled) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  }
+  /** Responder (botão ou arrastar a bolha): sai da nota interna e já deixa o campo pronto. */
+  function responderA(m: Message) {
+    setRespondendo(m);
+    if (modoNota) setModoNota(false); // a troca de modo já foca o campo da mensagem
+    else focarCampo({ toque: true });
+  }
+
   /** Insere no ponto do cursor, não no fim: emoji e menção entram no meio da frase. */
   function inserirNoTexto(trecho: string) {
     const el = campoRef.current;
@@ -540,7 +562,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
 
   // permite que o painel de respostas rápidas insira texto no composer
   useEffect(() => {
-    const h = (e: Event) => setText((t) => (t ? `${t} ` : '') + (e as CustomEvent<string>).detail);
+    const h = (e: Event) => { setText((t) => (t ? `${t} ` : '') + (e as CustomEvent<string>).detail); focarCampo(); };
     window.addEventListener('atendo:insert-text', h);
     return () => window.removeEventListener('atendo:insert-text', h);
   }, []);
@@ -551,6 +573,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
       const d = (e as CustomEvent<Upload & { caption?: string }>).detail;
       setAttachment({ key: d.key, url: d.url, mimeType: d.mimeType, fileName: d.fileName, size: d.size });
       if (d.caption) setText(d.caption);
+      focarCampo();
     };
     window.addEventListener('atendo:insert-media', h);
     return () => window.removeEventListener('atendo:insert-media', h);
@@ -568,6 +591,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   /** Orçamento e link de pagamento (docs/orcamentos.md): saem direto, pelo mesmo envio do campo. */
   const enviarTexto = (t: string) => {
     const texto = assinar(t);
+    focarCampo();
     return send.mutateAsync({ type: 'text', text: texto, simulateTypingChars: texto.length, idempotencyKey: crypto.randomUUID() });
   };
   // o atalho do orçamento destaca o que o cliente aprovou (forma de pagamento e, com mais de um, o número)
@@ -578,6 +602,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
       if (!podeResponderRef.current || d.insertOnly) {
         if (d.media) setAttachment(d.media);
         setText((t) => (d.media ? d.text : (t ? `${t} ` : '') + d.text));
+        focarCampo();
         return;
       }
       setRapida({ ...d, key: crypto.randomUUID() });
@@ -595,6 +620,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
       : r.media
       ? { type: mediaTypeOf(r.media.mimeType), mediaKey: r.media.key, text: assinar(r.text) || undefined, media: { url: r.media.url, mimeType: r.media.mimeType, fileName: r.media.fileName } } as const
       : { type: 'text', text: assinar(r.text) } as const;
+    focarCampo();
     // resposta rápida ninguém digitou: "digitando…" simulado pelo tamanho do texto
     send.mutateAsync({ ...input, simulateTypingChars: r.text.trim().length, idempotencyKey: r.key }).catch((err) => {
       // não perde o texto: volta para o campo para revisar e mandar de novo
@@ -652,6 +678,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
       if ((!nota && !imagem) || sendNote.isPending || subindoImagem) return;
       setTextoNota('');
       setImagemNota(null);
+      focarCampo({ nota: true });
       try {
         await sendNote.mutateAsync({ text: nota, image: imagem });
       } catch (err) {
@@ -670,6 +697,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
     const simular = naoDigitado > 0 || (att && !t) ? { simulateTypingChars: naoDigitado } : {};
     setText('');
     setAttachment(null);
+    // enviou pelo botão: o foco tinha ido para ele
+    focarCampo();
     // uma chave por envio: se a requisição repetir (rede, clique duplo), a API devolve a mesma mensagem
     const idempotencyKey = crypto.randomUUID();
     try {
@@ -698,6 +727,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   async function enviarFigurinha(f: RecentSticker) {
     if (send.isPending) return;
     const citando = respondendo?.externalId ? { quotedExternalId: respondendo.externalId } : {};
+    focarCampo();
     try {
       await send.mutateAsync({ type: 'sticker', mediaKey: f.key, media: { url: f.key, mimeType: 'image/webp' }, ...citando, simulateTypingChars: 0, idempotencyKey: crypto.randomUUID() });
       setRespondendo(null);
@@ -714,7 +744,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
           escondido atrás da borda do painel. Quebrar linha adapta à largura real; esconder
           botão por breakpoint não resolveria, porque o breakpoint não sabe do painel. */}
       
-      <ChatHeader abrirTicket={abrirTicket} ai={ai} canalOpen={canalOpen} claim={claim} conv={conv} departments={departments} deptOpen={deptOpen} embedded={embedded} filaTravada={filaTravada} isentando={isentando} mine={mine} mostraCanal={mostraCanal} opcoesDeCanal={opcoesDeCanal} podeAbrirTicket={podeAbrirTicket} podeExcluir={podeExcluir} podeIsentar={podeIsentar} podeLimpar={podeLimpar} podeMexerNoCanal={podeMexerNoCanal} podeTransferir={podeTransferir} release={release} sched={sched} setCanalOpen={setCanalOpen} setClosing={setClosing} setConversation={setConversation} setDepartment={setDepartment} setDeptOpen={setDeptOpen} setExcluindo={setExcluindo} setFilterStatus={setFilterStatus} setHistorico={setHistorico} setIsentando={setIsentando} setLimpando={setLimpando} setScheduling={setScheduling} setStatus={setStatus} setTransferOpen={setTransferOpen} setTrocandoPara={setTrocandoPara} ticketsDaConversa={ticketsDaConversa} transfer={transfer} transferOpen={transferOpen} transferTargets={transferTargets} typing={typing} />
+      <ChatHeader onAssumiu={() => focarCampo()} abrirTicket={abrirTicket} ai={ai} canalOpen={canalOpen} claim={claim} conv={conv} departments={departments} deptOpen={deptOpen} embedded={embedded} filaTravada={filaTravada} isentando={isentando} mine={mine} mostraCanal={mostraCanal} opcoesDeCanal={opcoesDeCanal} podeAbrirTicket={podeAbrirTicket} podeExcluir={podeExcluir} podeIsentar={podeIsentar} podeLimpar={podeLimpar} podeMexerNoCanal={podeMexerNoCanal} podeTransferir={podeTransferir} release={release} sched={sched} setCanalOpen={setCanalOpen} setClosing={setClosing} setConversation={setConversation} setDepartment={setDepartment} setDeptOpen={setDeptOpen} setExcluindo={setExcluindo} setFilterStatus={setFilterStatus} setHistorico={setHistorico} setIsentando={setIsentando} setLimpando={setLimpando} setScheduling={setScheduling} setStatus={setStatus} setTransferOpen={setTransferOpen} setTrocandoPara={setTrocandoPara} ticketsDaConversa={ticketsDaConversa} transfer={transfer} transferOpen={transferOpen} transferTargets={transferTargets} typing={typing} />
 
       <ContactSummary contact={conv.contact} onOpen={() => setFichaAberta(true)} />
       {fichaAberta && <ContactSheet contact={conv.contact} onClose={() => setFichaAberta(false)} />}
@@ -770,7 +800,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
             ))}
           </div>
         )}
-        {mensagens.map((m, i) => <Fragment key={m.id}>{encerradosAntes(mensagens[i - 1], m).map((e) => <MarcoDeAtendimento key={e.id} e={e} seguinte {...marcoFeedback(e)} />)}{mudouODia(mensagens[i - 1], m) && <SeparadorDeDia data={m.createdAt} />}{m.id === naoLidas.primeiraId && <SeparadorNaoLidas n={naoLidas.qtd} />}{trocasDeNumero.has(m.id) && <SeparadorDeNumero label={nomeDoNumero.get(trocasDeNumero.get(m.id)!) ?? 'outro número'} recebida={m.direction === 'in'} />}<Bubble m={m} canResend={!numberOffline} onVerMidia={setVendoMidia} onResponder={setRespondendo} onEncaminhar={setEncaminhando} onApagar={podeApagar(m) ? setApagando : undefined} onEditar={podeEditar(m) ? setEditando : undefined} onNaoLida={naoLidaDaqui} onTicket={podeAbrirTicket ? abrirTicket : undefined} ticketsDaqui={ticketsPorMensagem.get(m.id)} podeVerApagada={podeVerApagada} citada={m.quotedId ? mensagens.find((x) => x.externalId === m.quotedId) : undefined} contato={nomeContato} /></Fragment>)}
+        {mensagens.map((m, i) => <Fragment key={m.id}>{encerradosAntes(mensagens[i - 1], m).map((e) => <MarcoDeAtendimento key={e.id} e={e} seguinte {...marcoFeedback(e)} />)}{mudouODia(mensagens[i - 1], m) && <SeparadorDeDia data={m.createdAt} />}{m.id === naoLidas.primeiraId && <SeparadorNaoLidas n={naoLidas.qtd} />}{trocasDeNumero.has(m.id) && <SeparadorDeNumero label={nomeDoNumero.get(trocasDeNumero.get(m.id)!) ?? 'outro número'} recebida={m.direction === 'in'} />}<Bubble m={m} canResend={!numberOffline} onVerMidia={setVendoMidia} onResponder={responderA} onEncaminhar={setEncaminhando} onApagar={podeApagar(m) ? setApagando : undefined} onEditar={podeEditar(m) ? setEditando : undefined} onNaoLida={naoLidaDaqui} onTicket={podeAbrirTicket ? abrirTicket : undefined} ticketsDaqui={ticketsPorMensagem.get(m.id)} podeVerApagada={podeVerApagada} citada={m.quotedId ? mensagens.find((x) => x.externalId === m.quotedId) : undefined} contato={nomeContato} /></Fragment>)}
         {ultima && encerramentos.filter((e) => e.createdAt > ultima.createdAt).map((e) => <MarcoDeAtendimento key={e.id} e={e} {...marcoFeedback(e)} />)}
         {typing && <TypingBubble recording={typing.state === 'recording'} />}
         <div ref={bottomRef} />
@@ -902,7 +932,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft border border-warn/30 px-3 py-1.5 text-xs text-warn-ink">
               <UserRound size={14} className="shrink-0" />
               <span className="flex-1 min-w-0"><b>{conv.assignee?.name}</b> está atendendo. Se você responder, o atendimento passa para você.</span>
-              <button type="button" disabled={claim.isPending} onClick={() => claim.mutateAsync(conv.id).then(() => toast.ok('Você assumiu este atendimento')).catch(toast.err)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-semibold bg-panel/70 hover:bg-panel whitespace-nowrap disabled:opacity-60"><Hand size={13} /> Assumir agora</button>
+              <button type="button" disabled={claim.isPending} onClick={() => claim.mutateAsync(conv.id).then(() => { toast.ok('Você assumiu este atendimento'); focarCampo(); }).catch(toast.err)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-semibold bg-panel/70 hover:bg-panel whitespace-nowrap disabled:opacity-60"><Hand size={13} /> Assumir agora</button>
             </div>
           )}
           <OrcamentosAguardando conversationId={conv.id} ultimaDoContato={ultimaDoContato} onEnviar={enviarTexto} />
@@ -939,7 +969,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
                 <div className="text-[11px] font-semibold text-accent-ink">{respondendo.direction === 'out' ? 'Respondendo a você' : `Respondendo a ${nomeContato}`}</div>
                 <div className="text-[12px] text-muted truncate">{resumoDaMensagem(respondendo)}</div>
               </div>
-              <button type="button" onClick={() => setRespondendo(null)} className="text-faint hover:text-ink self-center" title="Cancelar resposta"><X size={15} /></button>
+              <button type="button" onClick={() => { setRespondendo(null); focarCampo(); }} className="text-faint hover:text-ink self-center" title="Cancelar resposta"><X size={15} /></button>
             </div>
           )}
           <div className="relative flex items-end gap-2">
@@ -1006,7 +1036,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
               onAssinando={setAssinando}
               direita={ai.enabled ? <CopilotBar conversationId={conv.id} text={text} onText={setText} /> : null}
               texto={text}
-              onAgendado={() => setText('')}
+              onAgendado={() => { setText(''); focarCampo(); }}
               onFigurinha={noteMode ? undefined : enviarFigurinha}
             />
           )}

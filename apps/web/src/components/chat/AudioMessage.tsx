@@ -243,17 +243,21 @@ export function AudioMessage({ src, mine }: { src: string; mine?: boolean }) {
         </div>
         <div className={cn('flex items-center justify-between tnum font-mono text-[10px]', mine ? 'text-white/70' : 'text-muted')}>
           <span>{mmss(tocando || atual > 0 ? atual : duracao)}</span>
-          <button
-            type="button"
-            onClick={proximaVelocidade}
-            title="Velocidade de todos os áudios"
-            className={cn(
-              'px-1.5 rounded-full font-semibold leading-4',
-              mine ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-muted/15 text-ink hover:bg-muted/25',
-            )}
-          >
-            {velocidade}x
-          </button>
+          {/* só no áudio em reprodução (ou pausado no meio), como no WhatsApp: com o botão em
+              todos, mudar num parecia mudar em todos. A velocidade escolhida vale para o próximo. */}
+          {(tocando || atual > 0) && (
+            <button
+              type="button"
+              onClick={proximaVelocidade}
+              title="Velocidade dos áudios"
+              className={cn(
+                'px-1.5 rounded-full font-semibold leading-4',
+                mine ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-muted/15 text-ink hover:bg-muted/25',
+              )}
+            >
+              {velocidade}x
+            </button>
+          )}
         </div>
       </div>
       {erro && <span className="text-[10.5px] text-danger shrink-0">{erro}</span>}

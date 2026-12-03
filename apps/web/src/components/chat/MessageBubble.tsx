@@ -72,9 +72,59 @@ function TextoDaNota({ texto }: { texto: string }) {
   );
 }
 
+/** quanto arrastar para responder, e o máximo que a bolha anda */
+const ARRASTE_RESPONDE = 64;
+const ARRASTE_MAX = 96;
+
+/**
+ * Arrastar a bolha para a direita responde a mensagem, como no WhatsApp do celular. Só com o dedo
+ * (ou caneta): com o mouse, arrastar sobre o texto é selecionar, e isso continua funcionando.
+ * `touch-action: pan-y` no elemento deixa a rolagem vertical com o navegador e o gesto lateral
+ * com a gente; o gesto só "pega" quando começa claramente para o lado.
+ */
+function useArrastarParaResponder(onResponder?: () => void) {
+  const [dx, setDx] = useState(0);
+  const ini = useRef<{ x: number; y: number; id: number; lateral: boolean | null; avisou: boolean } | null>(null);
+  if (!onResponder) return { dx: 0, handlers: {} };
+  const fim = () => {
+    const s = ini.current;
+    ini.current = null;
+    if (s?.lateral && dx >= ARRASTE_RESPONDE) onResponder();
+    setDx(0);
+  };
+  return {
+    dx,
+    handlers: {
+      style: { touchAction: 'pan-y' } as React.CSSProperties,
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.pointerType === 'mouse') return;
+        ini.current = { x: e.clientX, y: e.clientY, id: e.pointerId, lateral: null, avisou: false };
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const s = ini.current;
+        if (!s || s.id !== e.pointerId) return;
+        const mx = e.clientX - s.x;
+        const my = e.clientY - s.y;
+        if (s.lateral === null) {
+          if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+          s.lateral = mx > 0 && Math.abs(mx) > Math.abs(my) * 1.5;
+          if (!s.lateral) { ini.current = null; return; }
+        }
+        const d = Math.max(0, Math.min(ARRASTE_MAX, mx));
+        // vibração curta ao passar do ponto, como no WhatsApp (onde o aparelho deixa)
+        if (d >= ARRASTE_RESPONDE && !s.avisou) { s.avisou = true; navigator.vibrate?.(10); }
+        setDx(d);
+      },
+      onPointerUp: fim,
+      onPointerCancel: fim,
+    },
+  };
+}
+
 export function Bubble({ m, canResend, onVerMidia, onResponder, onEncaminhar, onApagar, onEditar, onNaoLida, onTicket, ticketsDaqui, podeVerApagada, citada, contato }: { m: Message; canResend: boolean; onVerMidia?: (url: string) => void; onResponder?: (m: Message) => void; onEncaminhar?: (m: Message) => void; onApagar?: (m: Message) => void; onEditar?: (m: Message) => void; onNaoLida?: (m: Message) => void; onTicket?: (m: Message) => void; ticketsDaqui?: ConversationTicket[]; podeVerApagada: boolean; citada?: Message; contato: string }) {
   const out = m.direction === 'out';
   const resend = useResend();
+  const arraste = useArrastarParaResponder(onResponder && !m.internal && !m.deletedAt ? () => onResponder(m) : undefined);
   if (m.type === 'call') return <LinhaDeLigacao m={m} />;
   if (m.type === 'system') return <LinhaDeAviso m={m} />;
   const estruturado = structuredBody(m);
@@ -122,7 +172,15 @@ export function Bubble({ m, canResend, onVerMidia, onResponder, onEncaminhar, on
   // figurinha como no WhatsApp: solta, sem balão, com a hora numa pílula
   const figurinha = m.type === 'sticker' && !!m.mediaUrl && !estruturado && !m.text && !m.quoted && !m.quotedId && !citada && !m.forwarded;
   return (
-    <div id={`msg-${m.id}`} className={cn('group flex items-center gap-1 rounded-lg transition-colors duration-700', out ? 'justify-end' : 'justify-start')}>
+    <div className="relative" {...arraste.handlers}>
+    {arraste.dx > 0 && (
+      <span className="absolute left-1 top-1/2 -translate-y-1/2 grid place-items-center w-7 h-7 rounded-full bg-panel border border-line text-muted shadow-sm pointer-events-none"
+        style={{ opacity: Math.min(1, arraste.dx / ARRASTE_RESPONDE), transform: `translateY(-50%) scale(${arraste.dx >= ARRASTE_RESPONDE ? 1.1 : 0.85})` }} aria-hidden>
+        <Reply size={14} />
+      </span>
+    )}
+    <div id={`msg-${m.id}`} className={cn('group flex items-center gap-1 rounded-lg transition-colors duration-700', out ? 'justify-end' : 'justify-start')}
+      style={arraste.dx ? { transform: `translateX(${arraste.dx}px)` } : { transition: 'transform 150ms ease-out, background-color 700ms' }}>
       {out && <AcoesDaBolha m={m} out onResponder={onResponder} onEncaminhar={onEncaminhar} onApagar={onApagar} onEditar={onEditar} onTicket={onTicket} podeReagir={canResend} />}
       <div className={cn('relative max-w-[72%] text-[13px]', m.reactions?.length && 'mb-3', figurinha ? '' : 'px-2.5 py-1.5', figurinha ? '' : out ? 'bub-out text-chat-out-ink rounded-2xl rounded-br-md' : 'bub-in bg-chat-in text-chat-in-ink rounded-2xl rounded-bl-md')}>
         {!out && m.senderName && <span className="block text-[11.5px] font-semibold text-accent truncate" title={m.senderPhone ?? undefined}>{m.senderName}</span>}
@@ -168,6 +226,7 @@ export function Bubble({ m, canResend, onVerMidia, onResponder, onEncaminhar, on
         )}
       </div>
       {!out && <AcoesDaBolha m={m} out={false} onResponder={onResponder} onEncaminhar={onEncaminhar} onApagar={onApagar} onNaoLida={onNaoLida} onTicket={onTicket} podeReagir={canResend} />}
+    </div>
     </div>
   );
 }
