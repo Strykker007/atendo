@@ -3,6 +3,15 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.31.0 — 2026-12-03
+
+- fix(chat): ChatPane volta abaixo de 800 linhas (build do web falhava no max-lines)
+- feat(chat): links http/https clicáveis nas mensagens e notas
+- feat(chat): arrastar a bolha responde, foco volta ao campo depois das ações e velocidade só no áudio tocando
+- docs: plano da IA de negociação e briefings dos novos projetos (clinica-crm, sales-coach)
+- feat(agente-ia): busca nos documentos acha pelo assunto, modo documento inteiro e resposta em várias mensagens
+- feat(chat): arrastar arquivo abre a prévia e PDF aparece na prévia
+
 ## 1.30.1 — 2026-12-02
 
 - fix(fluxos): desativar encerra as conversas que estão dentro do fluxo
