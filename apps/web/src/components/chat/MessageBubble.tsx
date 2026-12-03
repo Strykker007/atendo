@@ -20,8 +20,46 @@ import { ASSINATURA, resumoDaMensagem, irParaMensagem } from './message-utils';
 
 function TextoAssinado({ texto }: { texto: string }) {
   const m = ASSINATURA.exec(texto);
-  if (!m) return <>{texto}</>;
-  return <><span className="font-bold">{m[1].trim()}:</span>{'\n'}{texto.slice(m[0].length)}</>;
+  if (!m) return <ComLinks texto={texto} />;
+  return <><span className="font-bold">{m[1].trim()}:</span>{'\n'}<ComLinks texto={texto.slice(m[0].length)} /></>;
+}
+
+/** `http://` ou `https://` até o próximo espaço. Só esses esquemas: `javascript:` nunca vira link. */
+const URL_RE = /(https?:\/\/[^\s<>"]+)/gi;
+
+/**
+ * Pontuação colada no fim não faz parte do link ("veja https://site.com." ou "(https://site.com)"),
+ * como o WhatsApp faz. Parêntese só sai se estiver sobrando (links da Wikipédia têm "(...)").
+ */
+function aparar(url: string): [string, string] {
+  let u = url;
+  while (u.length) {
+    const c = u[u.length - 1];
+    if ('.,;:!?\'"*_~'.includes(c)) u = u.slice(0, -1);
+    else if (c === ')' && (u.match(/\(/g)?.length ?? 0) < (u.match(/\)/g)?.length ?? 0)) u = u.slice(0, -1);
+    else break;
+  }
+  return [u, url.slice(u.length)];
+}
+
+/** Texto com os endereços clicáveis (abrem em outra aba). O resto do texto sai igual. */
+export function ComLinks({ texto }: { texto: string }) {
+  const partes = texto.split(URL_RE);
+  if (partes.length === 1) return <>{texto}</>;
+  return (
+    <>
+      {partes.map((p, i) => {
+        if (i % 2 === 0) return p && <Fragment key={i}>{p}</Fragment>;
+        const [url, resto] = aparar(p);
+        return (
+          <Fragment key={i}>
+            <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 break-all hover:opacity-80" onClick={(e) => e.stopPropagation()}>{url}</a>
+            {resto}
+          </Fragment>
+        );
+      })}
+    </>
+  );
 }
 
 /**
@@ -67,7 +105,7 @@ function TextoDaNota({ texto }: { texto: string }) {
     <p className="whitespace-pre-wrap break-words text-ink leading-relaxed">
       {partes.map((p, i) => (mencao(i)
         ? <span key={i} className="rounded px-1 py-px bg-warn/20 text-warn-ink font-semibold">{p}</span>
-        : <span key={i}>{p}</span>))}
+        : <span key={i}><ComLinks texto={p} /></span>))}
     </p>
   );
 }
@@ -189,7 +227,7 @@ export function Bubble({ m, canResend, onVerMidia, onResponder, onEncaminhar, on
         {estruturado ?? (
           <>
             <MediaBody m={m} onVerMidia={onVerMidia} />
-            {m.text && <p className="whitespace-pre-wrap break-words">{out ? <TextoAssinado texto={m.text} /> : m.text}</p>}
+            {m.text && <p className="whitespace-pre-wrap break-words">{out ? <TextoAssinado texto={m.text} /> : <ComLinks texto={m.text} />}</p>}
             {out && m.type === 'text' && <SecureMediaChip conversationId={m.conversationId} text={m.text} onVerMidia={onVerMidia} />}
           </>
         )}
