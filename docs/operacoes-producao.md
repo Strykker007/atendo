@@ -54,3 +54,7 @@ UPDATE whatsapp_numbers SET "sessionStartedAt" = now() - interval '8 days' WHERE
 UPDATE flow_runs SET status = 'stopped', "endedAt" = now(), error = 'fluxo desativado (encerrado manualmente)', "pausedFrom" = NULL
 WHERE "tenantId" = '267a00b8-5d8c-439b-9903-f1c96c1080d8' AND status IN ('running', 'waiting', 'paused');
 ```
+
+## 2026-12-03 20:33 — Junção Extra Popular (matriz) + Farmácia Mega Popular (filial)
+
+- quem: Tiago Lima · roteiro: `scripts/prod/ops/2026-12-03-juntar-extra-mega/juntar.sql` · backup: `~/backups/antes-juntar-extra-mega-20261203-1956.dump` no servidor
