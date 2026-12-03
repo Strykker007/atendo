@@ -244,9 +244,9 @@ export class FlowStepsService {
    * fluxo; o número vai para `{{ticket}}` (ou a variável escolhida) para o fluxo responder o protocolo.
    * Nunca para o fluxo: falha (fora do plano, erro) ou campo faltando vira aviso à equipe.
    */
-  async createTicket(d: Extract<FlowNode, { type: 'action' }>['data'], run: FlowRun & { flow: { name: string }; conversation: { contact: InterpolateCtx['contact'] & { id: string } } }) {
+  async createTicket(d: Extract<FlowNode, { type: 'action' }>['data'], run: FlowRun & { flow: { name: string }; conversation: { numberId: string; contact: InterpolateCtx['contact'] & { id: string } } }) {
     const vars = { ...(run.vars as Record<string, string>) };
-    const ctx = await this.interpolation.context(run.tenantId, run.conversation.contact, vars);
+    const ctx = await this.interpolation.context(run.tenantId, run.conversation.contact, vars, { numberId: run.conversation.numberId });
     const fields = Object.fromEntries(Object.entries(d.ticketFields ?? {}).map(([k, v]) => [k, interpolate(v ?? '', ctx).trim()]));
     try {
       const t = await this.tickets.createSystem(run.tenantId, {
@@ -278,10 +278,10 @@ export class FlowStepsService {
    * limite, endereço interno, status ≠ 2xx) → saída "Erro" (sem ela, segue pela normal, como
    * antes); a resposta guardada fica vazia.
    */
-  async webhook(d: Extract<FlowNode, { type: 'action' }>['data'], run: FlowRun & { conversation: { contact: InterpolateCtx['contact'] & { id: string } } }): Promise<string | undefined> {
+  async webhook(d: Extract<FlowNode, { type: 'action' }>['data'], run: FlowRun & { conversation: { numberId: string; contact: InterpolateCtx['contact'] & { id: string } } }): Promise<string | undefined> {
     if (!d.url) return undefined; // URL removida na importação: o card mostra "Reconfigurar"
     const vars = { ...(run.vars as Record<string, string>) };
-    const ctx = await this.interpolation.context(run.tenantId, run.conversation.contact, vars);
+    const ctx = await this.interpolation.context(run.tenantId, run.conversation.contact, vars, { numberId: run.conversation.numberId });
     const method = d.method ?? 'POST';
     const headers = (d.headers ?? []).map((h) => ({ key: h.key, value: interpolate(h.value ?? '', ctx) }));
     const contentType = headers.find((h) => h.key.trim().toLowerCase() === 'content-type')?.value ?? 'application/json';

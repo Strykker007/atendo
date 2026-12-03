@@ -2,8 +2,9 @@
 import { CheckCircle2, Mail, MailOpen, Maximize2, Star } from 'lucide-react';
 import type { KanbanCard as Card, KanbanColumn } from '@atendo/shared';
 import { Avatar } from '@/components/chat/Avatar';
+import { LastPreview } from '@/components/chat/LastPreview';
 import { SeloEspera, SeloNota, formatTime } from '@/components/chat/ConversationList';
-import { cn, formatPreview, readableColor } from '@/lib/utils';
+import { cn, readableColor } from '@/lib/utils';
 import { formatPhone } from '@/components/ui/PhoneInput';
 
 /**
@@ -40,7 +41,7 @@ export function KanbanCard({ card, primary, agora, dragging, onOpen, onPromote, 
             {card.lastMessageAt && <span className="text-[10px] text-faint tnum shrink-0">{formatTime(card.lastMessageAt)}</span>}
           </div>
           <div className="flex items-center gap-1.5 mt-0.5">
-            <p className="text-xs text-muted truncate flex-1">{formatPreview(card.lastMessagePreview)}</p>
+            <LastPreview preview={card.lastMessagePreview} direction={card.lastMessageDirection} className="flex-1" />
             <SeloNota conversationId={card.id} />
             {card.unreadCount > 0 && <span className="text-[10px] font-bold text-white bg-accent rounded-full min-w-4 h-4 px-1 grid place-items-center tnum">{card.unreadCount}</span>}
           </div>

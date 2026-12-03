@@ -87,6 +87,7 @@ export class KanbanService {
         status: r.status as KanbanCard['status'],
         lastMessageAt: r.lastMessageAt?.toISOString() ?? null,
         lastMessagePreview: r.lastMessagePreview,
+        lastMessageDirection: r.lastMessageDirection,
         unreadCount: r.unreadCount,
         awaitingSince: r.awaitingSince?.toISOString() ?? null,
         contact: { id: c.contact.id, name: c.contact.name, phone: c.contact.phone, avatarUrl: c.contact.avatarUrl },

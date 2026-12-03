@@ -35,6 +35,8 @@ export interface Conversation {
   awaitingSince: string | null;
   /** respondida pelo celular (fora do painel) enquanto estava sem dono — selo na fila */
   deviceReplyAt?: string | null;
+  /** quem mandou a última mensagem: `out` = nós — a lista mostra "Você:" antes da prévia */
+  lastMessageDirection?: 'in' | 'out' | null;
   contact: { id: string; name: string | null; phone: string; /** grupo nas conversas: `phone` é o jid do grupo */ isGroup?: boolean; avatarUrl?: string | null; email?: string | null; /** CPF/CNPJ só dígitos (Pix automático) */ document?: string | null; address?: string | null; note1?: string | null; note2?: string | null; tags?: { tag: Tag }[]; /** pediu para não receber automáticas ("sair") */ optOutAt?: string | null; /** a checagem disse que o telefone não tem WhatsApp */ waInvalidAt?: string | null };
   /** `isPrimary` = etapa do atendimento no Kanban (no máximo uma). Transitórias: saem ao encerrar */
   tags: { tag: Tag; isPrimary?: boolean }[];
@@ -500,7 +502,7 @@ function moverConversaParaTopo(qc: ReturnType<typeof useQueryClient>, m: Message
   for (const [key, lista] of qc.getQueriesData<Conversation[]>({ queryKey: ['conversations'] })) {
     const i = lista?.findIndex((c) => c.id === m.conversationId) ?? -1;
     if (!lista || i < 0) continue;
-    const atual = { ...lista[i], lastMessageAt: m.createdAt, lastMessagePreview: m.text || lista[i].lastMessagePreview, awaitingSince: null };
+    const atual = { ...lista[i], lastMessageAt: m.createdAt, lastMessagePreview: m.text || lista[i].lastMessagePreview, lastMessageDirection: 'out' as const, awaitingSince: null };
     const ordem = (key[1] as { sort?: OrdemConversas } | undefined)?.sort ?? 'recent';
     const resto = lista.filter((_, j) => j !== i);
     qc.setQueryData<Conversation[]>(key, ordem === 'recent' ? [atual, ...resto] : lista.map((c, j) => (j === i ? atual : c)));

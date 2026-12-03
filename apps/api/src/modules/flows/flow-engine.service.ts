@@ -403,7 +403,7 @@ export class FlowEngineService {
       if (!node) return this.finish(runId, 'failed', `nó ${run.currentNodeId} não existe`);
       const vars = run.vars as Record<string, string>;
       // empresa, saudação e campos livres da ficha (docs/variaveis.md)
-      const ctx = await this.interpolation.context(run.tenantId, run.conversation.contact, vars);
+      const ctx = await this.interpolation.context(run.tenantId, run.conversation.contact, vars, { numberId: run.conversation.numberId });
 
       try {
         switch (node.type) {
@@ -787,7 +787,7 @@ export class FlowEngineService {
         // encerrar com resultado: conta nos relatórios em nome do dono da conversa
         let value: number | null = null;
         if (d.outcome === 'won' && d.saleValue?.trim()) {
-          const texto = interpolate(d.saleValue, await this.interpolation.context(run.tenantId, run.conversation.contact, run.vars as Record<string, string>));
+          const texto = interpolate(d.saleValue, await this.interpolation.context(run.tenantId, run.conversation.contact, run.vars as Record<string, string>, { numberId: run.conversation.numberId }));
           value = parseMoneyText(texto);
           if (value == null) await this.output.warnTeam(run, `Encerrar conversa: o valor da venda (“${texto.slice(0, 60)}”) não é um valor válido. Encerrou como venda sem valor (não soma no faturamento).`);
         }
@@ -814,7 +814,7 @@ export class FlowEngineService {
       case 'set_var': {
         if (!d.varName) break;
         const vars = { ...(run.vars as Record<string, string>) };
-        vars[d.varName] = interpolate(d.value ?? '', await this.interpolation.context(run.tenantId, run.conversation.contact, vars));
+        vars[d.varName] = interpolate(d.value ?? '', await this.interpolation.context(run.tenantId, run.conversation.contact, vars, { numberId: run.conversation.numberId }));
         await this.prisma.flowRun.update({ where: { id: run.id }, data: { vars } });
         return undefined;
       }

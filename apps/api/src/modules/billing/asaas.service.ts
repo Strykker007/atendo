@@ -361,6 +361,18 @@ export class AsaasService {
       .sort((a, b) => order(a.status) - order(b.status) || a.dueDate.localeCompare(b.dueDate))[0] ?? null;
   }
 
+  /**
+   * Próxima parcela a vencer (PENDING com vencimento de hoje em diante). Para religar um cliente a
+   * uma assinatura que já existia: a parcela vencida de antes do cancelamento não é dívida do
+   * retorno, e escolhê-la punha o período no passado ("mensalidade vencida" logo ao reativar).
+   */
+  async nextSubscriptionPayment(subscriptionId: string, hoje = ymd()) {
+    const list = await this.request<AsaasList<AsaasPayment>>('GET', `/subscriptions/${subscriptionId}/payments?limit=20`);
+    return list.data
+      .filter((p) => !p.deleted && p.status === 'PENDING' && p.dueDate >= hoje)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null;
+  }
+
   /** Reajuste: muda o valor das próximas cobranças, sem mexer na que já foi gerada. */
   async updateSubscriptionValue(subscriptionId: string, value: number) {
     await this.request('PUT', `/subscriptions/${subscriptionId}`, { value, updatePendingPayments: false });

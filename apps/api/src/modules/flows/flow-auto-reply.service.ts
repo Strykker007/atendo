@@ -93,7 +93,7 @@ export class AutoReplyService {
 
   /** Contexto das variáveis das respostas automáticas (boas-vindas/faixa). */
   async autoReplyCtx(conversation: Conversation, vars: Record<string, string>) {
-    return this.interpolation.context(conversation.tenantId, await this.contactOf(conversation), vars);
+    return this.interpolation.context(conversation.tenantId, await this.contactOf(conversation), vars, { numberId: conversation.numberId });
   }
 
   contactOf(conversation: Conversation) {

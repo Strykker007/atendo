@@ -175,7 +175,7 @@ export class InboundHistoryService {
       where: { id: conversation.id },
       data: {
         ...(plano.lastInboundAt && { lastInboundAt: plano.lastInboundAt }),
-        ...(ultima && { lastMessageAt: ultima.timestamp, lastMessagePreview: this.support.previa(ultima) }),
+        ...(ultima && { lastMessageAt: ultima.timestamp, lastMessagePreview: this.support.previa(ultima), lastMessageDirection: ultima.fromMe ? 'out' : 'in' }),
         ...(plano.unreadIncrement && { unreadCount: { increment: plano.unreadIncrement } }),
         ...(plano.awaitingSince !== undefined && { awaitingSince: plano.awaitingSince }),
       },

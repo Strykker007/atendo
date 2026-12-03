@@ -396,7 +396,7 @@ export class ConversationsService {
     }));
     if (!created.fresh) return created.message;
     const message = created.message;
-    await this.prisma.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: new Date(), lastMessagePreview: clip(messagePreview({ type: template ? 'template' : media ? media.type : 'text', text: shown, mediaName: media?.name }), 120), awaitingSince: null } });
+    await this.prisma.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: new Date(), lastMessagePreview: clip(messagePreview({ type: template ? 'template' : media ? media.type : 'text', text: shown, mediaName: media?.name }), 120), lastMessageDirection: 'out', awaitingSince: null } });
     await enqueueOutbound(this.outbound, message, { minGapMs: opts?.minGapMs });
     this.gateway.emitMessage(conv.tenantId, this.presenter.present(message));
     return message;
@@ -563,7 +563,7 @@ export class ConversationsService {
     // Chave desconhecida fica como foi escrita; encaminhada e template saem intactos.
     if (input.text?.includes('{{') && !input.template && !input.forwarded) {
       const agent = await this.prisma.user.findUnique({ where: { id: authorId }, select: { name: true } });
-      const ctx = await this.interpolation.forContact(tenantId, conv.contactId, {}, { agentName: agent?.name });
+      const ctx = await this.interpolation.forContact(tenantId, conv.contactId, {}, { agentName: agent?.name, numberId: conv.numberId });
       input = { ...input, text: interpolate(input.text, ctx, undefined, { keepUnknown: true }) };
     }
     // assinatura obrigatória (Configurações → Atendimento): a tela já trava o botão ligado; aqui
@@ -612,6 +612,7 @@ export class ConversationsService {
         status: conv.status === 'waiting' ? 'in_progress' : conv.status,
         lastMessageAt: new Date(),
         lastMessagePreview: clip(messagePreview({ type: input.template ? 'template' : input.type, text: input.text, mediaName: input.media?.fileName }), 120),
+        lastMessageDirection: 'out',
         awaitingSince: null,
         unreadCount: 0,
       },

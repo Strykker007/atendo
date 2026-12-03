@@ -1239,6 +1239,9 @@ model Conversation {
   /// celular" para alguém assumir. Limpa quando o contato volta a escrever ou o status muda.
   deviceReplyAt  DateTime?
   lastMessagePreview String?
+  /// Direção da última mensagem da prévia (`out` = a equipe, o robô ou o celular respondeu por último).
+  /// Eventos de sistema (entrou/saiu do grupo) não mexem. Nulo = conversa anterior ao campo.
+  lastMessageDirection MessageDirection?
   unreadCount    Int       @default(0)
   closedAt       DateTime?
   // ---- resultado do atendimento (registrado ao encerrar) ----

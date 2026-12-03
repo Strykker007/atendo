@@ -17,7 +17,7 @@ modelo, trocado pelo formulário antes do envio ([Respostas rápidas](respostas-
 | `{{contact.phone}}` | Telefone só com números, com DDI (`5562999999999`). Legível: `{{contact.phone \| formatted}}` |
 | `{{contact.email}}` `{{contact.address}}` `{{contact.note1}}` `{{contact.note2}}` | Campos fixos da ficha |
 | `{{contact.<chave>}}` | Campo livre da ficha ([Campos personalizados](campos-personalizados.md)). Chave = nome do campo sem acento, minúsculo, com `_` no lugar de espaço/pontuação: "Placa do carro" → `{{contact.placa_do_carro}}`, "C.P.F." → `{{contact.c_p_f}}`. Contato sem o campo → vazio |
-| `{{empresa}}` ou `{{company.name}}` | Nome da empresa (tenant) |
+| `{{empresa}}` ou `{{company.name}}` | Nome da **unidade** do número da conversa (matriz/filial, [empresas](empresas.md#variavel-empresa)); número sem unidade → nome do cliente (tenant) |
 | `{{saudacao}}` ou `{{greeting}}` | "Bom dia" (05h–11h59), "Boa tarde" (12h–17h59), "Boa noite" (18h–04h59), **no fuso do cliente** (Configurações), na hora em que a mensagem sai |
 | `{{agent.name}}` | Quem enviou (chat, resposta rápida, agendada) |
 | `{{global.<chave>}}` ou `{{<chave>}}` | **Variável da empresa** (Configurações → Variáveis globais): valor fixo como chave PIX, horário, link do catálogo. Ver abaixo |

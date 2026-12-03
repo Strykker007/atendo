@@ -35,6 +35,8 @@ export interface KanbanCard {
   status: 'waiting' | 'in_progress';
   lastMessageAt: string | null;
   lastMessagePreview: string | null;
+  /** quem mandou a última mensagem: `out` = nós (selo "Você") */
+  lastMessageDirection: 'in' | 'out' | null;
   unreadCount: number;
   awaitingSince: string | null;
   contact: { id: string; name: string | null; phone: string; avatarUrl: string | null };
