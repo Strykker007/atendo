@@ -129,7 +129,7 @@ export class CampaignProcessor extends TrackedWorkerHost<CampaignJob> {
           const built = await this.conversations.templateMessage(campaign.tenantId, target.contactId, definition, tpl);
           message = await this.conversations.sendCampaign(campaign.tenantId, target.contactId, campaign.numberId, { text: built.text, media: built.systemMedia, template: built.template!, idempotencyKey });
         } else {
-          const text = campaign.text ? interpolate(campaign.text, await this.interpolation.context(campaign.tenantId, target.contact)) : undefined;
+          const text = campaign.text ? interpolate(campaign.text, await this.interpolation.context(campaign.tenantId, target.contact, {}, { numberId: campaign.numberId })) : undefined;
           const media = campaign.mediaKey ? { key: campaign.mediaKey, type: (campaign.mediaType ?? 'document') as MediaType, name: campaign.mediaName ?? undefined } : undefined;
           message = await this.conversations.sendCampaign(campaign.tenantId, target.contactId, campaign.numberId, { text, media, idempotencyKey });
         }
@@ -184,7 +184,7 @@ export class CampaignProcessor extends TrackedWorkerHost<CampaignJob> {
       include: { group: { select: { id: true, jid: true, authorized: true } } },
     });
     // texto vai sem dados de contato: num grupo não há "primeiro nome" de quem lê ({{contact.*}} sai vazio)
-    const vars = campaign.text ? await this.interpolation.context(campaign.tenantId, { id: '', name: null, phone: '' }) : null;
+    const vars = campaign.text ? await this.interpolation.context(campaign.tenantId, { id: '', name: null, phone: '' }, {}, { numberId: campaign.numberId }) : null;
     const text = campaign.text && vars ? interpolate(campaign.text, vars) : undefined;
     for (const target of alvos) {
       const media = campaign.mediaKey ? { key: campaign.mediaKey, type: (campaign.mediaType ?? 'document') as MediaType, name: campaign.mediaName ?? undefined } : undefined;

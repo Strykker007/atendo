@@ -563,7 +563,7 @@ export class ConversationsService {
     // Chave desconhecida fica como foi escrita; encaminhada e template saem intactos.
     if (input.text?.includes('{{') && !input.template && !input.forwarded) {
       const agent = await this.prisma.user.findUnique({ where: { id: authorId }, select: { name: true } });
-      const ctx = await this.interpolation.forContact(tenantId, conv.contactId, {}, { agentName: agent?.name });
+      const ctx = await this.interpolation.forContact(tenantId, conv.contactId, {}, { agentName: agent?.name, numberId: conv.numberId });
       input = { ...input, text: interpolate(input.text, ctx, undefined, { keepUnknown: true }) };
     }
     // assinatura obrigatória (Configurações → Atendimento): a tela já trava o botão ligado; aqui

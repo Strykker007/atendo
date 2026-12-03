@@ -35,6 +35,16 @@ Cliente sem empresas: nenhuma consulta extra além do cache (`PermissionsService
 O tempo real não muda: o socket só avisa "algo mudou" e o painel refaz a consulta, que já
 vai com o header.
 
+## Variável {{empresa}}
+
+<a id="variavel-empresa"></a>`{{empresa}}`/`{{company.name}}` resolve para o **nome da unidade do número** da conversa
+(`InterpolationService.context(..., { numberId })`); número sem unidade, unidade removida ou envio
+sem número → nome do cliente. Assim **uma** mensagem de boas-vindas ("Seja bem-vindo(a) à
+{{empresa}}!") serve matriz e filiais — boas-vindas, fluxos padrão e textos de fechamento são do
+cliente, não do número. Vale para boas-vindas/faixa de horário, fluxos, mensagem digitada ou
+agendada, pesquisa de satisfação e transmissão (número da campanha). Caso que motivou: junção
+Extra Popular + Mega Popular, 03/12/2026 (`scripts/prod/ops/2026-12-03-juntar-extra-mega/`).
+
 ## Separar por empresa
 
 <a id="separar-por-empresa"></a>`tenant_settings.companyIsolation` (padrão **desligado**). Com ele desligado, o vínculo

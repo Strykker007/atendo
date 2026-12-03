@@ -64,7 +64,7 @@ export class SurveyRunnerService {
    * janela da Meta, descadastrado) fica como `failed` — não trava o encerramento.
    */
   async sendOnClose(tenantId: string, conversationId: string, survey: SatisfactionSurvey, agentId: string | null) {
-    const conv = await this.prisma.conversation.findFirst({ where: { id: conversationId, tenantId }, select: { contactId: true } });
+    const conv = await this.prisma.conversation.findFirst({ where: { id: conversationId, tenantId }, select: { contactId: true, numberId: true } });
     if (!conv) return null;
     // pesquisa anterior ainda aberta nesta conversa (outro atendimento): a nova substitui
     await this.prisma.surveyResponse.updateMany({ where: { conversationId, status: { in: ['pending', 'commenting'] } }, data: { status: 'expired', error: 'substituída por uma pesquisa nova' } });
@@ -84,7 +84,7 @@ export class SurveyRunnerService {
       },
     });
     try {
-      const ctx = await this.interpolation.forContact(tenantId, conv.contactId, {}, { agentName: agent?.name });
+      const ctx = await this.interpolation.forContact(tenantId, conv.contactId, {}, { agentName: agent?.name, numberId: conv.numberId });
       const cfg = { scale: survey.scale as SurveyScale, question: interpolate(survey.question, ctx), allowDecline: survey.allowDecline, declineLabel: survey.declineLabel };
       await this.conversations.sendAsSystem(conversationId, surveyPromptText(cfg), undefined, surveyInteractive(cfg), { allowClosed: true, idempotencyKey: `survey-${response.id}` });
     } catch (err) {
