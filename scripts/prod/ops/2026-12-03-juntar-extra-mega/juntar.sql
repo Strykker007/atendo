@@ -178,11 +178,11 @@ DECLARE r record;
 BEGIN
   FOR r IN SELECT a.tabela, a.extra AS e0, a.mega AS m0, d.extra AS e1, d.mega AS m1, coalesce(mv.n, 0) AS mov
            FROM _antes a JOIN _depois d USING (tabela) LEFT JOIN _movido mv USING (tabela) LOOP
-    -- Mega, exata: o que tinha menos o que foi movido (o UPDATE só troca o tenantId, então o que
-    -- saiu está na Extra). Linha nova num número da Mega durante a junção também cai aqui: desfaz,
-    -- e é só rodar de novo.
-    IF r.m1 <> r.m0 - r.mov THEN
-      RAISE EXCEPTION '% na Mega: tinha %, saíram %, ficaram % (entrou algo durante a junção? rode de novo)', r.tabela, r.m0, r.mov, r.m1; END IF;
+    -- Mega: nada do que havia some — ou foi movido (o UPDATE só troca o tenantId: está na Extra) ou
+    -- ficou. Linha nova que chegou antes do passo 6 é movida junto (mov > m0 - m1, tudo bem); a que
+    -- chegou depois fica na Mega e a conferência de sobras abaixo pega: desfaz, é só rodar de novo.
+    IF r.m1 + r.mov < r.m0 THEN
+      RAISE EXCEPTION '% na Mega: tinha %, saíram %, ficaram % — sumiu linha', r.tabela, r.m0, r.mov, r.m1; END IF;
     -- Extra: recebe tudo o que saiu; a diferença além disso é movimento ao vivo dela (só informa)
     IF r.e1 < r.e0 + r.mov - 50 THEN
       RAISE EXCEPTION '% na Extra: tinha %, recebeu %, ficou com %', r.tabela, r.e0, r.mov, r.e1; END IF;
@@ -193,7 +193,7 @@ BEGIN
     ELSIF r.tabela = ANY (fica) THEN
       IF r.m1 <> r.m0 THEN RAISE EXCEPTION '% (fica na Mega) mudou: % → %', r.tabela, r.m0, r.m1; END IF;
     ELSIF r.m1 <> coalesce((sobra ->> r.tabela)::bigint, 0) THEN
-      RAISE EXCEPTION '% ficou com % linha(s) na Mega (esperado %)', r.tabela, r.m1, coalesce((sobra ->> r.tabela)::bigint, 0);
+      RAISE EXCEPTION '% ficou com % linha(s) na Mega (esperado %; entrou algo durante a junção? rode de novo)', r.tabela, r.m1, coalesce((sobra ->> r.tabela)::bigint, 0);
     END IF;
   END LOOP;
   IF EXISTS (SELECT 1 FROM internal_messages im JOIN internal_chats c ON c.id = im."chatId" WHERE im."tenantId" <> c."tenantId"
