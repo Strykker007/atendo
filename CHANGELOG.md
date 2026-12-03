@@ -3,6 +3,12 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.32.0 — 2026-12-03
+
+- feat(empresas): {{empresa}} usa o nome da unidade do número + roteiro da junção Extra/Mega
+- feat(conversas): "✓✓ Você:" na prévia quando a última mensagem é nossa (lista e kanban)
+- fix(cobranca): religar assinatura do Asaas usa a próxima parcela, não a vencida
+
 ## 1.31.0 — 2026-12-03
 
 - fix(chat): ChatPane volta abaixo de 800 linhas (build do web falhava no max-lines)
