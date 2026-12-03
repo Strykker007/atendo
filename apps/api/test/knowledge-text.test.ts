@@ -74,17 +74,21 @@ describe('chunkText', () => {
 
 describe('keywordQuery', () => {
   it('tira acento, junta com OU e ignora palavras curtas', () => {
-    expect(keywordQuery('Posso fazer OBRA no domingo?')).toBe('posso | fazer | obra | domingo');
+    // 4+ letras vão com prefixo: "hidro" acha "hidromassagem"
+    expect(keywordQuery('Posso fazer OBRA no domingo?')).toBe('posso:* | fazer:* | obra:* | domingo:*');
     // palavras de conversa não puxam trecho sem relação; número de artigo continua
-    expect(keywordQuery('quero saber o valor, vou ficar 3 dias, qual o art. 20?')).toBe('valor | 3 | dias | art | 20');
+    expect(keywordQuery('quero saber o valor, vou ficar 3 dias, qual o art. 20?')).toBe('valor:* | 3 | dias:* | art | 20');
     expect(fold('salão')).toBe('salao');
   });
   it('mantém número de artigo', () => {
     expect(keywordQuery('o que diz o art 12')).toBe('que | diz | art | 12');
+    expect(keywordQuery('quanto é a hidro')).toBe('quanto:* | hidro:*');
   });
   it('nada do contato vira operador do tsquery', () => {
     const q = keywordQuery("obra' & !domingo | (feriado):* <-> x")!;
-    expect(q).toMatch(/^[a-z0-9| ]+$/);
+    expect(q).toMatch(/^[a-z0-9|:* ]+$/);
+    // o ":*" só vem do código, colado numa palavra limpa
+    expect(q.split(' | ').every((t) => /^([a-z]{4,}:\*|[a-z]{3}|\d+)$/.test(t))).toBe(true);
   });
   it('sem palavra útil = sem busca', () => {
     expect(keywordQuery('?? !! a o')).toBeNull();

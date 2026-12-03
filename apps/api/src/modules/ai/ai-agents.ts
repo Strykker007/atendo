@@ -1,20 +1,23 @@
 import { parsePortableAiAgentFile, toBundle } from '@atendo/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { AGENT_DEFAULT_MAX_REPLIES, AGENT_TONES, type AgentStage, type AgentToolTargets, type AgentTurn, type AiAgentConfig, type AgentTone } from '@atendo/shared';
+import { AGENT_DEFAULT_MAX_REPLIES, AGENT_DOCS_MODES, AGENT_TONES, type AgentDocsMode, type AgentStage, type AgentToolTargets, type AgentTurn, type AiAgentConfig, type AgentTone, type KnowledgeHit } from '@atendo/shared';
+import { AppLogger } from '../../common/observability/app-logger';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AiService } from './ai.service';
 import { agentSystemPrompt, parseAgentReply, stageOf, type AgentCatalog } from './agent-prompt';
 import { toMessages, type HistoryItem } from './prompts';
 import { KnowledgeService } from './knowledge.service';
-import { queryFromHistory } from './knowledge-text';
+import { QUERY_EXPANSION_SYSTEM, keywordTerms, parseExpansion, queryFromHistory } from './knowledge-text';
 import { AgentDto } from './ai-agents.dto';
 import { cleanStages, clipField as clip } from './agent-stages';
 
-const agentSelect = { id: true, name: true, persona: true, tone: true, rules: true, knowledge: true, stages: true, targets: true, maxReplies: true, isActive: true, createdAt: true, updatedAt: true } as const;
+const agentSelect = { id: true, name: true, persona: true, tone: true, rules: true, knowledge: true, stages: true, targets: true, maxReplies: true, isActive: true, docsMode: true, createdAt: true, updatedAt: true } as const;
 
 /** Agentes de IA com etapas (docs/agente-ia.md): cadastro, catálogo de alvos e a rodada com o modelo. */
 @Injectable()
 export class AiAgentsService {
+  private readonly log = new AppLogger(AiAgentsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
@@ -67,6 +70,7 @@ export class AiAgentsService {
       ...(dto.targets !== undefined && { targets: (await this.cleanTargets(tenantId, dto.targets)) as never }),
       ...(dto.maxReplies !== undefined && { maxReplies: dto.maxReplies }),
       ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+      ...(dto.docsMode !== undefined && { docsMode: dto.docsMode }),
     };
   }
 
@@ -92,7 +96,7 @@ export class AiAgentsService {
   /** Config do agente lida do banco, no formato do shared. */
   async config(tenantId: string, id: string): Promise<AiAgentConfig & { id: string }> {
     const a = await this.get(tenantId, id);
-    return { ...a, tone: (a.tone in AGENT_TONES ? a.tone : 'friendly') as AgentTone, stages: a.stages as unknown as AgentStage[], targets: (a.targets ?? {}) as AgentToolTargets };
+    return { ...a, tone: (a.tone in AGENT_TONES ? a.tone : 'friendly') as AgentTone, docsMode: (a.docsMode in AGENT_DOCS_MODES ? a.docsMode : 'search') as AgentDocsMode, stages: a.stages as unknown as AgentStage[], targets: (a.targets ?? {}) as AgentToolTargets };
   }
 
   /**
@@ -105,34 +109,67 @@ export class AiAgentsService {
     if (!stage) throw new BadRequestException('O agente não tem etapas.');
     const messages = toMessages(input.history);
     if (!messages.length) throw new BadRequestException('Ainda não há mensagem do contato para responder.');
-    const [tenant, catalog, sources] = await Promise.all([
+    const [tenant, catalog, docs] = await Promise.all([
       this.prisma.tenant.findUniqueOrThrow({ where: { id: input.tenantId }, select: { name: true } }),
       this.catalog(input.tenantId),
-      this.sourcesFor(input.tenantId, input.agent.id, input.history),
+      this.docsFor(input.tenantId, input.agent, input.history, input.conversationId),
     ]);
     const raw = await this.ai.run({
       tenantId: input.tenantId,
       kind: 'flow_agent',
       conversationId: input.conversationId,
       userId: input.userId,
-      system: agentSystemPrompt({ agent: input.agent, stage, businessName: tenant.name, catalog, contactName: input.contactName, sources }),
+      system: agentSystemPrompt({ agent: input.agent, stage, businessName: tenant.name, catalog, contactName: input.contactName, sources: docs?.sources ?? null, fullDocs: docs?.full }),
       messages,
       maxTokens: 600,
       temperature: 0.3,
     });
     const parsed = parseAgentReply(raw, { agent: input.agent, stage, catalog });
     if (!parsed) throw new BadRequestException('A IA devolveu uma resposta que não deu para entender.');
-    return { ...parsed, ...(sources && { sources }), catalog };
+    return {
+      ...parsed,
+      ...(docs?.sources && { sources: docs.sources }),
+      ...(docs?.terms && { searchTerms: docs.terms }),
+      ...(docs?.full && { readFull: { docs: docs.full.length, chars: docs.full.reduce((n, d) => n + d.text.length, 0) } }),
+      catalog,
+    };
   }
 
   /**
-   * Trechos dos documentos para as últimas mensagens do contato. `null` = agente sem documento.
-   * Busca que falha não derruba a rodada: segue como "nada encontrado" (a IA não inventa).
+   * O que a IA lê dos documentos nesta rodada. `null` = agente sem documento. Modo `full`: o texto
+   * inteiro (se couber; senão cai na busca). Modo `search`: os trechos das últimas mensagens do
+   * contato. Busca que falha não derruba a rodada: segue como "nada encontrado" (a IA não inventa).
    */
-  private async sourcesFor(tenantId: string, agentId: string | undefined, history: HistoryItem[]) {
-    if (!agentId || !(await this.knowledge.hasDocs(tenantId, agentId))) return null;
-    const q = queryFromHistory(history);
-    return this.knowledge.search(tenantId, agentId, q).catch(() => []);
+  private async docsFor(tenantId: string, agent: AiAgentConfig & { id?: string }, history: HistoryItem[], conversationId?: string): Promise<{ sources?: KnowledgeHit[]; full?: { name: string; text: string }[]; terms?: string } | null> {
+    if (!agent.id || !(await this.knowledge.hasDocs(tenantId, agent.id))) return null;
+    if (agent.docsMode === 'full') {
+      const full = await this.knowledge.fullText(tenantId, agent.id).catch(() => null);
+      if (full) return { full };
+      this.log.warn(`agente ${agent.id}: documentos grandes demais para ler inteiros; usando a busca por trechos`);
+    }
+    return this.searchDocs(tenantId, agent.id, queryFromHistory(history), conversationId);
+  }
+
+  /** Busca nos documentos com a pergunta reescrita (também usada pelo "testar busca" do editor). */
+  async searchDocs(tenantId: string, agentId: string, q: string, conversationId?: string): Promise<{ sources: KnowledgeHit[]; terms?: string }> {
+    const terms = await this.expandQuery(tenantId, q, conversationId);
+    const sources = await this.knowledge.search(tenantId, agentId, q, { extra: terms }).catch(() => []);
+    return { sources, ...(terms && { terms }) };
+  }
+
+  /**
+   * Pergunta do contato → termos que o documento usa ("andar nu" → "nudez, despido, trajes…").
+   * Chamada curta, no ledger como `knowledge` (custo de documento, não é interação). Falhou, está
+   * sem cota ou a mensagem é só cumprimento: busca só com a pergunta, como antes.
+   */
+  private async expandQuery(tenantId: string, q: string, conversationId?: string): Promise<string | undefined> {
+    if (!q.trim() || !keywordTerms(q).length) return undefined;
+    try {
+      const raw = await this.ai.run({ tenantId, kind: 'knowledge', conversationId, system: QUERY_EXPANSION_SYSTEM, messages: [{ role: 'user', content: q.slice(-600) }], maxTokens: 120, temperature: 0 });
+      return parseExpansion(raw) || undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** Exportar agentes (docs/20-modelos-de-perfil.md): todos ou só os `ids`. */

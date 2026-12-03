@@ -1,4 +1,4 @@
-import { AGENT_MAX_STAGES, AGENT_TONES, type AgentStage, type AgentTone } from './ai-agent.js';
+import { AGENT_MAX_STAGES, AGENT_TONES, type AgentDocsMode, type AgentStage, type AgentTone } from './ai-agent.js';
 import { PORTABLE_VERSION, parsePortableFile } from './portable.js';
 import { TICKET_PRIORITIES, cleanTicketFields, type TicketField, type TicketPriority } from './tickets.js';
 
@@ -20,6 +20,8 @@ export interface PortableAiAgent {
   stages: AgentStage[];
   maxReplies: number;
   isActive: boolean;
+  /** modo de leitura dos documentos (arquivo antigo não tem: vale a busca) */
+  docsMode?: AgentDocsMode;
   /** alvos das ferramentas pelo NOME no destino (departamento não viaja) */
   targets: { tagNames?: string[]; closeReasonNames?: string[]; contactFields?: string[] };
 }
@@ -56,6 +58,7 @@ export function parsePortableAiAgent(raw: unknown): PortableAiAgent {
     stages: o.stages as AgentStage[],
     maxReplies: Number.isInteger(o.maxReplies) && o.maxReplies! >= 1 && o.maxReplies! <= 100 ? o.maxReplies! : 20,
     isActive: o.isActive !== false,
+    docsMode: o.docsMode === 'full' ? 'full' : 'search',
     targets: { tagNames: names(t.tagNames), closeReasonNames: names(t.closeReasonNames), contactFields: names(t.contactFields) },
   };
 }

@@ -59,6 +59,8 @@ export interface AiAgentConfig {
   /** respostas no máximo por conversa antes de entregar para humano (freio de custo) */
   maxReplies: number;
   isActive: boolean;
+  /** como lê os documentos: trechos buscados (padrão) ou o texto inteiro a cada resposta */
+  docsMode?: AgentDocsMode;
 }
 
 export interface AiAgent extends AiAgentConfig {
@@ -90,11 +92,69 @@ export interface AgentTurn {
   done: boolean;
   /** trechos dos documentos do agente consultados nesta rodada (o simulador mostra; o fluxo não) */
   sources?: KnowledgeHit[];
+  /** termos que a busca usou além da pergunta (a pergunta reescrita com o vocabulário do documento) */
+  searchTerms?: string;
+  /** modo documento inteiro: leu os documentos completos (caracteres somados) em vez de trechos */
+  readFull?: { docs: number; chars: number };
+}
+
+// ---------- resposta em várias mensagens — docs/agente-ia.md#várias-mensagens ----------
+
+/** Teto de mensagens por rodada: o que passar disso vai junto na última. */
+export const AGENT_REPLY_MAX_PARTS = 5;
+
+/** Linha que é só separador (`---`, `///`, `|||`, `***`, `===`, `—`): a IA quis outra mensagem. */
+const SEPARATOR_LINE = /^\s*(?:[-–—_*=/|\\~•.]\s*){1,}$/;
+/** Item de lista: fica grudado no anterior (lista não vira uma mensagem por item). */
+const LIST_ITEM = /^\s*(?:[-*•▪▫◦‣→✅✔☑️❌🔹🔸👉]|\d{1,2}[.)º°]|[a-z][)])\s+/u;
+
+/**
+ * Corta a resposta do agente em mensagens separadas, como uma pessoa digitaria no WhatsApp.
+ * O modelo responde uma vez por rodada; quando quer "mandar 4 mensagens" ele as junta com
+ * quebra de linha, linha em branco ou um separador (`---`, `///`). Aqui cada uma vira um envio.
+ *
+ * Fica junto: itens de lista (com a frase que os apresenta) e a linha que termina em ":" com a
+ * seguinte. Só vale para texto da IA — Conteúdo do fluxo e atendente saem como foram escritos.
+ */
+export function splitAgentReply(reply: string, max = AGENT_REPLY_MAX_PARTS): string[] {
+  const lines = reply.replace(/\r\n?/g, '\n').split('\n');
+  const parts: string[][] = [];
+  let open = false; // a linha anterior termina em ":" — a próxima continua a mesma mensagem
+  let cur: string[] | null = null;
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (!line.trim() || SEPARATOR_LINE.test(line)) { cur = null; open = false; continue; }
+    if (cur && (open || LIST_ITEM.test(line))) {
+      cur.push(line);
+    } else {
+      cur = [line];
+      parts.push(cur);
+    }
+    open = /:\s*$/.test(line);
+  }
+  const msgs = parts.map((p) => p.join('\n').trim()).filter(Boolean);
+  if (msgs.length <= max) return msgs;
+  return [...msgs.slice(0, max - 1), msgs.slice(max - 1).join('\n\n')];
 }
 
 // ---------- documentos do agente (RAG) — docs/agente-ia.md#documentos ----------
 
 export const KNOWLEDGE_MAX_FILE_MB = 10;
+
+/**
+ * `search` = a cada resposta busca os trechos da pergunta (barato; pode não achar quando o cliente
+ * usa outras palavras). `full` = manda o texto inteiro dos documentos (acha tudo; cada resposta
+ * custa bem mais tokens). docs/agente-ia.md#documento-inteiro
+ */
+export type AgentDocsMode = 'search' | 'full';
+export const AGENT_DOCS_MODES: Record<AgentDocsMode, string> = {
+  search: 'Buscar os trechos da pergunta',
+  full: 'Ler o documento inteiro a cada resposta',
+};
+/** Teto do modo documento inteiro (~70 mil tokens). Acima disso o agente volta para a busca. */
+export const KNOWLEDGE_FULL_MAX_CHARS = 250_000;
+/** Estimativa grosseira para a tela: ~4 caracteres por token em português. */
+export const approxTokens = (chars: number) => Math.round(chars / 4);
 export const KNOWLEDGE_MAX_DOCS = 20;
 /** ~300 páginas de texto corrido por documento */
 export const KNOWLEDGE_MAX_CHARS = 600_000;

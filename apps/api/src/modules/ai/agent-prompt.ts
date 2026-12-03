@@ -62,13 +62,13 @@ function toolLines(stage: AgentStage, agent: AiAgentConfig, catalog: AgentCatalo
 }
 
 /** Instruções de sistema da rodada: quem a IA é, regras, base, a etapa atual e o formato da resposta. */
-export function agentSystemPrompt(input: { agent: AiAgentConfig; stage: AgentStage; businessName: string; catalog: AgentCatalog; contactName?: string | null; sources?: KnowledgeHit[] | null }): string {
-  const { agent, stage, catalog, sources } = input;
+export function agentSystemPrompt(input: { agent: AiAgentConfig; stage: AgentStage; businessName: string; catalog: AgentCatalog; contactName?: string | null; sources?: KnowledgeHit[] | null; fullDocs?: { name: string; text: string }[] }): string {
+  const { agent, stage, catalog, sources, fullDocs } = input;
   const nomes = new Map(agent.stages.map((s) => [s.id, s.name]));
   const transicoes = stage.transitions.filter((t) => nomes.has(t.to));
   return [
     `${agent.persona.trim() || `Você é atendente da empresa ${input.businessName}.`} Você conversa pelo WhatsApp com clientes de ${input.businessName}, como uma pessoa da equipe.`,
-    `Tom: ${AGENT_TONES[agent.tone] ?? AGENT_TONES.friendly}. Mensagens curtas, naturais, em português do Brasil. Uma pergunta por vez.`,
+    `Tom: ${AGENT_TONES[agent.tone] ?? AGENT_TONES.friendly}. Mensagens curtas, naturais, em português do Brasil. Uma pergunta por vez. Para mandar mais de uma mensagem, separe-as no reply com uma linha em branco: cada uma sai como mensagem própria no WhatsApp.`,
     input.contactName ? `O contato se chama ${input.contactName}.` : '',
     '',
     'REGRAS QUE NUNCA MUDAM:',
@@ -79,9 +79,9 @@ export function agentSystemPrompt(input: { agent: AiAgentConfig; stage: AgentSta
     agent.rules.trim() ? `- ${agent.rules.trim().split('\n').filter(Boolean).join('\n- ')}` : '',
     '',
     'BASE DE CONHECIMENTO:',
-    agent.knowledge.trim() || (sources ? '(veja os trechos dos documentos abaixo)' : '(vazia — não afirme nenhum fato sobre a empresa)'),
+    agent.knowledge.trim() || (fullDocs ? '(veja os documentos abaixo)' : sources ? '(veja os trechos dos documentos abaixo)' : '(vazia — não afirme nenhum fato sobre a empresa)'),
     '',
-    ...documentLines(sources),
+    ...(fullDocs ? fullDocumentLines(fullDocs) : documentLines(sources)),
     `ETAPA ATUAL: ${stage.name} (id ${stage.id})`,
     `O que fazer nesta etapa: ${stage.goal.trim()}`,
     transicoes.length
@@ -111,13 +111,32 @@ export function documentLines(sources?: KnowledgeHit[] | null): string[] {
     ...sources.map((h) => `--- ${h.docName}${h.heading ? ` · ${h.heading}` : ''} ---\n${h.text}`),
     '--- fim dos trechos ---',
     'Responda com base nesses trechos. Quando ajudar, cite a fonte de forma curta ("pelo regimento, Art. 12"). Se os trechos não respondem exatamente, não complete com suposição.',
-    // pergunta composta ("quais são e quanto custa, sou hóspede"): o modelo respondia só a restrição
-    'Responda TODAS as partes da pergunta. Se alguma regra impede o que o contato quer, explique a regra E informe também o que ele perguntou (lista, valores, horários) que estiver nos trechos.',
-    // "20% do salário mínimo" é o preço: o modelo dizia "não tenho o valor"
-    'Valor escrito como percentual ou fórmula (ex.: "20% do salário mínimo vigente") É o valor: informe exatamente assim. Só converta para reais se a BASE DE CONHECIMENTO trouxer a base do cálculo (ex.: o valor do salário mínimo).',
-    '',
+    ...DOC_ANSWER_RULES,
   ];
 }
+
+/**
+ * Modo documento inteiro (docs/agente-ia.md#documento-inteiro): o texto completo, não trechos. A
+ * IA procura sozinha; só diz que não está no documento depois de procurar com outras palavras.
+ */
+export function fullDocumentLines(docs: { name: string; text: string }[]): string[] {
+  return [
+    'DOCUMENTOS (texto completo; também são BASE DE CONHECIMENTO):',
+    ...docs.map((d) => `=== ${d.name} ===\n${d.text}`),
+    '=== fim dos documentos ===',
+    'Responda com base nesses documentos, citando o item ou artigo de forma curta ("pelo regimento, item 4.37"). O cliente usa palavras do dia a dia ("nu", "hidro", "salão"); o documento usa termos formais ("despido", "hidromassagem", "espaço gourmet"): procure pelo assunto, não só pela palavra. Só diga que o documento não trata do assunto depois de procurar com outras palavras.',
+    ...DOC_ANSWER_RULES,
+  ];
+}
+
+/** Regras de resposta com documento, iguais nos dois modos. */
+const DOC_ANSWER_RULES = [
+  // pergunta composta ("quais são e quanto custa, sou hóspede"): o modelo respondia só a restrição
+  'Responda TODAS as partes da pergunta. Se alguma regra impede o que o contato quer, explique a regra E informe também o que ele perguntou (lista, valores, horários) que estiver nos documentos.',
+  // "20% do salário mínimo" é o preço: o modelo dizia "não tenho o valor"
+  'Valor escrito como percentual ou fórmula (ex.: "20% do salário mínimo vigente") É o valor: informe exatamente assim. Só converta para reais se a BASE DE CONHECIMENTO trouxer a base do cálculo (ex.: o valor do salário mínimo).',
+  '',
+];
 
 /**
  * Quebra de linha/tab "crua" dentro de uma string JSON vira escape. O modelo às vezes escreve a

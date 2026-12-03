@@ -3,7 +3,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import type { Conversation, FlowRun, Message, WhatsAppNumber } from '@prisma/client';
-import { DEPARTMENT_NONE, MAX_FLOW_HOPS, START_MAX_DELAY_SEC, RETRIES_EXHAUSTED_HANDLE, REPLY_TIMEOUT_HANDLE, WEBHOOK_ERROR_HANDLE, normalizeContent, parseMoneyText, tagScopeOf, type FlowDefinition, type FlowNode, type FlowTrigger } from '@atendo/shared';
+import { DEPARTMENT_NONE, MAX_FLOW_HOPS, START_MAX_DELAY_SEC, RETRIES_EXHAUSTED_HANDLE, REPLY_TIMEOUT_HANDLE, WEBHOOK_ERROR_HANDLE, normalizeContent, parseMoneyText, splitAgentReply, tagScopeOf, type FlowDefinition, type FlowNode, type FlowTrigger } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
 import { ConversationsService } from '../conversations/conversations.service';
@@ -664,7 +664,11 @@ export class FlowEngineService {
         contactName: run.conversation.contact.name, conversationId: run.conversationId,
       });
       if (turn.rejected.length) this.log.warn(`agente ${node.data.aiAgentId} (run ${runId}) pediu e foi recusado: ${turn.rejected.join('; ')}`);
-      if (turn.reply) await this.output.send(run.conversationId, turn.reply);
+      // várias mensagens juntas na resposta (quebra de linha, `---`): cada uma sai separada,
+      // com pausa de "digitando" proporcional ao tamanho (docs/agente-ia.md#várias-mensagens)
+      for (const [i, parte] of splitAgentReply(turn.reply).entries()) {
+        await this.output.send(run.conversationId, parte, i ? Math.min(4000, Math.max(1200, parte.length * 35)) : undefined);
+      }
       await this.prisma.flowRun.update({ where: { id: runId }, data: { vars: { ...vars, _aiTurns: String(turns + 1), _agentStage: turn.stageId } } });
       if (turn.stageId !== (vars._agentStage ?? agent.stages[0]?.id)) {
         await nota(`🤖 Agente "${agent.name}": etapa "${agent.stages.find((x) => x.id === turn.stageId)?.name ?? turn.stageId}".`);
