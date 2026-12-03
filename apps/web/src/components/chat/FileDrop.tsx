@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { FileUp } from 'lucide-react';
-import { toast } from '@/components/ui/Toast';
 
 const temArquivo = (e: React.DragEvent) => e.dataTransfer.types.includes('Files');
 
@@ -13,10 +12,11 @@ const temArquivo = (e: React.DragEvent) => e.dataTransfer.types.includes('Files'
  * Os eventos vão na área das mensagens e no campo de envio: soltar fora de uma área que trata
  * o arquivo faz o navegador abrir o arquivo na aba, e o painel se perde.
  */
-export function useFileDrop({ conversationId, pode, onArquivo }: {
+export function useFileDrop({ conversationId, pode, onArquivos }: {
   conversationId: string | null;
   pode: () => boolean;
-  onArquivo: (f: File) => void;
+  /** vários de uma vez: a prévia mostra todos, cada um com a sua legenda (como no WhatsApp) */
+  onArquivos: (fs: File[]) => void;
 }) {
   const [arrastando, setArrastando] = useState(false);
   // dragenter/dragleave disparam a cada filho atravessado: conta para saber quando saiu de vez
@@ -48,8 +48,7 @@ export function useFileDrop({ conversationId, pode, onArquivo }: {
       if (!pode()) return;
       const arquivos = Array.from(e.dataTransfer.files);
       if (!arquivos.length) return;
-      if (arquivos.length > 1) toast.warn(`Um arquivo por vez: abri "${arquivos[0].name}".`);
-      onArquivo(arquivos[0]);
+      onArquivos(arquivos);
     },
   };
   return { arrastando, handlers };

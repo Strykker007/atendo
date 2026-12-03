@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Check, FileText, Lock, Pencil, Redo2, Send, Trash2, Undo2, X } from 'lucide-react';
+import { Check, FileText, Lock, Music, Pencil, Plus, Redo2, Send, Trash2, Undo2, Video, X } from 'lucide-react';
 import { SECURE_MEDIA_DEFAULT_HOURS, SECURE_MEDIA_MIMES, SECURE_MEDIA_VALIDITY_HOURS, secureMediaValidityLabel } from '@atendo/shared';
 import { useUI } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
+import { toast } from '@/components/ui/Toast';
 
 /**
  * Prévia antes de enviar, como no WhatsApp: o arquivo escolhido aparece numa tela sobre o
@@ -25,20 +26,40 @@ export interface Escolhido {
   secureHours?: number;
 }
 
-export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
-  file: File;
+/** O WhatsApp aceita até 30 arquivos numa leva; acima disso o resto fica de fora, com aviso. */
+export const MAX_ARQUIVOS = 30;
+
+interface Item { id: string; file: File; caption: string }
+const novoItem = (file: File): Item => ({ id: crypto.randomUUID(), file, caption: '' });
+const podeProtegerArquivo = (f: File) => (SECURE_MEDIA_MIMES as readonly string[]).includes(f.type);
+
+/**
+ * Vários arquivos de uma vez, como no WhatsApp: miniaturas embaixo, cada um com a sua legenda
+ * (e o seu rabisco, na imagem), "+" para juntar mais e o enviar manda todos, na ordem.
+ * `onSend` envia **um**: se falhar, a prévia fica aberta com ele e os seguintes, legendas
+ * preservadas; os que já foram saem da lista.
+ */
+export function MediaPreview({ files, onCancel, onSend, onDone, enviando }: {
+  files: File[];
   onCancel: () => void;
-  onConfirm: (escolhido: Escolhido) => void;
+  onSend: (escolhido: Escolhido) => Promise<void>;
+  onDone: () => void;
   enviando?: boolean;
 }) {
-  const [caption, setCaption] = useState('');
-  // foto protegida: a escolha de marcar fica lembrada; a validade começa sempre em 1 dia
+  const [itens, setItens] = useState<Item[]>(() => files.slice(0, MAX_ARQUIVOS).map(novoItem));
+  const [atualId, setAtualId] = useState(() => itens[0]?.id);
+  const atual = itens.find((i) => i.id === atualId) ?? itens[0];
+  const file = atual?.file;
+  const [mandando, setMandando] = useState(false);
+  useEffect(() => { if (files.length > MAX_ARQUIVOS) toast.warn(`Até ${MAX_ARQUIVOS} arquivos por vez: os ${files.length - MAX_ARQUIVOS} últimos ficaram de fora.`); }, [files.length]);
+
+  // foto protegida: a escolha de marcar fica lembrada; a validade começa sempre em 1 dia. Vale para
+  // os arquivos da leva que podem ir protegidos (foto); o resto vai normal.
   const protegidaLigada = useUI((s) => s.securePhotos);
   const setProtegida = useUI((s) => s.setSecurePhotos);
   const [validade, setValidade] = useState<number>(SECURE_MEDIA_DEFAULT_HOURS);
-  const podeProteger = (SECURE_MEDIA_MIMES as readonly string[]).includes(file.type);
-  const protegida = podeProteger && protegidaLigada;
-  const secure = protegida ? { secureHours: validade } : {};
+  const algumProtegivel = itens.some((i) => podeProtegerArquivo(i.file));
+  const protegida = !!file && podeProtegerArquivo(file) && protegidaLigada;
   // a legenda tem que estar com o teclado: o `autoFocus` sozinho perdia o foco quando o seletor de
   // arquivos do sistema fechava (o navegador devolve o foco a quem tinha antes) ou ao terminar de colar
   const legendaRef = useRef<HTMLTextAreaElement>(null);
@@ -48,11 +69,11 @@ export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
     window.addEventListener('focus', focar, { once: true });
     return () => { clearTimeout(t); window.removeEventListener('focus', focar); };
   }, []);
-  const url = useObjectUrl(file);
-  const ehImagem = file.type.startsWith('image/');
-  const ehVideo = file.type.startsWith('video/');
-  const ehAudio = file.type.startsWith('audio/');
-  const ehPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  const url = useObjectUrl(file ?? null);
+  const ehImagem = !!file?.type.startsWith('image/');
+  const ehVideo = !!file?.type.startsWith('video/');
+  const ehAudio = !!file?.type.startsWith('audio/');
+  const ehPdf = !!file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
 
   const [desenhando, setDesenhando] = useState(false);
   // saiu do desenho: volta para a legenda (o clique no lápis tinha levado o foco)
@@ -63,7 +84,9 @@ export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
   const desfeitosRef = useRef<Traço[]>([]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const [temTraço, setTemTraço] = useState(false);
+  // só redesenha a barra (desfazer/refazer) quando o traço muda; o valor fica no ref
+  const [, setTemTraço] = useState(false);
+  const maisRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onCancel();
@@ -71,17 +94,77 @@ export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
     return () => document.removeEventListener('keydown', h);
   }, [onCancel]);
 
-  async function confirmar() {
-    if (!ehImagem || !temTraço) return onConfirm({ file, caption, ...secure });
-    const achatada = await achatar(imgRef.current!, traçosRef.current, file);
-    onConfirm({ file: achatada, caption, ...secure });
+  /** O rabisco da imagem aberta vira parte do arquivo (ao trocar de arquivo ou enviar). */
+  async function gravarRabisco(): Promise<Item[]> {
+    if (!atual || !ehImagem || !traçosRef.current.length || !imgRef.current) return itens;
+    const achatada = await achatar(imgRef.current, traçosRef.current, atual.file);
+    traçosRef.current = []; desfeitosRef.current = []; setTemTraço(false);
+    const troca = (l: Item[]) => l.map((i) => (i.id === atual.id ? { ...i, file: achatada } : i));
+    // funcional: arquivos juntados ao mesmo tempo (o "+") não podem sumir com a troca
+    setItens(troca);
+    return troca(itens);
   }
 
+  async function escolher(id: string) {
+    if (id === atual?.id) return;
+    await gravarRabisco();
+    setDesenhando(false);
+    setAtualId(id);
+    legendaRef.current?.focus({ preventScroll: true });
+  }
+
+  function adicionar(novos: File[]) {
+    if (!novos.length) return;
+    const vagas = MAX_ARQUIVOS - itens.length;
+    if (novos.length > vagas) toast.warn(`Até ${MAX_ARQUIVOS} arquivos por vez${vagas > 0 ? `: entraram só ${vagas}` : ''}.`);
+    const entram = novos.slice(0, Math.max(0, vagas)).map(novoItem);
+    if (!entram.length) return;
+    setItens((l) => [...l, ...entram]);
+    void escolher(entram[0].id);
+  }
+
+  function remover(id: string) {
+    const resto = itens.filter((i) => i.id !== id);
+    if (!resto.length) return onCancel();
+    if (id === atual?.id) { traçosRef.current = []; desfeitosRef.current = []; setTemTraço(false); setDesenhando(false); }
+    setItens(resto);
+    if (id === atual?.id) setAtualId(resto[Math.min(itens.findIndex((i) => i.id === id), resto.length - 1)].id);
+  }
+
+  const setLegenda = (caption: string) => setItens((l) => l.map((i) => (i.id === atual?.id ? { ...i, caption } : i)));
+
+  /** Envia todos, na ordem das miniaturas. Erro para no arquivo que falhou e mantém a prévia. */
+  async function confirmar() {
+    if (mandando) return;
+    setMandando(true);
+    let fila = await gravarRabisco();
+    try {
+      while (fila.length) {
+        const [it] = fila;
+        setAtualId(it.id);
+        await onSend({ file: it.file, caption: it.caption, ...(podeProtegerArquivo(it.file) && protegidaLigada ? { secureHours: validade } : {}) });
+        fila = fila.slice(1);
+        setItens(fila);
+      }
+      onDone();
+    } catch (err) {
+      toast.err(err); // os que faltam continuam aqui, com as legendas
+    } finally {
+      setMandando(false);
+    }
+  }
+
+  if (!atual || !file) return null;
+  const varios = itens.length > 1;
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 flex flex-col" role="dialog" aria-modal>
+    <div className="fixed inset-0 z-50 bg-black/80 flex flex-col" role="dialog" aria-modal
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+      onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); adicionar(Array.from(e.dataTransfer.files)); }}>
       <div className="flex items-center gap-2 px-3 py-2 text-white/90">
         <button onClick={onCancel} className="p-1.5 hover:bg-white/10 rounded-lg" title="Cancelar (Esc)"><X size={20} /></button>
         <span className="text-sm truncate flex-1 min-w-0 ml-1">{file.name}</span>
+        {varios && <span className="text-xs text-white/60 shrink-0 tnum">{itens.findIndex((i) => i.id === atual.id) + 1} de {itens.length}</span>}
         <span className="text-xs text-white/50 shrink-0">{(file.size / 1024).toFixed(0)} KB</span>
 
         {ehImagem && (
@@ -98,6 +181,7 @@ export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
       <div className="flex-1 min-h-0 grid place-items-center px-4">
         {ehImagem && url && (
           <Tela
+            key={atual.id}
             url={url}
             desenhando={desenhando}
             cor={cor}
@@ -109,13 +193,13 @@ export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
             onMudou={() => setTemTraço(traçosRef.current.length > 0)}
           />
         )}
-        {ehVideo && url && <video src={url} controls className="max-h-full max-w-full rounded-lg" />}
-        {ehAudio && url && <audio src={url} controls className="w-full max-w-md" />}
+        {ehVideo && url && <video key={atual.id} src={url} controls className="max-h-full max-w-full rounded-lg" />}
+        {ehAudio && url && <audio key={atual.id} src={url} controls className="w-full max-w-md" />}
         {/* PDF: o próprio leitor do navegador mostra as páginas, como a prévia do WhatsApp.
             Celular costuma não abrir PDF em iframe: lá fica o cartão abaixo (docs/08-frontend.md#prévia-antes-de-enviar-mídia) */}
         {ehPdf && url && (
           <div className="w-full max-w-3xl h-full py-2 flex flex-col gap-2">
-            <iframe src={`${url}#toolbar=0&navpanes=0&view=FitH`} title={file.name} className="flex-1 min-h-0 w-full rounded-lg bg-white hidden sm:block" />
+            <iframe key={atual.id} src={`${url}#toolbar=0&navpanes=0&view=FitH`} title={file.name} className="flex-1 min-h-0 w-full rounded-lg bg-white hidden sm:block" />
             <CartaoDocumento file={file} />
           </div>
         )}
@@ -162,13 +246,13 @@ export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
         </div>
       )}
 
-      {podeProteger && (
+      {algumProtegivel && (
         <div className="bg-panel border-t border-line px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
           <label className="inline-flex items-center gap-1.5 text-xs font-medium text-ink cursor-pointer" title="A foto não vai pelo WhatsApp: o contato recebe um link que expira. Use para foto de remédio, receita ou documento.">
-            <input type="checkbox" checked={protegida} onChange={(e) => setProtegida(e.target.checked)} className="accent-accent" />
-            <Lock size={12} className={protegida ? 'text-accent' : 'text-faint'} /> Enviar como link protegido
+            <input type="checkbox" checked={protegidaLigada} onChange={(e) => setProtegida(e.target.checked)} className="accent-accent" />
+            <Lock size={12} className={protegidaLigada ? 'text-accent' : 'text-faint'} /> Enviar {varios ? 'as fotos' : ''} como link protegido
           </label>
-          {protegida && (
+          {protegidaLigada && (
             <label className="inline-flex items-center gap-1 text-xs text-muted">
               válido por
               <select value={validade} onChange={(e) => setValidade(Number(e.target.value))} className="rounded-md border border-line bg-panel px-1.5 py-0.5 text-xs text-ink">
@@ -183,17 +267,61 @@ export function MediaPreview({ file, onCancel, onConfirm, enviando }: {
       <div className="bg-panel border-t border-line px-2.5 py-2 flex items-end gap-2">
         <textarea
           ref={legendaRef}
-          value={caption}
-          onChange={(e) => setCaption(e.target.value)}
+          value={atual.caption}
+          onChange={(e) => setLegenda(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void confirmar())}
           rows={1}
-          placeholder="Legenda (opcional)"
+          placeholder={varios ? 'Legenda deste arquivo (opcional)' : 'Legenda (opcional)'}
           autoFocus
           className="flex-1 resize-none max-h-32 rounded-xl bg-field text-ink placeholder:text-faint px-3.5 py-2 text-[13px] focus:outline-none focus:ring-2 focus:ring-accent/40"
         />
-        <Button onClick={() => void confirmar()} loading={enviando} className="w-9 h-9 rounded-full p-0" icon={<Send size={18} />} title="Enviar" />
+        <span className="relative shrink-0">
+          <Button onClick={() => void confirmar()} loading={enviando || mandando} className="w-9 h-9 rounded-full p-0" icon={<Send size={18} />} title={varios ? `Enviar os ${itens.length}` : 'Enviar'} />
+          {varios && <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-ink text-panel text-[10px] font-bold grid place-items-center tnum pointer-events-none">{itens.length}</span>}
+        </span>
+      </div>
+
+      {/* miniaturas: escolher, tirar e juntar mais (como no WhatsApp) */}
+      <div className="bg-panel px-2.5 pb-2 flex items-center gap-1.5 overflow-x-auto">
+        {itens.map((i) => (
+          <Miniatura key={i.id} file={i.file} ativa={i.id === atual.id} legenda={!!i.caption.trim()}
+            onClick={() => void escolher(i.id)} onRemover={mandando ? undefined : () => remover(i.id)} />
+        ))}
+        {!mandando && itens.length < MAX_ARQUIVOS && (
+          <button type="button" onClick={() => maisRef.current?.click()} title="Adicionar arquivos"
+            className="w-12 h-12 shrink-0 rounded-lg border-2 border-dashed border-line text-muted hover:text-ink hover:border-accent grid place-items-center">
+            <Plus size={20} />
+          </button>
+        )}
+        <input ref={maisRef} type="file" multiple hidden onChange={(e) => { adicionar(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
       </div>
     </div>
+  );
+}
+
+/** Miniatura da leva: foto/vídeo em quadradinho, o resto com o ícone e a extensão. */
+function Miniatura({ file, ativa, legenda, onClick, onRemover }: { file: File; ativa: boolean; legenda: boolean; onClick: () => void; onRemover?: () => void }) {
+  const ehImagem = file.type.startsWith('image/');
+  const url = useObjectUrl(ehImagem ? file : null);
+  const ext = (file.name.match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? '').toUpperCase();
+  return (
+    <span className="relative group shrink-0">
+      <button type="button" onClick={onClick} title={file.name}
+        className={cn('w-12 h-12 rounded-lg overflow-hidden grid place-items-center bg-field border-2', ativa ? 'border-accent' : 'border-transparent hover:border-line')}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {ehImagem && url ? <img src={url} alt="" className="w-full h-full object-cover" />
+          : file.type.startsWith('video/') ? <Video size={18} className="text-muted" />
+          : file.type.startsWith('audio/') ? <Music size={18} className="text-muted" />
+          : <span className="grid place-items-center"><FileText size={18} className="text-muted" /><span className="text-[8px] font-bold text-muted leading-none">{ext}</span></span>}
+      </button>
+      {legenda && <span className="absolute bottom-0.5 left-0.5 w-2 h-2 rounded-full bg-accent ring-1 ring-panel" title="Com legenda" />}
+      {onRemover && (
+        <button type="button" onClick={onRemover} title="Tirar da leva" aria-label={`Tirar ${file.name}`}
+          className={cn('absolute -top-1 -right-1 w-4 h-4 rounded-full bg-ink text-panel grid place-items-center', ativa ? 'flex' : 'hidden group-hover:grid')}>
+          <X size={10} />
+        </button>
+      )}
+    </span>
   );
 }
 

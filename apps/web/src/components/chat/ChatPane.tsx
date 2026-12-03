@@ -207,9 +207,10 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   useEffect(() => { digitados.current = 0; }, [conversationId]);
   const { attachment, criarProtegida, podeProteger, protegida, setAttachment, setProtegida, setUploading, setValidade, uploading, validade } = useComposerAttachment();
   // arquivo escolhido ainda NÃO enviado: fica na prévia até a pessoa confirmar
-  const [previa, setPrevia] = useState<File | null>(null);
+  // arquivos da prévia (vários de uma vez, como no WhatsApp); null = fechada
+  const [previa, setPrevia] = useState<File[] | null>(null);
   // arrastar arquivo para a conversa abre a prévia (na nota: a imagem da nota). Só com o campo liberado
-  const soltar = useFileDrop({ conversationId, pode: () => noteMode || !!fileRef.current, onArquivo: (f) => (noteMode ? void anexarNaNota(f) : setPrevia(f)) });
+  const soltar = useFileDrop({ conversationId, pode: () => noteMode || !!fileRef.current, onArquivos: (fs) => (noteMode ? void anexarNaNota(fs[0]) : setPrevia(fs)) });
   // imagens e vídeos desta conversa, na ordem em que aparecem: as setas do visualizador andam por eles
   // a foto/vídeo do status respondido entra antes da mensagem: é o que ela está respondendo
   const midias: ViewerMedia[] = mensagens.filter((m) => !m.deletedAt).flatMap((m) => [
@@ -294,24 +295,24 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
 
   /** Áudio gravado passa pela mesma prévia: dá para ouvir antes de mandar. */
   function sendRecorded(file: File) {
-    setPrevia(file);
+    setPrevia([file]);
   }
 
   /** Escolher arquivo NÃO envia: abre a prévia. Antes, subia direto e a pessoa só via que
    *  tinha escolhido o arquivo errado depois de mandar — e aí já era mensagem gasta. */
   function pickFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = '';
-    if (file) setPrevia(file);
+    if (files.length) setPrevia(files);
   }
 
   /** Ctrl/Cmd+V com imagem no clipboard: vai para a mesma prévia do anexo. Texto cola normal. */
   function colar(e: React.ClipboardEvent<HTMLTextAreaElement>) {
-    const img = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
-    if (!img) return;
+    const imgs = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
+    if (!imgs.length) return;
     e.preventDefault();
     // print colado vem como "image.png": dá um nome que diga de quando é
-    setPrevia(img.name && img.name !== 'image.png' ? img : new File([img], `imagem-${Date.now()}.${img.type.split('/')[1] || 'png'}`, { type: img.type }));
+    setPrevia(imgs.map((img, i) => (img.name && img.name !== 'image.png' ? img : new File([img], `imagem-${Date.now()}${i ? `-${i + 1}` : ''}.${img.type.split('/')[1] || 'png'}`, { type: img.type }))));
   }
 
   /**
@@ -325,16 +326,14 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
     await send.mutateAsync({ type: 'text', text: aviso, ...extra, simulateTypingChars: aviso.length, idempotencyKey: crypto.randomUUID() });
   }
 
-  /** Confirmou na prévia: sobe o arquivo (já com os rabiscos, se houver) e envia. */
+  /** Um arquivo da prévia (já com os rabiscos, se houver): sobe e envia. A prévia chama um por
+   *  arquivo, na ordem; erro sobe para ela, que fica aberta com o que faltou. */
   async function enviarDaPrevia({ file, caption, secureHours }: Escolhido) {
     setUploading(true);
     try {
       const up = await uploadFile(file);
-      setPrevia(null);
       if (secureHours) await enviarProtegida(up, caption, secureHours);
       else await send.mutateAsync({ type: mediaTypeOf(up.mimeType), mediaKey: up.key, text: caption || undefined, media: { url: up.url, mimeType: up.mimeType, fileName: up.fileName }, simulateTypingChars: (caption ?? '').length, idempotencyKey: crypto.randomUUID() });
-    } catch (err) {
-      toast.err(err); // a prévia continua aberta: o arquivo escolhido não se perde no erro
     } finally {
       setUploading(false);
     }
@@ -758,10 +757,11 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
       <BudgetModal open={orcando} onClose={() => setOrcando(false)} conversationId={conv.id} onInserir={(t) => { setModoNota(false); inserirNoTexto(t); }} onEnviar={enviarTexto} />
       {previa && (
         <MediaPreview
-          file={previa}
+          files={previa}
           enviando={uploading || send.isPending || criarProtegida.isPending}
           onCancel={() => setPrevia(null)}
-          onConfirm={enviarDaPrevia}
+          onSend={enviarDaPrevia}
+          onDone={() => setPrevia(null)}
         />
       )}
       <AppointmentModal open={scheduling} onClose={() => setScheduling(false)} contact={conv.contact} conversationId={conv.id} />
@@ -927,7 +927,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
               }}
             />
           )}
-          <input ref={fileRef} type="file" hidden onChange={pickFile} accept={accept} />
+          <input ref={fileRef} type="file" multiple hidden onChange={pickFile} accept={accept} />
           {!gravando && (
             <>
               <textarea

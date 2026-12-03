@@ -516,6 +516,24 @@ gasta, cobrada e vista pelo contato.
 | PDF | as páginas, no leitor do próprio navegador (rola para ver todas), e abaixo o cartão do documento. No celular, onde o navegador não mostra PDF embutido, só o cartão |
 | Outro documento | cartão como o do WhatsApp: ícone com a extensão, nome, tipo e tamanho |
 
+### Vários arquivos de uma vez
+
+Como no WhatsApp (`MediaPreview` recebe `files[]`). Entram vários pelo clipe (seletor com
+`multiple`), arrastando, colando várias imagens ou pelo **+** da própria prévia; soltar mais
+arquivos sobre a prévia aberta também junta. Até **30** por leva (`MAX_ARQUIVOS`, o limite do
+WhatsApp); o que passar fica de fora, com aviso.
+
+- **Miniaturas** embaixo: clique escolhe qual ver; o X tira da leva (tirar o último fecha a
+  prévia); ponto azul = tem legenda. O cabeçalho mostra "2 de 5".
+- **Legenda por arquivo**: o campo edita a do arquivo aberto; cada um sai com a sua.
+- **Rabisco por imagem**: ao trocar de arquivo, o desenho da imagem aberta é achatado nela (não dá
+  mais para desfazer aqueles traços depois de trocar).
+- **Enviar** (botão com a contagem, ou Enter) manda **todos, na ordem das miniaturas**, um por vez
+  (`onSend` = sobe e envia um). Se um falhar, para ali: a prévia continua com ele e os seguintes,
+  legendas preservadas; os já enviados saem da lista.
+- **Foto protegida** vale para as fotos da leva que podem ir protegidas; os demais arquivos vão
+  normais.
+
 O áudio gravado passa pela mesma prévia: dá para ouvir antes de mandar, em vez de descobrir
 depois que ficou ruim.
 
@@ -541,7 +559,7 @@ para enviar a Fulano"* sobre as mensagens. Soltar **não envia**: abre a mesma p
   desconectado, cota esgotada, encerrada ou janela da Meta fechada). Fora disso o cursor mostra
   que não aceita.
 - No modo nota interna, a imagem solta vai para a nota (só imagem, como no colar).
-- Vários arquivos de uma vez: abre o primeiro e avisa. A prévia é de um arquivo só.
+- Vários arquivos de uma vez: vão todos para a prévia (ver [Vários arquivos](#vários-arquivos-de-uma-vez)). Na nota interna, só a primeira imagem.
 
 ## Ver imagem e vídeo em tela cheia
 
