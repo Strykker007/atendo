@@ -78,6 +78,9 @@ desconto máximo automático (ex.: 5%), faixa com aprovação (5–15%) e acima 
 O agente pode usar argumento (prazo, frete, combo), mas **valor** só sai de ferramenta.
 O ledger de vendas e o ranking passam a separar "vendido pelo agente" de "vendido por humano".
 
+O plano detalhado da negociação acompanhada pela IA (copiloto/piloto, aprender com o melhor
+vendedor, psicologia de venda) está em [IA de negociação](ia-negociacao.md).
+
 ## Custo
 
 Uma resposta do agente pode ser várias chamadas ao modelo (pensa → ferramenta → responde).
