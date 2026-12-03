@@ -189,7 +189,7 @@ export class OutboundProcessor extends TrackedWorkerHost<OutboundJob> {
 
     const ctx = await this.numbers.context(numberId);
     const provider = this.registry.get(ctx.provider);
-    const raw = (message.raw ?? {}) as { template?: OutboundMessage['template']; interactive?: OutboundMessage['interactive']; pix?: OutboundMessage['pix']; body?: string; voice?: boolean; simulateTypingChars?: number };
+    const raw = (message.raw ?? {}) as { template?: OutboundMessage['template']; interactive?: OutboundMessage['interactive']; pix?: OutboundMessage['pix']; body?: string; voice?: boolean; simulateTypingChars?: number; mentions?: string[] };
     // envio do atendente que ninguém digitou (resposta rápida, encaminhada, agendada, só mídia):
     // "digitando…" pelo tempo de escrever o texto, sem a reação (ele já está na conversa)
     // na velocidade de digitação daquele atendente (Equipe → editar)
@@ -202,6 +202,7 @@ export class OutboundProcessor extends TrackedWorkerHost<OutboundJob> {
       text: raw.interactive ? raw.body : (message.text ?? undefined),
       interactive: raw.interactive,
       pix: raw.pix,
+      mentions: raw.mentions,
       media: message.mediaUrl ? { url: message.mediaUrl, mimeType: message.mediaMime ?? undefined, fileName: message.mediaName ?? undefined, caption: message.text ?? undefined, voice: raw.voice } : undefined,
       quotedExternalId: message.quotedId ?? undefined,
       template: raw.template,

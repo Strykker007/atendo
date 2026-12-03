@@ -8,7 +8,8 @@ import { type ConversationTicket } from '@/lib/hooks';
 import { Check, CheckCheck, Clock, AlertCircle, CircleDashed, Play, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui/Toast';
-import { useResend, useReact, useDeletedOriginal, openMediaInTab, downloadMedia, type Message } from '@/lib/hooks';
+import { useResend, useReact, useDeletedOriginal, useGroupMembers, openMediaInTab, downloadMedia, type Message } from '@/lib/hooks';
+import { nomearMencoes } from './useGroupMention';
 import { SecureMediaChip } from './SecureMediaChip';
 import { AudioMessage } from './AudioMessage';
 import { AudioTranscript } from './AudioTranscript';
@@ -17,6 +18,14 @@ import { messagePreview } from '@atendo/shared';
 
 import { LinhaDeAviso, LinhaDeLigacao } from './TimelineMarkers';
 import { ASSINATURA, resumoDaMensagem, irParaMensagem } from './message-utils';
+
+/** Texto da bolha; em grupo, "@5534…"/"@<lid>" de quem está no grupo vira "@Nome" (docs/grupos.md#mencionar-pelo-painel). */
+function TextoDaMensagem({ texto, conversationId, out }: { texto: string; conversationId: string; out: boolean }) {
+  const temMencao = /@\d{5,}/.test(texto);
+  const membros = useGroupMembers(conversationId, temMencao).data;
+  const t = temMencao ? nomearMencoes(texto, membros) : texto;
+  return out ? <TextoAssinado texto={t} /> : <ComLinks texto={t} />;
+}
 
 function TextoAssinado({ texto }: { texto: string }) {
   const m = ASSINATURA.exec(texto);
@@ -227,7 +236,7 @@ export function Bubble({ m, canResend, onVerMidia, onResponder, onEncaminhar, on
         {estruturado ?? (
           <>
             <MediaBody m={m} onVerMidia={onVerMidia} />
-            {m.text && <p className="whitespace-pre-wrap break-words">{out ? <TextoAssinado texto={m.text} /> : <ComLinks texto={m.text} />}</p>}
+            {m.text && <p className="whitespace-pre-wrap break-words"><TextoDaMensagem texto={m.text} conversationId={m.conversationId} out={out} /></p>}
             {out && m.type === 'text' && <SecureMediaChip conversationId={m.conversationId} text={m.text} onVerMidia={onVerMidia} />}
           </>
         )}

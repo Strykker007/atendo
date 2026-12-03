@@ -596,8 +596,8 @@ export class ConversationsService {
         authorId,
         // `simulateTypingChars`: envio do atendente que ninguém digitou (resposta rápida, encaminhada,
         // agendada, só mídia) — o envio mostra "digitando…" por esse tamanho (docs/envio.md#humanização)
-        raw: input.template || input.pix || input.simulateTypingChars !== undefined
-          ? ({ ...(input.template && { template: input.template }), ...(input.pix && { pix: input.pix }), ...(input.simulateTypingChars !== undefined && { simulateTypingChars: input.simulateTypingChars }) } as Prisma.InputJsonValue)
+        raw: input.template || input.pix || input.simulateTypingChars !== undefined || input.mentions?.length
+          ? ({ ...(input.template && { template: input.template }), ...(input.pix && { pix: input.pix }), ...(input.simulateTypingChars !== undefined && { simulateTypingChars: input.simulateTypingChars }), ...(input.mentions?.length && { mentions: input.mentions }) } as Prisma.InputJsonValue)
           : undefined,
         content: input.content ? (input.content as unknown as Prisma.InputJsonValue) : undefined,
       },

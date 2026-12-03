@@ -45,6 +45,7 @@ import { useChatJumps } from './useChatJumps';
 import { useConversationTicketsState } from './useConversationTicketsState';
 import { useComposerAttachment } from './useComposerAttachment';
 import { FileDropOverlay, useFileDrop } from './FileDrop';
+import { useGroupMention } from './useGroupMention';
 import { ChatHeader } from './ChatHeader';
 import { ChatPaneDialogs } from './ChatPaneDialogs';
 
@@ -245,6 +246,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   const podeResponderRef = useRef(false);
 
   const { focarCampo, responderA } = useFocoDoCampo({ conversationId, carregou: !!conv, modoNota, setModoNota, campoRef, notaRef, setRespondendo, attachment, previa });
+  // @ no campo em conversa de grupo: lista quem está no grupo, como no WhatsApp
+  const grupo = useGroupMention({ ativo: !!conv?.contact.isGroup, conversationId, texto: text, setTexto: setText, ref: campoRef });
 
   /** Insere no ponto do cursor, não no fim: emoji e menção entram no meio da frase. */
   function inserirNoTexto(trecho: string) {
@@ -642,13 +645,17 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
     try {
       // citação segue o id do provider: é ele que o WhatsApp entende do outro lado
       const citando = respondendo?.externalId ? { quotedExternalId: respondendo.externalId } : {};
+      // grupo: "@Nome" escolhido no @ vira a menção do WhatsApp (texto com o número + jids)
+      const { text: tw, mentions } = grupo.preparar(t);
+      const marcados = mentions.length ? { mentions } : {};
       if (att && protegida) {
         await enviarProtegida(att, text, validade, citando);
       } else if (att) {
-        await send.mutateAsync({ type: mediaTypeOf(att.mimeType), mediaKey: att.key, text: t || undefined, media: { url: att.url, mimeType: att.mimeType, fileName: att.fileName }, ...citando, ...simular, idempotencyKey });
+        await send.mutateAsync({ type: mediaTypeOf(att.mimeType), mediaKey: att.key, text: tw || undefined, media: { url: att.url, mimeType: att.mimeType, fileName: att.fileName }, ...citando, ...simular, ...marcados, idempotencyKey });
       } else {
-        await send.mutateAsync({ type: 'text', text: t, ...citando, ...simular, idempotencyKey });
+        await send.mutateAsync({ type: 'text', text: tw, ...citando, ...simular, ...marcados, idempotencyKey });
       }
+      grupo.limpar();
       setRespondendo(null);
       // Responder NÃO troca a aba da lista. Trocava para "Em atendimento" para a conversa não
       // sumir de "Aguardando" — mas lá só estava ela: depois de restaurar o histórico (tudo
@@ -928,6 +935,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
             />
           )}
           <input ref={fileRef} type="file" multiple hidden onChange={pickFile} accept={accept} />
+          {grupo.popover}
           {!gravando && (
             <>
               <textarea
@@ -944,10 +952,12 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
                   if (tipo.startsWith('insert') && tipo !== 'insertFromPaste' && tipo !== 'insertFromDrop') digitados.current += Math.max(0, e.target.value.length - text.length);
                   if (!e.target.value) digitados.current = 0;
                   setText(e.target.value);
+                  grupo.sync(e.target);
                   presenca.digitou(e.target.value);
                 }}
+                onSelect={(e) => grupo.sync(e.currentTarget)}
                 onBlur={presenca.parar}
-                onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), submit())}
+                onKeyDown={(e) => { if (grupo.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }}
                 onPaste={colar}
                 rows={1}
                 placeholder={attachment ? 'Legenda (opcional)' : 'Mensagem… (Enter envia)'}
