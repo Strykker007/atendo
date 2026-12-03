@@ -37,6 +37,7 @@ import { Bubble } from './MessageBubble';
 import { MarcoDeAtendimento, SeparadorDeDia, SeparadorDeNumero, SeparadorNaoLidas, TypingBubble, mudouODia, rotuloDoDia } from './TimelineMarkers';
 import { resumoDaMensagem } from './message-utils';
 import { useInternalNoteDraft } from './useInternalNoteDraft';
+import { useFocoDoCampo } from './useFocoDoCampo';
 import { useJumpToMessage } from './useJumpToMessage';
 import { useNaoLidas } from './useNaoLidas';
 import { ChatJumpButtons } from './ChatJumpButtons';
@@ -122,40 +123,6 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   // fica aberto e responder assume (docs/18-perfis-de-acesso.md#assumir-atendimento-de-outra-pessoa)
   const travado = ownedByOther && !podeAssumir;
   const { anexarNaNota, arquivoNota, imagemNota, imagemNotaInput, marcando, mencao, modoNota, notaRef, setArquivoNota, setImagemNota, setMarcando, setModoNota, setTextoNota, subindoImagem, subirImagemNota, textoNota } = useInternalNoteDraft({ conversationId });
-  // alternar nota ⇄ mensagem não pode tirar a mão do teclado: o campo do modo novo já vem focado.
-  // Só na troca (não ao abrir a conversa); o campo do modo novo monta neste render, por isso o rAF
-  const notaAntes = useRef(modoNota);
-  useEffect(() => {
-    if (notaAntes.current === modoNota) return;
-    notaAntes.current = modoNota;
-    requestAnimationFrame(() => {
-      const el = modoNota ? notaRef.current : campoRef.current;
-      if (!el) return;
-      el.focus();
-      // cursor no fim do que já estava escrito, não no começo
-      el.setSelectionRange(el.value.length, el.value.length);
-    });
-  }, [modoNota]);
-  /**
-   * Abriu a conversa (lista, Kanban, aviso): o campo já vem focado, para responder sem procurar
-   * o mouse. Uma vez por conversa, quando ela carrega; o campo pode nem existir (atendimento de
-   * outra pessoa, número desconectado) e aí nada acontece. Em tela de toque não foca: o teclado
-   * abriria por cima da conversa que a pessoa só queria ler.
-   */
-  const focouEm = useRef<string | null>(null);
-  const carregou = !!conv;
-  useEffect(() => {
-    if (!conversationId || !carregou || focouEm.current === conversationId) return;
-    focouEm.current = conversationId;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return;
-    requestAnimationFrame(() => {
-      const el = (modoNota ? notaRef.current : campoRef.current) ?? notaRef.current;
-      if (!el || el.disabled) return;
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId, carregou]);
   // orçamento (docs/orcamentos.md): atalho na linha das abas; o link entra no campo da MENSAGEM
   const [orcando, setOrcando] = useState(false);
   // Alt+N liga/desliga. `code`, não `key`: no Mac Alt+N é tecla morta ("˜")
@@ -276,27 +243,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   /** o composer está no modo de responder ao contato? (senão a resposta rápida só entra no campo) */
   const podeResponderRef = useRef(false);
 
-  /**
-   * Devolve o foco ao campo de mensagem depois de uma ação (responder, enviar pelo botão,
-   * resposta rápida, figurinha, orçamento, assumir): a próxima coisa é digitar, sem caçar o campo
-   * com o mouse. Cursor no fim do texto. Em tela de toque só quando a ação é de escrever
-   * (`toque`: responder): depois de enviar, abrir o teclado taparia a conversa.
-   */
-  function focarCampo(opts: { toque?: boolean; nota?: boolean } = {}) {
-    if (!opts.toque && typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return;
-    requestAnimationFrame(() => {
-      const el = opts.nota ? notaRef.current : campoRef.current;
-      if (!el || el.disabled) return;
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    });
-  }
-  /** Responder (botão ou arrastar a bolha): sai da nota interna e já deixa o campo pronto. */
-  function responderA(m: Message) {
-    setRespondendo(m);
-    if (modoNota) setModoNota(false); // a troca de modo já foca o campo da mensagem
-    else focarCampo({ toque: true });
-  }
+  const { focarCampo, responderA } = useFocoDoCampo({ conversationId, carregou: !!conv, modoNota, setModoNota, campoRef, notaRef, setRespondendo, attachment, previa });
 
   /** Insere no ponto do cursor, não no fim: emoji e menção entram no meio da frase. */
   function inserirNoTexto(trecho: string) {
@@ -396,14 +343,6 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   // trocar de conversa recomeça: a próxima leva de mensagens é de outra pessoa
   // (a posição de rolagem é recomeçada no useLayoutEffect abaixo, que roda antes deste)
   useEffect(() => { setRespondendo(null); }, [conversationId]);
-  // anexo entrou no campo (documento, resposta rápida com mídia) ou a prévia fechou (enviou/cancelou):
-  // o campo da mensagem volta a ter o teclado — legenda ou próxima mensagem sem precisar clicar
-  useEffect(() => { if (attachment) requestAnimationFrame(() => campoRef.current?.focus()); }, [attachment]);
-  const tinhaPrevia = useRef(false);
-  useEffect(() => {
-    if (previa) { tinhaPrevia.current = true; return; }
-    if (tinhaPrevia.current) { tinhaPrevia.current = false; requestAnimationFrame(() => campoRef.current?.focus()); }
-  }, [previa]);
 
   /**
    * Abriu a conversa = leu. Dispara uma vez por conversa aberta; mensagem que chegar depois,
