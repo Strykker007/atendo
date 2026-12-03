@@ -6,7 +6,7 @@ import { env } from '../../config/env';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { MailService, senderName } from '../../common/mail/mail.service';
 import { UsageService } from './usage.service';
-import { AsaasService, chargeOf, contractedCharge, type AsaasSubscription } from './asaas.service';
+import { AsaasService, chargeOf, contractedCharge, type AsaasPayment, type AsaasSubscription } from './asaas.service';
 import { REMINDER_DAYS, boletoFirstDueDate, cancelDeadline, diaSP, diasEntre, enrollSkip, qrSignature, reminderKind, reminderMail, type EnrollSkip, type ReminderKind } from './monthly-billing';
 
 /**
@@ -144,10 +144,12 @@ export class MonthlyBillingService {
         }
         if (remotas.length === 1) {
           const r = remotas[0];
-          const open = await this.asaas.openSubscriptionPayment(r.id).catch(() => null);
-          const dueDate = open?.dueDate ?? r.nextDueDate;
+          // próxima parcela, não a vencida: quem volta depois de cancelar não começa devendo o mês
+          // em que estava fora (AC Farma, 03/12/2026)
+          const next = await this.asaas.nextSubscriptionPayment(r.id).catch(() => null);
+          const dueDate = next?.dueDate ?? r.nextDueDate;
           if (opts.dryRun) { out.push({ ...base, dueDate, result: 'would_link', remote: [remoteView(r, null)] }); continue; }
-          await this.linkOne(s.tenantId, r, dueDate);
+          await this.linkOne(s.tenantId, r, dueDate, next);
           out.push({ ...base, dueDate, result: 'linked', remote: [remoteView(r, r.id)] });
           continue;
         }
@@ -229,7 +231,7 @@ export class MonthlyBillingService {
    * o valor, a forma de pagamento e as cobranças já geradas ficam como estão; só passa a ser a
    * assinatura do tenant aqui (webhook, lembretes, carência e suspensão).
    */
-  private async linkOne(tenantId: string, r: AsaasSubscription, dueDate: string) {
+  private async linkOne(tenantId: string, r: AsaasSubscription, dueDate: string, next: AsaasPayment | null) {
     // o webhook acha o tenant pelo customer: um customer não pode servir a duas empresas
     const dono = await this.prisma.tenant.findFirst({ where: { asaasCustomerId: r.customer, id: { not: tenantId } }, select: { name: true } });
     if (dono) throw new BadRequestException(`O cadastro deste CPF/CNPJ no Asaas já está ligado a "${dono.name}". Vincule à mão.`);
@@ -243,7 +245,8 @@ export class MonthlyBillingService {
     });
     if (!claimed.count) return;
     this.log.log(`tenant ${tenantId} vinculado à assinatura Asaas existente ${r.id} (${r.value} ${r.billingType}), vencimento ${dueDate}`);
-    await this.remindTenant(tenantId).catch((err) => this.log.warn(`fatura pós-vínculo tenant ${tenantId}: ${err?.message ?? err}`));
+    // espelha a parcela que define o vencimento (a vencida de antes do vínculo não vira fatura em aberto)
+    if (next) await this.asaas.view(tenantId, next, false).catch((err) => this.log.warn(`fatura pós-vínculo tenant ${tenantId}: ${err?.message ?? err}`));
   }
 
   private async enrollOne(tenantId: string, c: { value: number; cycle: 'MONTHLY' | 'YEARLY'; dueDate: string; planName: string }) {
