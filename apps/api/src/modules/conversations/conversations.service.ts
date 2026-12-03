@@ -396,7 +396,7 @@ export class ConversationsService {
     }));
     if (!created.fresh) return created.message;
     const message = created.message;
-    await this.prisma.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: new Date(), lastMessagePreview: clip(messagePreview({ type: template ? 'template' : media ? media.type : 'text', text: shown, mediaName: media?.name }), 120), awaitingSince: null } });
+    await this.prisma.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: new Date(), lastMessagePreview: clip(messagePreview({ type: template ? 'template' : media ? media.type : 'text', text: shown, mediaName: media?.name }), 120), lastMessageDirection: 'out', awaitingSince: null } });
     await enqueueOutbound(this.outbound, message, { minGapMs: opts?.minGapMs });
     this.gateway.emitMessage(conv.tenantId, this.presenter.present(message));
     return message;
@@ -612,6 +612,7 @@ export class ConversationsService {
         status: conv.status === 'waiting' ? 'in_progress' : conv.status,
         lastMessageAt: new Date(),
         lastMessagePreview: clip(messagePreview({ type: input.template ? 'template' : input.type, text: input.text, mediaName: input.media?.fileName }), 120),
+        lastMessageDirection: 'out',
         awaitingSince: null,
         unreadCount: 0,
       },

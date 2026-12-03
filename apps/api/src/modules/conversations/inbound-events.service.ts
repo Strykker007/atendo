@@ -221,7 +221,7 @@ export class InboundEventsService {
       where: { id: conversation.id },
       data: {
         lastMessageAt: quando,
-        ...(quando === message.createdAt && { lastMessagePreview: text }),
+        ...(quando === message.createdAt && { lastMessagePreview: text, lastMessageDirection: 'in' }),
         ...(semResposta && { unreadCount: { increment: 1 }, awaitingSince: inicioDaEspera(conversation.awaitingSince, message.createdAt), deviceReplyAt: null }),
       },
     });

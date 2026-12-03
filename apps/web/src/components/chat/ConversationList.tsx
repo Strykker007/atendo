@@ -3,13 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, ChevronDown, ChevronRight, CheckSquare, Square, X, Clock, SlidersHorizontal, Star, BotOff, MessageSquarePlus, Users, MoreVertical, MailOpen, Mail, Volume2, VolumeX, Smartphone, BellOff, Bell, Lock } from 'lucide-react';
 import type { ConversationStatus } from '@atendo/shared';
-import { cn, formatPreview, readableColor } from '@/lib/utils';
+import { cn, readableColor } from '@/lib/utils';
 import { useUI } from '@/lib/store';
 import { QueueBar } from '@/components/queue/Queue';
 import { useCloseReasons, useOutcomeLabels, useMarkRead, useMarkUnread, useConversation, useConversations, useOlderConversations, useConversationCounts, useNumbers, useTags, useMe, useAgents, useDepartments, useVocab, botPaused, type Conversation, type OrdemConversas } from '@/lib/hooks';
 import { DepartmentBadge } from './DepartmentBadge';
 import { ExemptConfirm, useExemptShortcut } from './ExemptConfirm';
 import { Avatar } from './Avatar';
+import { LastPreview } from './LastPreview';
 import { TagPicker } from './TagPicker';
 import { LastCloseInline } from './LastClose';
 import { OriginBadge, ORIGIN_META } from './OriginBadge';
@@ -545,7 +546,7 @@ function ConversationRow({ c, active, onClick, agora, selecionando, marcado, enc
           <span className="tnum text-[10.5px] text-faint shrink-0 font-mono">{time}</span>
         </div>
         <div className="flex items-center justify-between gap-2 mt-0.5">
-          <span className={cn('text-xs truncate', c.unreadCount > 0 ? 'text-ink' : 'text-muted')}>{formatPreview(c.lastMessagePreview)}</span>
+          <LastPreview preview={c.lastMessagePreview} direction={c.lastMessageDirection} destaque={c.unreadCount > 0} />
           <SeloEspera desde={c.awaitingSince} encerrada={c.status === 'closed'} agora={agora} />
           {/* respondida do celular, sem dono: alguém precisa assumir pelo painel (o celular não diz quem respondeu) */}
           {c.status === 'waiting' && !c.assignee && c.deviceReplyAt && (

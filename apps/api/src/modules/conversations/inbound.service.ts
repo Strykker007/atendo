@@ -196,6 +196,7 @@ export class InboundService {
         // encerrada (confirmação na carência): ninguém está esperando resposta
         ...(!quieta && { awaitingSince: inicioDaEspera(conversation.awaitingSince, msg.timestamp) }),
         lastMessagePreview: msg.group?.senderName ? clip(`${msg.group.senderName}: ${this.support.previa(msg)}`, 120) : this.support.previa(msg),
+        lastMessageDirection: 'in',
         unreadCount: { increment: 1 },
         // o contato voltou a falar: agora é ele quem espera, o selo "respondida pelo celular" sai
         deviceReplyAt: null,
@@ -318,7 +319,7 @@ export class InboundService {
     conversation = await this.prisma.conversation.update({
       where: { id: conversation.id },
       // respondeu pelo celular também é resposta: a espera acabou
-      data: { lastMessageAt: msg.timestamp, lastMessagePreview: this.support.previa(msg), awaitingSince: null, ...(semDono && { deviceReplyAt: msg.timestamp }) },
+      data: { lastMessageAt: msg.timestamp, lastMessagePreview: this.support.previa(msg), lastMessageDirection: 'out', awaitingSince: null, ...(semDono && { deviceReplyAt: msg.timestamp }) },
     });
 
     await this.usage.record({
