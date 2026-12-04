@@ -11,7 +11,7 @@ import { toast } from '@/components/ui/Toast';
 import { useUI } from '@/lib/store';
 import { useAiStatus, useDepartments, useSetConversationDepartment, useTenantSettings, useConversationEvents, type ConversationEvent } from '@/lib/hooks';
 import { useNumbers, useSwitchChannel, type NumberItem } from '@/lib/hooks';
-import { useConversation, useMessages, useClaim, useTransfer, useTransferTargets, useRelease, useMe, useSendNote, useActiveRun, useStopFlow, useSetContactTags, useHasFeature, useContactCard, useSendMessage, useSetStatus, useSetTags, useSetPrimaryTag, useTags, tagsOfKind, useUsage, useMarkRead, useMarkUnread, useCan, useTyping, useDeleteMessage, useClearHistory, useDeleteConversation, uploadFile, useTypingPresence, useQuickReplies, useQueueStatus, useReadNotes, useReviewsByAttendance, mediaTypeOf, mensagensEmOrdem, PAGINA_MENSAGENS, type Message, type Upload, type RecentSticker } from '@/lib/hooks';
+import { useConversation, useMessages, useClaim, useTransfer, useTransferTargets, useRelease, useMe, useSendNote, useActiveRun, useStopFlow, useSetContactTags, useHasFeature, useContactCard, useSendMessage, useSetStatus, useSetTags, useSetPrimaryTag, useTags, tagsOfKind, useUsage, useMarkRead, useMarkUnread, useCan, useTyping, useDeleteMessage, useClearHistory, useDeleteConversation, uploadFile, useTypingPresence, useConversationQuickReplies, useQueueStatus, useReadNotes, useReviewsByAttendance, mediaTypeOf, mensagensEmOrdem, PAGINA_MENSAGENS, type Message, type Upload, type RecentSticker } from '@/lib/hooks';
 import { TagPicker } from './TagPicker';
 import { LastCloseBar } from './LastClose';
 import { channelOffline } from './ChannelBadge';
@@ -197,7 +197,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   const [text, setText] = useState('');
   /** `/` digitado no campo abre as respostas rápidas; guarda onde estava, para devolver a barra no Esc */
   const [barra, setBarra] = useState<number | null>(null);
-  const rapidas = useQuickReplies();
+  const rapidas = useConversationQuickReplies(conversationId);
   const temRapidas = (rapidas.data ?? []).some((f) => f.replies.length > 0);
   useEffect(() => setBarra(null), [conversationId]);
   // "digitando…" no WhatsApp do contato enquanto o atendente escreve (começo e fim)

@@ -7,7 +7,7 @@ import { toast } from '@/components/ui/Toast';
 import { type QuickReplyItem, type PixKey, useFlows, useHasFeature, useActiveRun, usePixKeys, useTemplates } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
-import { useQuickReplies, useConversation, useMe, useContactAttributes } from '@/lib/hooks';
+import { useConversationQuickReplies, useConversation, useMe, useContactAttributes } from '@/lib/hooks';
 import { useUI } from '@/lib/store';
 import { Settings2 } from 'lucide-react';
 import { usePersistedState } from '@/lib/persisted';
@@ -246,7 +246,8 @@ function MediaIcon({ type }: { type: NonNullable<QuickReplyItem['mediaType']> })
 }
 
 function RepliesTab() {
-  const folders = useQuickReplies();
+  // só as pastas da unidade do número da conversa (+ as gerais): o Pix da matriz não aparece na filial
+  const folders = useConversationQuickReplies(usePanelConversationId());
   // pastas começam abertas; guarda só as que o atendente fechou (pasta nova também nasce aberta).
   // Persistido: sair da aba e voltar não pode mudar o que ele deixou
   const [fechadas, setFechadas] = usePersistedState<string[]>('pastas-respostas-fechadas', []);

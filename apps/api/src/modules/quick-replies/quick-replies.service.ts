@@ -23,9 +23,28 @@ export class QuickRepliesService {
     return { ...r, mediaUrl: r.mediaKey ? this.storage.signedUrl(r.mediaKey) : null };
   }
 
+  /**
+   * Pastas que a pessoa enxerga (docs/respostas-rapidas.md#pasta-por-unidade): as gerais e as das
+   * unidades dela — a selecionada no topo, ou todas as permitidas a quem é restrito. Sem unidade
+   * selecionada e sem restrição (admin vendo "todas"), vê tudo; a conversa ainda recorta pela
+   * unidade do número, na tela.
+   */
+  private visiveis(u: AuthUser): Prisma.QuickReplyFolderWhereInput {
+    if (!u.companyIds) return {};
+    const unidades = u.companyId ? [u.companyId] : u.companyRestricted ? u.companyIds : null;
+    return unidades ? { OR: [{ companyId: null }, { companyId: { in: unidades } }] } : {};
+  }
+
+  /** A unidade escolhida tem de ser do cliente (e das que a pessoa pode ver). */
+  private async assertCompany(u: AuthUser, companyId: string | null | undefined) {
+    if (!companyId) return;
+    const ok = await this.prisma.company.count({ where: { id: companyId, tenantId: u.tenantId, deletedAt: null } });
+    if (!ok || (u.companyRestricted && !u.companyIds?.includes(companyId))) throw new BadRequestException('Unidade inválida');
+  }
+
   async tree(u: AuthUser) {
     const folders = await this.prisma.quickReplyFolder.findMany({
-      where: { tenantId: u.tenantId },
+      where: { tenantId: u.tenantId, ...this.visiveis(u) },
       orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
       include: { replies: { orderBy: { position: 'asc' } } },
     });
@@ -33,6 +52,7 @@ export class QuickRepliesService {
   }
 
   async createFolder(u: AuthUser, dto: FolderDto) {
+    await this.assertCompany(u, dto.companyId);
     // pasta nova entra no fim — com todas em 0 ela cairia em qualquer lugar da lista
     const last = await this.prisma.quickReplyFolder.aggregate({ where: { tenantId: u.tenantId }, _max: { position: true } });
     return this.prisma.quickReplyFolder.create({ data: { tenantId: u.tenantId, position: (last._max.position ?? -1) + 1, ...dto } });
@@ -44,7 +64,8 @@ export class QuickRepliesService {
     );
     return { ok: true };
   }
-  updateFolder(u: AuthUser, id: string, dto: Partial<FolderDto>) {
+  async updateFolder(u: AuthUser, id: string, dto: Partial<FolderDto>) {
+    await this.assertCompany(u, dto.companyId);
     return this.prisma.quickReplyFolder.update({ where: { id, tenantId: u.tenantId }, data: dto });
   }
   deleteFolder(u: AuthUser, id: string) {

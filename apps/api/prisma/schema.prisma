@@ -441,6 +441,7 @@ model Company {
   numbers      WhatsAppNumber[]
   users        UserCompany[]
   subscription CompanySubscription?
+  quickReplyFolders QuickReplyFolder[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -1690,12 +1691,17 @@ model QuickReplyFolder {
   tenantId  String
   name      String
   position  Int      @default(0)
+  /// Unidade dona da pasta (docs/respostas-rapidas.md#pasta-por-unidade): na conversa só aparecem as
+  /// pastas da unidade do número + as gerais (null). Matriz e filial com Pix/endereço diferentes.
+  companyId String?
   createdAt DateTime @default(now())
 
   tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  company Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
   replies QuickReply[]
 
   @@index([tenantId])
+  @@index([companyId])
   @@map("quick_reply_folders")
 }
 

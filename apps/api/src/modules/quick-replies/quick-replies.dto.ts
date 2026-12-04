@@ -6,6 +6,8 @@ import { REPLY_FIELDS_MAX } from '@atendo/shared';
 export class FolderDto {
   @IsString() @MaxLength(60) name: string;
   @IsOptional() @IsInt() @Min(0) position?: number;
+  /** unidade dona da pasta (docs/respostas-rapidas.md#pasta-por-unidade); null = geral */
+  @IsOptional() @IsUUID() companyId?: string | null;
 }
 
 export class ReplyDto {

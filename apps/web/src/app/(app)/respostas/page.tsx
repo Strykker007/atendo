@@ -14,7 +14,7 @@ import { attributeVarKey, replyFieldErrors, unknownReplyVariables } from '@atend
 import { usePersistedState } from '@/lib/persisted';
 import { cn, downloadJson, safeFileName } from '@/lib/utils';
 import { toast } from '@/components/ui/Toast';
-import { uploadFile, mediaTypeOf, useCan, useMe, useQuickReplies, useCreateFolder, useUpdateFolder, useDeleteFolder, useCreateReply, useUpdateReply, useDeleteReply, useReorderFolders, useReorderReplies, useExportReply, useExportReplies, useDuplicateReplies, useImportReplies, useGlobalVariables, useContactAttributeLabels, type QuickReplyItem, type Folder as FolderT } from '@/lib/hooks';
+import { uploadFile, mediaTypeOf, useCan, useMe, useQuickReplies, useCreateFolder, useUpdateFolder, useDeleteFolder, useCreateReply, useUpdateReply, useDeleteReply, useReorderFolders, useReorderReplies, useExportReply, useExportReplies, useDuplicateReplies, useImportReplies, useGlobalVariables, useContactAttributeLabels, useCompanies, type QuickReplyItem, type Folder as FolderT } from '@/lib/hooks';
 
 /** Além das do sistema e dos campos da ficha (que o TextWithVars já traz). */
 const REPLY_VARS: FlowVar[] = [{ key: 'agent.name', label: 'Nome de quem está atendendo', source: 'system' }];
@@ -32,6 +32,9 @@ export default function RespostasPage() {
   const me = useMe();
   const podeEditar = useCan('quick_replies.manage');
   const folders = useQuickReplies();
+  // pasta por unidade (docs/respostas-rapidas.md#pasta-por-unidade): só aparece com mais de uma unidade
+  const unidades = useCompanies().data ?? [];
+  const nomeUnidade = (id: string | null | undefined) => unidades.find((c) => c.id === id)?.name;
   const createFolder = useCreateFolder();
   const updateFolder = useUpdateFolder();
   const deleteFolder = useDeleteFolder();
@@ -83,7 +86,7 @@ export default function RespostasPage() {
     } catch (err) { toast.err(err instanceof SyntaxError ? 'Arquivo não é um JSON válido.' : err); }
   }
 
-  const [folderModal, setFolderModal] = useState<{ id?: string; name: string } | null>(null);
+  const [folderModal, setFolderModal] = useState<{ id?: string; name: string; companyId?: string | null } | null>(null);
   const [replyModal, setReplyModal] = useState<(Partial<QuickReplyItem> & { folderId: string; title: string; body: string }) | null>(null);
   const [uploadingReply, setUploadingReply] = useState(false);
   const [confirm, setConfirm] = useState<{ kind: 'folder' | 'reply'; id: string; name: string; count?: number } | null>(null);
@@ -140,8 +143,9 @@ export default function RespostasPage() {
     e.preventDefault();
     if (!folderModal) return;
     try {
-      if (folderModal.id) await updateFolder.mutateAsync({ id: folderModal.id, name: folderModal.name });
-      else await createFolder.mutateAsync({ name: folderModal.name });
+      const companyId = folderModal.companyId || null;
+      if (folderModal.id) await updateFolder.mutateAsync({ id: folderModal.id, name: folderModal.name, ...(unidades.length > 1 && { companyId }) });
+      else await createFolder.mutateAsync({ name: folderModal.name, ...(unidades.length > 1 && { companyId }) });
       toast.ok('Pasta salva');
       setFolderModal(null);
     } catch (err) { toast.err(err); }
@@ -221,12 +225,13 @@ export default function RespostasPage() {
                           {fechadas.includes(f.id) ? <ChevronRight size={14} className="text-faint shrink-0" /> : <ChevronDown size={14} className="text-faint shrink-0" />}
                           {fechadas.includes(f.id) ? <Folder size={16} className="text-warn shrink-0" /> : <FolderOpen size={16} className="text-warn shrink-0" />}
                           <span className="font-medium text-sm truncate">{f.name}</span>
+                          {nomeUnidade(f.companyId) && <span className="shrink-0 rounded-full bg-field px-2 py-0.5 text-[11px] text-muted" title="Só aparece nas conversas dos números desta unidade">{nomeUnidade(f.companyId)}</span>}
                         </button>
                         <span className="text-xs text-faint mr-2">{f.replies.length}</span>
                         {podeEditar && (folders.data?.length ?? 0) > 1 && <Arrows label={f.name} first={fi === 0} last={fi === (folders.data?.length ?? 0) - 1} onMove={(d) => move('FOLDER', 'folders', fi, d)} />}
                         {podeEditar && <>
                           <button onClick={() => setReplyModal({ folderId: f.id, title: '', body: '' })} className="text-xs rounded-lg border border-line px-2 py-1 text-ink hover:bg-field"><Plus size={12} className="inline -mt-0.5" /> Resposta</button>
-                          <button onClick={() => setFolderModal({ id: f.id, name: f.name })} className="text-faint hover:text-ink p-1"><Pencil size={14} /></button>
+                          <button onClick={() => setFolderModal({ id: f.id, name: f.name, companyId: f.companyId ?? null })} className="text-faint hover:text-ink p-1"><Pencil size={14} /></button>
                           <button onClick={() => setConfirm({ kind: 'folder', id: f.id, name: f.name, count: f.replies.length })} className="text-faint hover:text-danger p-1"><Trash2 size={14} /></button>
                         </>}
                       </div>
@@ -273,6 +278,14 @@ export default function RespostasPage() {
       <Modal open={!!folderModal} onClose={() => setFolderModal(null)} title={folderModal?.id ? 'Renomear pasta' : 'Nova pasta'} width="max-w-sm">
         <form onSubmit={saveFolder} className="space-y-4">
           <Field label="Nome"><input className={inputCls} value={folderModal?.name ?? ''} onChange={(e) => setFolderModal({ ...folderModal!, name: e.target.value })} maxLength={60} required autoFocus /></Field>
+          {unidades.length > 1 && (
+            <Field label="Unidade" hint="Pasta de uma unidade só aparece nas conversas dos números dela — Pix, endereço e telefone de cada loja não se misturam.">
+              <select className={inputCls} value={folderModal?.companyId ?? ''} onChange={(e) => setFolderModal({ ...folderModal!, companyId: e.target.value || null })}>
+                <option value="">Todas as unidades</option>
+                {unidades.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </Field>
+          )}
           <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="ghost" onClick={() => setFolderModal(null)}>Cancelar</Button><Button type="submit" loading={createFolder.isPending || updateFolder.isPending} loadingText="Salvando…">Salvar</Button></div>
         </form>
       </Modal>

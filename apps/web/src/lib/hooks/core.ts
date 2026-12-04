@@ -3,7 +3,7 @@
  * É o que quase toda tela usa — por isso os outros arquivos importam daqui, e nunca o contrário. */
 'use client';
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { api, ApiError, onAccessToken } from '../api';
 import { useUI, type ConversationTab } from '../store';
@@ -121,7 +121,7 @@ export type SendInput = ({ type: 'text'; text: string } | { type: 'text'; /** ch
   idempotencyKey?: string;
 };
 export interface QuickReplyItem { id: string; title: string; body: string; mediaKey?: string | null; mediaType?: 'image' | 'audio' | 'video' | 'document' | null; mediaName?: string | null; mediaMime?: string | null; mediaUrl?: string | null; /** campos para preencher (docs/respostas-rapidas.md#campos-para-preencher); vazio = resposta comum */ fields?: ReplyField[] | null; /** pede foto/arquivo na hora do envio */ askMedia?: boolean }
-export interface Folder { id: string; name: string; replies: QuickReplyItem[] }
+export interface Folder { id: string; name: string; /** unidade dona da pasta; null = geral (docs/respostas-rapidas.md#pasta-por-unidade) */ companyId?: string | null; replies: QuickReplyItem[] }
 
 export const useNumbers = () => useQuery({ queryKey: ['numbers'], queryFn: () => api<NumberItem[]>('/numbers') });
 /** Números cujas ligações não me avisam (docs/ligacoes.md#silenciar-por-número). Preferência só minha. */
@@ -141,6 +141,24 @@ export const useTags = () => useQuery({ queryKey: ['tags'], queryFn: () => api<T
  */
 export const tagsOfKind = (all: Tag[] | undefined, kind: TagKind, keep: string[] = []) => (all ?? []).filter((t) => (t.kind ?? 'transition') === kind || keep.includes(t.id));
 export const useQuickReplies = () => useQuery({ queryKey: ['quick-replies'], queryFn: () => api<Folder[]>('/quick-replies') });
+/**
+ * Pastas que valem na conversa: as gerais e as da unidade do número dela (docs/respostas-rapidas.md#pasta-por-unidade).
+ * Matriz e filial no mesmo cliente têm Pix e endereço diferentes: quem responde pela filial não
+ * pode ver a resposta "Chave Pix" da matriz. Sem conversa (tela de configuração), todas.
+ */
+export function useConversationQuickReplies(conversationId: string | null | undefined) {
+  const q = useQuickReplies();
+  const numeros = useNumbers();
+  const conv = useConversation(conversationId ?? null).data;
+  // sem conversa: todas; com conversa, só depois de saber a unidade do número (nada de mostrar tudo antes)
+  const unidade = !conversationId ? undefined : conv && numeros.data ? numeros.data.find((n) => n.id === conv.numberId)?.companyId ?? null : 'carregando';
+  const data = useMemo(() => {
+    if (unidade === undefined || !q.data) return q.data;
+    if (unidade === 'carregando') return undefined;
+    return q.data.filter((f) => !f.companyId || f.companyId === unidade);
+  }, [q.data, unidade]);
+  return { ...q, data };
+}
 /** No cliente: se o preço escala por empresa. Na empresa: herda do grupo ou tem assinatura própria (docs/empresas.md#cobrança). */
 export type BillingType = 'INDIVIDUAL' | 'CONSOLIDATED_GROUP';
 
