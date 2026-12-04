@@ -3,6 +3,18 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.33.0 — 2026-12-04
+
+- feat(boas-vindas): boas-vindas por unidade; devolver as da Mega
+- feat(empresas): fluxos e chaves Pix por unidade; separar o que era de cada farmácia
+- feat(respostas): pasta de respostas rápidas por unidade
+- feat(grupos): mencionar participantes com @ pelo painel, como no WhatsApp
+- feat(chat): vários arquivos de uma vez, como no WhatsApp
+- docs(ops): registro da junção Extra Popular + Mega Popular aplicada em 03/12/2026
+- fix(ops): juntar.sh com keepalive no ssh e --backup para reaproveitar um backup já feito
+- fix(ops): junção aceita linha nova da Mega movida junto; conferência cobra só perda e sobra
+- fix(ops): conferência da junção Extra/Mega exata por tabela, imune ao movimento ao vivo
+
 ## 1.32.0 — 2026-12-03
 
 - feat(empresas): {{empresa}} usa o nome da unidade do número + roteiro da junção Extra/Mega
