@@ -6,7 +6,7 @@ import { Modal, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
 import { MoneyInput } from '@/components/ui/MoneyInput';
-import { useCan, useFlows, useHasFeature, useSetStatus, useTags, tagsOfKind, useTenantSettings, useCloseReasons, reasonsFor, useOutcomeLabels, useSurveys, useBudgets, useConversation } from '@/lib/hooks';
+import { useCan, useConversationFlows, useHasFeature, useSetStatus, useTags, tagsOfKind, useTenantSettings, useCloseReasons, reasonsFor, useOutcomeLabels, useSurveys, useBudgets, useConversation } from '@/lib/hooks';
 
 /**
  * Bloco do formulário de encerramento: rótulo, explicação logo abaixo dele e o campo. A dica
@@ -212,7 +212,7 @@ function FullCloseModal({ conversationId, onClose, onClosed }: CloseProps) {
   const setStatus = useSetStatus();
   const labels = useOutcomeLabels();
   const flowsFeature = useHasFeature('flows');
-  const flows = useFlows();
+  const flows = useConversationFlows(conversationId);
   const settings = useTenantSettings();
   const [outcome, setOutcome] = useState<CloseOutcome | null>(null);
   // orçamento pago neste atendimento (docs/orcamentos.md#venda): já é venda; o "Comprou" absorve

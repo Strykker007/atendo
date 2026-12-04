@@ -11,7 +11,7 @@ import { QUICK_REPLY_EVENT, type QuickReplyEventDetail } from './quick-reply-eve
 import { FormBadge, openQuickReplyForm } from './QuickReplyFill';
 import { replyNeedsForm } from '@atendo/shared';
 import {
-  useAgents, useActiveRun, useFlows, useHasFeature, useMe, useConversationQuickReplies, useConversation, usePauseBot, useResumeBot, useCancelFlow, botPaused, useCan, useRecentStickers,
+  useAgents, useActiveRun, useConversationFlows, useHasFeature, useMe, useConversationQuickReplies, useConversation, usePauseBot, useResumeBot, useCancelFlow, botPaused, useCan, useRecentStickers,
   type QuickReplyItem, type RecentSticker,
 } from '@/lib/hooks';
 
@@ -329,7 +329,7 @@ function QuickReplyPicker({ conversationId, onEscolhido, onCancelar, dicas }: { 
 }
 
 function MenuFluxos({ conversationId, onStart, onFechar }: { conversationId: string; onStart: (f: { id: string; name: string }, conversationId: string) => Promise<unknown>; onFechar: () => void }) {
-  const flows = useFlows();
+  const flows = useConversationFlows(conversationId);
   const lista = (flows.data ?? []).filter((f) => f.isActive && f.showInChat);
   return (
     <Menu>

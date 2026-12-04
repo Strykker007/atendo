@@ -7,6 +7,8 @@ export class FlowDto {
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsBoolean() showInChat?: boolean;
   @IsOptional() @IsBoolean() showOnClosing?: boolean;
+  /** unidade dona (docs/empresas.md#o-que-é-de-cada-unidade); null = todas */
+  @IsOptional() @IsUUID() companyId?: string | null;
   @IsObject() trigger: FlowTrigger;
   @IsObject() definition: FlowDefinition;
 }
@@ -17,6 +19,7 @@ export class UpdateFlowDto {
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsBoolean() showInChat?: boolean;
   @IsOptional() @IsBoolean() showOnClosing?: boolean;
+  @IsOptional() @IsUUID() companyId?: string | null;
   @IsOptional() @IsObject() trigger?: FlowTrigger;
   @IsOptional() @IsObject() definition?: FlowDefinition;
   /** versão que o editor carregou; diferente da do banco = 409 `flow_version_conflict`. Ausente (interruptor da lista) = sem checagem */

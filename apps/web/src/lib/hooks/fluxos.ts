@@ -2,22 +2,29 @@
 /** Fluxos de automação. */
 'use client';
 import { keepPreviousData, useInfiniteQuery, useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { api, getAccessToken, onAccessToken } from '../api';
 import type { BillingCycle, ConversationStatus, PlanFeature, PlanLimits, FlowDefinition, FlowTrigger, PortableFlow, PortableFlowBundle } from '@atendo/shared';
-import { invConv, useUsage } from './core';
+import { invConv, soDaUnidade, useConversationCompany, useUsage } from './core';
 import type { Company } from './empresas';
 
 // ---- Fluxos de automação ----
-export interface FlowSummary { id: string; name: string; description: string | null; isActive: boolean; showInChat: boolean; /** aparece no modal de encerramento */ showOnClosing: boolean; /** ordem da lista (arrastar) */ position: number; trigger: FlowTrigger; updatedAt: string; _count: { runs: number } }
+export interface FlowSummary { id: string; name: string; description: string | null; isActive: boolean; showInChat: boolean; /** aparece no modal de encerramento */ showOnClosing: boolean; /** ordem da lista (arrastar) */ position: number; /** unidade dona; null = todas (docs/empresas.md#o-que-é-de-cada-unidade) */ companyId?: string | null; trigger: FlowTrigger; updatedAt: string; _count: { runs: number } }
 /** `mediaUrls`: link assinado de cada anexo do Conteúdo (só na leitura de um fluxo). */
-export interface Flow { id: string; name: string; description: string | null; isActive: boolean; showInChat: boolean; showOnClosing: boolean; trigger: FlowTrigger; definition: FlowDefinition; updatedAt: string; mediaUrls?: Record<string, string>; /** optimistic locking: mandar no PATCH do editor */ version: number }
+export interface Flow { id: string; name: string; description: string | null; isActive: boolean; showInChat: boolean; showOnClosing: boolean; companyId?: string | null; trigger: FlowTrigger; definition: FlowDefinition; updatedAt: string; mediaUrls?: Record<string, string>; /** optimistic locking: mandar no PATCH do editor */ version: number }
 /** `paused` = congelado pelo atendente; `pausedFrom` é para onde volta ao continuar. */
 export interface ActiveRun { id: string; status: 'running' | 'waiting' | 'paused'; pausedFrom?: 'running' | 'waiting' | null; currentNodeId: string | null; flow: { id: string; name: string }; startedAt: string; waitUntil: string | null }
 export interface FlowRuns { byStatus: Record<string, number>; recent: { id: string; status: string; startedAt: string; endedAt: string | null; error: string | null; contact: { name: string | null; phone: string }; conversationId: string }[] }
 
 export const useFlows = () => useQuery({ queryKey: ['flows'], queryFn: () => api<FlowSummary[]>('/flows'), retry: false });
+/** Fluxos que valem na conversa: os gerais e os da unidade do número dela (docs/empresas.md#o-que-é-de-cada-unidade). */
+export function useConversationFlows(conversationId: string | null | undefined) {
+  const q = useFlows();
+  const unidade = useConversationCompany(conversationId);
+  const data = useMemo(() => soDaUnidade(q.data, unidade), [q.data, unidade]);
+  return { ...q, data };
+}
 export const useFlow = (id: string | null) => useQuery({ queryKey: ['flow', id], enabled: !!id && id !== 'novo', queryFn: () => api<Flow>(`/flows/${id}`) });
 export const useFlowRuns = (id: string | null) => useQuery({ queryKey: ['flow-runs', id], enabled: !!id && id !== 'novo', queryFn: () => api<FlowRuns>(`/flows/${id}/runs`) });
 const invFlows = (qc: ReturnType<typeof useQueryClient>) => () => { qc.invalidateQueries({ queryKey: ['flows'] }); qc.invalidateQueries({ queryKey: ['flow'] }); };

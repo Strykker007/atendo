@@ -64,3 +64,11 @@ em cobrança.
 Antes de qualquer uso: `pg_restore` do backup num banco à parte e copiar de volta só as linhas dos
 dois clientes. Depois que as equipes trabalharem no cliente junto, as linhas novas já nascem na
 Extra. Não há volta automática.
+
+## Depois: separar por unidade (04/12)
+
+A cliente quis só a gestão junta: cada loja vendo o que era dela. `./separar.sh` (simula) e
+`./separar.sh --apply` marcam a unidade de origem (conferida no backup) em pastas de respostas
+rápidas, fluxos e na chave Pix, e tiram o sufixo " (Mega)" dos nomes. Precisa do deploy com as
+migrations `20270306000000_quick_reply_folder_company` e `20270307000000_flow_company` antes.
+

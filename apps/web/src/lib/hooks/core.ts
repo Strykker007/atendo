@@ -142,21 +142,30 @@ export const useTags = () => useQuery({ queryKey: ['tags'], queryFn: () => api<T
 export const tagsOfKind = (all: Tag[] | undefined, kind: TagKind, keep: string[] = []) => (all ?? []).filter((t) => (t.kind ?? 'transition') === kind || keep.includes(t.id));
 export const useQuickReplies = () => useQuery({ queryKey: ['quick-replies'], queryFn: () => api<Folder[]>('/quick-replies') });
 /**
+ * Unidade do número da conversa (docs/empresas.md#o-que-é-de-cada-unidade): `undefined` sem conversa
+ * (tela de configuração), `'carregando'` até saber, `null` número sem unidade.
+ */
+export function useConversationCompany(conversationId: string | null | undefined): string | null | undefined | 'carregando' {
+  const numeros = useNumbers();
+  const conv = useConversation(conversationId ?? null).data;
+  if (!conversationId) return undefined;
+  return conv && numeros.data ? numeros.data.find((n) => n.id === conv.numberId)?.companyId ?? null : 'carregando';
+}
+/** Só o que vale na unidade: as coisas gerais (sem `companyId`) e as dela. Até saber a unidade, nada (nunca mostrar tudo antes). */
+export function soDaUnidade<T extends { companyId?: string | null }>(lista: T[] | undefined, unidade: string | null | undefined | 'carregando'): T[] | undefined {
+  if (unidade === undefined || !lista) return lista;
+  if (unidade === 'carregando') return undefined;
+  return lista.filter((x) => !x.companyId || x.companyId === unidade);
+}
+/**
  * Pastas que valem na conversa: as gerais e as da unidade do número dela (docs/respostas-rapidas.md#pasta-por-unidade).
  * Matriz e filial no mesmo cliente têm Pix e endereço diferentes: quem responde pela filial não
  * pode ver a resposta "Chave Pix" da matriz. Sem conversa (tela de configuração), todas.
  */
 export function useConversationQuickReplies(conversationId: string | null | undefined) {
   const q = useQuickReplies();
-  const numeros = useNumbers();
-  const conv = useConversation(conversationId ?? null).data;
-  // sem conversa: todas; com conversa, só depois de saber a unidade do número (nada de mostrar tudo antes)
-  const unidade = !conversationId ? undefined : conv && numeros.data ? numeros.data.find((n) => n.id === conv.numberId)?.companyId ?? null : 'carregando';
-  const data = useMemo(() => {
-    if (unidade === undefined || !q.data) return q.data;
-    if (unidade === 'carregando') return undefined;
-    return q.data.filter((f) => !f.companyId || f.companyId === unidade);
-  }, [q.data, unidade]);
+  const unidade = useConversationCompany(conversationId);
+  const data = useMemo(() => soDaUnidade(q.data, unidade), [q.data, unidade]);
   return { ...q, data };
 }
 /** No cliente: se o preço escala por empresa. Na empresa: herda do grupo ou tem assinatura própria (docs/empresas.md#cobrança). */

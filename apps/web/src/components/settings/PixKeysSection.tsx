@@ -7,7 +7,7 @@ import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Confirm';
 import { toast } from '@/components/ui/Toast';
-import { usePixKeys, useCreatePixKey, useUpdatePixKey, useDeletePixKey, useReorderPixKeys, type PixKey } from '@/lib/hooks';
+import { usePixKeys, useCreatePixKey, useUpdatePixKey, useDeletePixKey, useReorderPixKeys, useCompanies, type PixKey } from '@/lib/hooks';
 
 const PLACEHOLDER: Record<PixKeyType, string> = {
   cpf: '000.000.000-00',
@@ -20,7 +20,7 @@ const PLACEHOLDER: Record<PixKeyType, string> = {
 /** CPF/CNPJ/telefone com máscara; a API guarda só os dígitos (telefone com +55). */
 const mascaraChave = (t: PixKeyType, v: string) => (t === 'cpf' || t === 'cnpj' ? formatDoc(v) : t === 'phone' ? formatPhoneBR(v) : v);
 
-type Draft = { id?: string; title: string; keyType: PixKeyType; key: string; holderName: string };
+type Draft = { id?: string; title: string; keyType: PixKeyType; key: string; holderName: string; companyId: string | null };
 
 /**
  * Chaves Pix da empresa. No chat ficam na pasta "Pix" do painel de respostas: um clique envia
@@ -28,6 +28,8 @@ type Draft = { id?: string; title: string; keyType: PixKeyType; key: string; hol
  */
 export function PixKeysSection({ podeEditar }: { podeEditar: boolean }) {
   const keys = usePixKeys();
+  // chave por unidade (docs/empresas.md#o-que-é-de-cada-unidade): só com mais de uma unidade
+  const unidades = useCompanies().data ?? [];
   const create = useCreatePixKey();
   const update = useUpdatePixKey();
   const remove = useDeletePixKey();
@@ -46,7 +48,7 @@ export function PixKeysSection({ podeEditar }: { podeEditar: boolean }) {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!draft) return;
-    const body = { title: draft.title, keyType: draft.keyType, key: draft.key, holderName: draft.holderName || undefined };
+    const body = { title: draft.title, keyType: draft.keyType, key: draft.key, holderName: draft.holderName || undefined, ...(unidades.length > 1 && { companyId: draft.companyId }) };
     try {
       if (draft.id) await update.mutateAsync({ id: draft.id, ...body });
       else await create.mutateAsync(body);
@@ -64,7 +66,7 @@ export function PixKeysSection({ podeEditar }: { podeEditar: boolean }) {
           <h2 className="font-display font-semibold text-ink flex items-center gap-2"><QrCode size={16} className="text-ok" /> Chaves Pix</h2>
           <p className="text-xs text-muted mt-0.5">Aparecem na pasta “Pix” do chat. Um clique envia ao contato o cartão com o botão “Copiar chave Pix”.</p>
         </div>
-        {podeEditar && <Button size="sm" icon={<Plus size={14} />} onClick={() => setDraft({ title: '', keyType: 'cnpj', key: '', holderName: '' })}>Nova chave</Button>}
+        {podeEditar && <Button size="sm" icon={<Plus size={14} />} onClick={() => setDraft({ title: '', keyType: 'cnpj', key: '', holderName: '', companyId: null })}>Nova chave</Button>}
       </div>
 
       {keys.data?.length === 0 && <p className="rounded-2xl border border-dashed border-line px-5 py-4 text-sm text-faint">Nenhuma chave cadastrada. Ex.: “Pix Matriz - CNPJ”.</p>}
@@ -74,7 +76,7 @@ export function PixKeysSection({ podeEditar }: { podeEditar: boolean }) {
             <div key={k.id} className="flex items-center gap-3 px-5 py-3">
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-ink truncate">{k.title}</div>
-                <div className="text-xs text-muted truncate">{PIX_KEY_TYPE_LABEL[k.keyType]} · {k.key} · {k.holderName}</div>
+                <div className="text-xs text-muted truncate">{PIX_KEY_TYPE_LABEL[k.keyType]} · {k.key} · {k.holderName}{k.companyId && unidades.length > 1 ? ` · só ${unidades.find((c) => c.id === k.companyId)?.name ?? 'uma unidade'}` : ''}</div>
               </div>
               {podeEditar && (
                 <>
@@ -84,7 +86,7 @@ export function PixKeysSection({ podeEditar }: { podeEditar: boolean }) {
                       <button onClick={() => move(i, 1)} disabled={i === keys.data!.length - 1} className="text-faint hover:text-ink disabled:opacity-30 disabled:hover:text-faint" title="Descer" aria-label={`Descer ${k.title}`}><ArrowDown size={13} /></button>
                     </span>
                   )}
-                  <button onClick={() => setDraft({ id: k.id, title: k.title, keyType: k.keyType, key: mascaraChave(k.keyType, k.key), holderName: k.holderName })} className="text-faint hover:text-ink p-1" title="Editar"><Pencil size={15} /></button>
+                  <button onClick={() => setDraft({ id: k.id, title: k.title, keyType: k.keyType, key: mascaraChave(k.keyType, k.key), holderName: k.holderName, companyId: k.companyId ?? null })} className="text-faint hover:text-ink p-1" title="Editar"><Pencil size={15} /></button>
                   <button onClick={() => setDeleting(k)} className="text-faint hover:text-danger p-1" title="Excluir"><Trash2 size={15} /></button>
                 </>
               )}
@@ -104,6 +106,14 @@ export function PixKeysSection({ podeEditar }: { podeEditar: boolean }) {
             </Field>
             <Field label="Chave"><input className={inputCls} value={draft.key} onChange={(e) => setDraft({ ...draft, key: mascaraChave(draft.keyType, e.target.value) })} placeholder={PLACEHOLDER[draft.keyType]} inputMode={draft.keyType === 'email' || draft.keyType === 'random' ? undefined : draft.keyType === 'phone' ? 'tel' : 'numeric'} maxLength={77} required /></Field>
             <Field label="Nome do recebedor (opcional)"><input className={inputCls} value={draft.holderName} onChange={(e) => setDraft({ ...draft, holderName: e.target.value })} placeholder="Como aparece no cartão; vazio = o título" maxLength={60} /></Field>
+            {unidades.length > 1 && (
+              <Field label="Unidade" hint="Chave de uma unidade só aparece nas conversas dos números dela.">
+                <select className={inputCls} value={draft.companyId ?? ''} onChange={(e) => setDraft({ ...draft, companyId: e.target.value || null })}>
+                  <option value="">Todas as unidades</option>
+                  {unidades.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </Field>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="ghost" onClick={() => setDraft(null)}>Cancelar</Button>
               <Button type="submit" loading={create.isPending || update.isPending} loadingText="Salvando…">Salvar</Button>

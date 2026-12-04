@@ -442,6 +442,8 @@ model Company {
   users        UserCompany[]
   subscription CompanySubscription?
   quickReplyFolders QuickReplyFolder[]
+  flows             Flow[]
+  pixKeys           PixKey[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -1156,11 +1158,15 @@ model PixKey {
   /// nome do recebedor que aparece no cartão do WhatsApp
   holderName String
   position  Int      @default(0)
+  /// unidade dona da chave (docs/empresas.md#o-que-é-de-cada-unidade); null = todas
+  companyId String?
   createdAt DateTime @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
+  @@index([companyId])
   @@map("pix_keys")
 }
 
@@ -1783,13 +1789,18 @@ model Flow {
   trigger     Json
   /// FlowDefinition (packages/shared): nós + arestas
   definition  Json
+  /// Unidade dona do fluxo (docs/empresas.md#o-que-é-de-cada-unidade): na conversa só aparecem os
+  /// fluxos da unidade do número + os gerais (null), e não inicia em conversa de outra unidade.
+  companyId   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  runs   FlowRun[]
+  tenant  Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  company Company?  @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  runs    FlowRun[]
 
   @@index([tenantId])
+  @@index([companyId])
   @@map("flows")
 }
 

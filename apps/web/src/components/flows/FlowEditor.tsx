@@ -15,7 +15,7 @@ import { autoLayout, looksVertical } from './layout';
 import { collectFlowVars, SYSTEM_VARS, useAttributeVars } from './TextWithVars';
 import { useHistory } from './history';
 import { useUnsavedGuard } from '@/lib/unsaved-guard';
-import { useNumbers, useFlowRuns, useFlows, useMe, useTags, type Flow } from '@/lib/hooks';
+import { useNumbers, useFlowRuns, useFlows, useMe, useTags, useCompanies, type Flow } from '@/lib/hooks';
 import { cloneFlowFragment, randomizerPercents, randomizerTotal, restoreFlowDefinition, scrubFlowDefinition, type FlowDefinition, type FlowEdge, type FlowNode, type FlowNodeType, type FlowTrigger } from '@atendo/shared';
 
 const EMPTY: FlowDefinition = { nodes: [{ id: 'start', type: 'start', position: { x: 40, y: 200 }, data: {} as never }], edges: [] };
@@ -54,11 +54,11 @@ const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isCon
 /** 409 do PATCH /flows/:id quando outra pessoa (ou o sistema) salvou depois de o editor carregar. */
 export const FLOW_VERSION_CONFLICT = 'flow_version_conflict';
 
-export function FlowEditor(props: { flow: Partial<Flow>; onSave: (f: { name: string; description?: string; isActive: boolean; showInChat: boolean; showOnClosing: boolean; trigger: FlowTrigger; definition: FlowDefinition }) => Promise<unknown>; saving: boolean }) {
+export function FlowEditor(props: { flow: Partial<Flow>; onSave: (f: { name: string; description?: string; isActive: boolean; showInChat: boolean; showOnClosing: boolean; companyId: string | null; trigger: FlowTrigger; definition: FlowDefinition }) => Promise<unknown>; saving: boolean }) {
   return <ReactFlowProvider><FlowEditorInner {...props} /></ReactFlowProvider>;
 }
 
-function FlowEditorInner({ flow, onSave, saving }: { flow: Partial<Flow>; onSave: (f: { name: string; description?: string; isActive: boolean; showInChat: boolean; showOnClosing: boolean; trigger: FlowTrigger; definition: FlowDefinition }) => Promise<unknown>; saving: boolean }) {
+function FlowEditorInner({ flow, onSave, saving }: { flow: Partial<Flow>; onSave: (f: { name: string; description?: string; isActive: boolean; showInChat: boolean; showOnClosing: boolean; companyId: string | null; trigger: FlowTrigger; definition: FlowDefinition }) => Promise<unknown>; saving: boolean }) {
   const rf = useReactFlow();
   const def = flow.definition ?? EMPTY;
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>(def.nodes.map(toRf));
@@ -75,8 +75,11 @@ function FlowEditorInner({ flow, onSave, saving }: { flow: Partial<Flow>; onSave
     // fluxo novo: só vira atalho se for de disparo manual — os automáticos poluiriam a lista
     showInChat: flow.showInChat ?? (flow.trigger?.type ?? 'manual') === 'manual',
     showOnClosing: flow.showOnClosing ?? false,
+    companyId: flow.companyId ?? null,
     trigger: flow.trigger ?? ({ type: 'manual' } as FlowTrigger),
   });
+  // fluxo por unidade (docs/empresas.md#o-que-é-de-cada-unidade): só com mais de uma unidade
+  const unidades = useCompanies().data ?? [];
   const [side, setSide] = useState<'node' | 'settings' | 'runs'>('settings');
   const [dirty, setDirty] = useState(false);
   // detalhado/compacto vale para todos os fluxos, por navegador
@@ -531,6 +534,14 @@ function FlowEditorInner({ flow, onSave, saving }: { flow: Partial<Flow>; onSave
                       return <label key={n.id} className="flex items-center gap-2 text-ink"><input type="checkbox" checked={!!on} onChange={(e) => setMeta({ ...meta, trigger: { ...meta.trigger, numberIds: e.target.checked ? [...(meta.trigger.numberIds ?? []), n.id] : (meta.trigger.numberIds ?? []).filter((x) => x !== n.id) } })} /> {n.label}</label>;
                     })}
                   </div>
+                </Field>
+              )}
+              {unidades.length > 1 && (
+                <Field label="Unidade" hint="Fluxo de uma unidade só aparece (e só roda) nas conversas dos números dela.">
+                  <select className={inputCls} value={meta.companyId ?? ''} onChange={(e) => setMeta({ ...meta, companyId: e.target.value || null })}>
+                    <option value="">Todas as unidades</option>
+                    {unidades.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
                 </Field>
               )}
               <label className="flex items-center gap-2 text-ink"><input type="checkbox" checked={meta.isActive} onChange={(e) => setMeta({ ...meta, isActive: e.target.checked })} /> Fluxo ativo</label>

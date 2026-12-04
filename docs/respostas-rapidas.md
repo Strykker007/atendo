@@ -17,12 +17,13 @@ conversa: o Pix, o endereço e o nome de uma loja não vão para o cliente da ou
 | Peça | Onde |
 |---|---|
 | `quick_reply_folders.companyId` (opcional; unidade apagada → volta a geral) | migration `20270306000000_quick_reply_folder_company` |
-| API: `GET /quick-replies` devolve as gerais + as da unidade selecionada no topo (ou das unidades permitidas a quem é restrito); sem seleção, admin vê todas. Criar/editar valida que a unidade é do cliente | `QuickRepliesService.visiveis/assertCompany` |
+| API: `GET /quick-replies` devolve as gerais + as da unidade selecionada no topo (ou das unidades permitidas a quem é restrito); sem seleção, admin vê todas. Criar/editar valida que a unidade é do cliente | `auth/company-owned.ts` (`visibleCompanyWhere`, `assertOwnCompany`) |
 | Tela da conversa recorta pela unidade do número (`numbers[].companyId`); até saber a unidade, não mostra nenhuma | `useConversationQuickReplies` |
 
 Prefira `{{empresa}}` no texto quando só o nome muda ([Variáveis](empresas.md#variavel-empresa)); pasta por
 unidade é para o que não é variável (chave Pix, tabela de preços, endereço). Junção Extra + Mega:
-`scripts/prod/ops/2026-12-03-juntar-extra-mega/pastas-por-unidade.sql`.
+`scripts/prod/ops/2026-12-03-juntar-extra-mega/separar.sh`. Fluxos e chaves Pix seguem a mesma
+regra: [Empresas → O que é de cada unidade](empresas.md#o-que-é-de-cada-unidade).
 
 ## Campos para preencher
 
