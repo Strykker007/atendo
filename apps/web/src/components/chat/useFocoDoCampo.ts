@@ -25,7 +25,7 @@ export function useFocoDoCampo(p: {
   notaRef: RefObject<HTMLTextAreaElement | null>;
   setRespondendo: (m: Message | null) => void;
   attachment: unknown;
-  previa: File | null;
+  previa: File[] | null;
 }) {
   const { conversationId, carregou, modoNota, campoRef, notaRef, attachment, previa } = p;
 

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GroupMembersService } from './group-members.service';
 import { BullModule } from '@nestjs/bullmq';
 import { MessagePresenter } from './message-presenter';
 import { MessageActionsService } from './message-actions.service';
@@ -31,7 +32,7 @@ import { ConversationCommandsService } from './conversation-commands.service';
 @Module({
   imports: [BullModule.registerQueue({ name: QUEUE_OUTBOUND }, { name: QUEUE_GAP_RECOVERY }, { name: QUEUE_HISTORY_MEDIA, defaultJobOptions: HISTORY_MEDIA_QUEUE_OPTS }), AuthModule, BillingModule, CloseReasonsModule, AuditModule, WhatsAppCoreModule],
   controllers: [ConversationsController],
-  providers: [ConversationCommandsService, HistorySyncService, ConversationHooks, ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, ConversationAssignmentService, ConversationStartService, InboundSupportService, InboundContactsService, InboundHistoryService, InboundEventsService, InboundService, ConversationsGateway, ConversationScopeGuard, SurveyRunnerService],
+  providers: [GroupMembersService, ConversationCommandsService, HistorySyncService, ConversationHooks, ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, ConversationAssignmentService, ConversationStartService, InboundSupportService, InboundContactsService, InboundHistoryService, InboundEventsService, InboundService, ConversationsGateway, ConversationScopeGuard, SurveyRunnerService],
   exports: [HistorySyncService, ConversationHooks, ConversationsService, MessagePresenter, MessageActionsService, ConversationNotesService, ConversationTagsService, ConversationQueryService, ConversationLifecycleService, ConversationAssignmentService, ConversationStartService, InboundSupportService, InboundContactsService, InboundHistoryService, InboundEventsService, InboundService, ConversationsGateway, SurveyRunnerService],
 })
 export class ConversationsModule {}

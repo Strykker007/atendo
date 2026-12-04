@@ -105,8 +105,10 @@ export class ConversationCommandsService {
       const { content, ...pix } = pixMessage(k);
       return this.conversations.send(u.tenantId, u, id, { type: 'text', ...pix, ...(env.EVOLUTION_PIX_BUTTON && { content }), simulateTypingChars: pix.text.length, expectedNumberId: dto.expectedNumberId, idempotencyKey: dto.idempotencyKey });
     }
-    const { pixKeyId: _pix, ...rest } = dto;
-    return this.conversations.send(u.tenantId, u, id, { ...rest, template: undefined });
+    const { pixKeyId: _pix, mentions, ...rest } = dto;
+    // menção só existe em grupo: em conversa individual o campo é descartado, não vira erro
+    const grupo = mentions?.length ? (await this.prisma.conversation.findFirst({ where: { id, tenantId: u.tenantId }, select: { contact: { select: { isGroup: true } } } }))?.contact.isGroup : false;
+    return this.conversations.send(u.tenantId, u, id, { ...rest, ...(grupo && { mentions }), template: undefined });
   }
 
 

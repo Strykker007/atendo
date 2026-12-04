@@ -6,6 +6,25 @@ no campo de mensagem. Cadastro em **Respostas rápidas** (`/respostas`, permiss�
 (com anexo, o texto vira legenda). No modo de responder, escolher envia na hora; fora dele, só
 coloca no campo.
 
+## Pasta por unidade
+
+<a id="pasta-por-unidade"></a>Cliente com mais de uma unidade ([Empresas](empresas.md)): cada pasta
+pode ser de **todas as unidades** (padrão) ou de **uma** (campo "Unidade" ao criar/renomear a pasta;
+a lista mostra o nome da unidade ao lado da pasta). Na conversa — painel da direita, atalho `/`,
+barra do campo e agendamento — só aparecem as pastas gerais e as da unidade do **número** da
+conversa: o Pix, o endereço e o nome de uma loja não vão para o cliente da outra.
+
+| Peça | Onde |
+|---|---|
+| `quick_reply_folders.companyId` (opcional; unidade apagada → volta a geral) | migration `20270306000000_quick_reply_folder_company` |
+| API: `GET /quick-replies` devolve as gerais + as da unidade selecionada no topo (ou das unidades permitidas a quem é restrito); sem seleção, admin vê todas. Criar/editar valida que a unidade é do cliente | `auth/company-owned.ts` (`visibleCompanyWhere`, `assertOwnCompany`) |
+| Tela da conversa recorta pela unidade do número (`numbers[].companyId`); até saber a unidade, não mostra nenhuma | `useConversationQuickReplies` |
+
+Prefira `{{empresa}}` no texto quando só o nome muda ([Variáveis](empresas.md#variavel-empresa)); pasta por
+unidade é para o que não é variável (chave Pix, tabela de preços, endereço). Junção Extra + Mega:
+`scripts/prod/ops/2026-12-03-juntar-extra-mega/separar.sh`. Fluxos e chaves Pix seguem a mesma
+regra: [Empresas → O que é de cada unidade](empresas.md#o-que-é-de-cada-unidade).
+
 ## Campos para preencher
 
 Para mensagens repetitivas que mudam a cada envio (notificação de condomínio com apartamento, data,

@@ -13,6 +13,7 @@ import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { ConversationAssignmentService } from './conversation-assignment.service';
 import { BulkCloseDto, ChannelDto, ContactDto, DepartmentDto, EditMessageDto, ForwardDto, ListDto, NoteDto, PrimaryTagDto, ReactDto, SendDto, StartDto, StatusDto, TagsDto, TransferDto, TypingDto, UnreadDto } from './conversations.dto';
 import { ConversationCommandsService } from './conversation-commands.service';
+import { GroupMembersService } from './group-members.service';
 
 @Controller('conversations')
 @UseGuards(JwtAuthGuard, PermissionsGuard, ConversationScopeGuard)
@@ -27,6 +28,7 @@ export class ConversationsController {
     private readonly conversationTags: ConversationTagsService,
     private readonly queries: ConversationQueryService,
     private readonly svc: ConversationCommandsService,
+    private readonly groupMembersSvc: GroupMembersService,
   ) {}
 
   @Get()
@@ -156,6 +158,12 @@ export class ConversationsController {
     if (page.length >= MESSAGES_PAGE) return page;
     const imported = await this.history.syncOlder(u.tenantId, id, MESSAGES_PAGE - page.length);
     return imported ? this.queries.messages(u.tenantId, id, cursor) : page;
+  }
+
+  /** Participantes do grupo para o @ do campo (docs/grupos.md#mencionar-pelo-painel); [] fora de grupo. */
+  @Get(':id/group-members')
+  groupMembers(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.groupMembersSvc.list(u.tenantId, id);
   }
 
   /** Histórico do atendimento: quem assumiu, transferiu, encerrou e quando. */

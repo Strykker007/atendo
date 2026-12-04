@@ -10,6 +10,8 @@ export class PixKeyDto {
   @IsString() @MaxLength(77) key: string;
   /** nome do recebedor no cartão; vazio = o título */
   @IsOptional() @IsString() @MaxLength(60) holderName?: string;
+  /** unidade dona (docs/empresas.md#o-que-é-de-cada-unidade); null = todas; ausente = não muda */
+  @IsOptional() @IsUUID() companyId?: string | null;
 }
 
 export class ReorderPixKeysDto {

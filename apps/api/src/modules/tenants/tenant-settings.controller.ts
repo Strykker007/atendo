@@ -60,6 +60,8 @@ class SettingsDto {
   @IsOptional() @IsArray() @ArrayMaxSize(20) welcomeMessages?: WelcomeMessage[];
   @IsOptional() @IsIn(['random', 'sequential']) welcomeMode?: WelcomeMode;
   @IsOptional() @IsBoolean() welcomeEnabled?: boolean;
+  /** liga/desliga por unidade ({ companyId: boolean }); unidade fora do mapa segue `welcomeEnabled` */
+  @IsOptional() @IsObject() welcomeByCompany?: Record<string, boolean>;
   /** frase da foto protegida; sem {{link}}, ele é acrescentado no final; vazio/null = a padrão */
   @IsOptional() @IsString() @MaxLength(500) secureMediaText?: string | null;
   /** logo das páginas públicas: chave do upload do painel; null = a marca do painel */

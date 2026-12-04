@@ -4,6 +4,7 @@ import { copyName, flowFromPortable, flowPermanentTagNames, flowTagNames, flowTo
 import { refMaps } from '../tenants/portable-db';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { StorageService } from '../../common/storage/storage.service';
+import { assertOwnCompany, visibleCompanyWhere } from '../auth/company-owned';
 import { type AuthUser } from '../auth/current-user.decorator';
 import { FlowEngineService } from './flow-engine.service';
 import { UsageService } from '../billing/usage.service';
@@ -31,9 +32,9 @@ export class FlowsService {
 
   list(u: AuthUser) {
     return this.prisma.flow.findMany({
-      where: { tenantId: u.tenantId },
+      where: { tenantId: u.tenantId, ...visibleCompanyWhere(u) },
       orderBy: [{ position: 'asc' }, { name: 'asc' }],
-      select: { id: true, name: true, description: true, isActive: true, showInChat: true, showOnClosing: true, position: true, trigger: true, updatedAt: true, _count: { select: { runs: true } } },
+      select: { id: true, name: true, description: true, isActive: true, showInChat: true, showOnClosing: true, position: true, companyId: true, trigger: true, updatedAt: true, _count: { select: { runs: true } } },
     });
   }
 
@@ -59,6 +60,7 @@ export class FlowsService {
     validateDefinition(dto.definition, { strict: true });
     assertOwnFlowMedia(u.tenantId, dto.definition);
       await assertOwnContactFields(this.prisma, u.tenantId, dto.definition);
+    await assertOwnCompany(this.prisma, u, dto.companyId);
     // `maxFlows` conta fluxos ATIVOS: criar desativado (rascunho) sempre pode
     if (dto.isActive ?? true) await this.usage.assertRoom(u.tenantId, 'maxFlows');
     return this.prisma.flow.create({
@@ -71,6 +73,7 @@ export class FlowsService {
         // padrão pelo gatilho: fluxo que dispara sozinho não precisa de atalho manual no chat
         showInChat: dto.showInChat ?? dto.trigger.type === 'manual',
         showOnClosing: dto.showOnClosing ?? false,
+        companyId: dto.companyId ?? null,
         trigger: dto.trigger as object,
         definition: dto.definition as object,
       },
@@ -97,6 +100,7 @@ export class FlowsService {
       await assertOwnContactFields(this.prisma, u.tenantId, dto.definition);
     }
     const current = await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
+    await assertOwnCompany(this.prisma, u, dto.companyId);
     // ativar pela lista não passa pelo editor: o desenho salvo (cópia, importado) precisa estar válido
     if (dto.isActive && !current.isActive && !dto.definition) validateDefinition(current.definition as unknown as FlowDefinition);
     if (dto.isActive && !current.isActive) await assertOwnContactFields(this.prisma, u.tenantId, (dto.definition ?? current.definition) as unknown as FlowDefinition);
@@ -191,7 +195,7 @@ export class FlowsService {
       const name = copyName(f.name, taken);
       taken.push(name);
       created.push(await this.prisma.flow.create({
-        data: { tenantId, name, position: await this.nextPosition(tenantId), description: f.description, isActive: false, showInChat: f.showInChat, showOnClosing: f.showOnClosing, trigger: f.trigger as object, definition: f.definition as object },
+        data: { tenantId, name, position: await this.nextPosition(tenantId), description: f.description, isActive: false, showInChat: f.showInChat, showOnClosing: f.showOnClosing, companyId: f.companyId, trigger: f.trigger as object, definition: f.definition as object },
       }));
     }
     return created;
@@ -320,8 +324,12 @@ export class FlowsService {
 
   /** Disparo manual pelo atendente (painel do chat). */
   async start(u: AuthUser, id: string, dto: StartDto) {
-    await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
-    const conv = await this.prisma.conversation.findFirstOrThrow({ where: { id: dto.conversationId, tenantId: u.tenantId } });
+    const flow = await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId }, select: { companyId: true } });
+    const conv = await this.prisma.conversation.findFirstOrThrow({ where: { id: dto.conversationId, tenantId: u.tenantId }, include: { number: { select: { companyId: true } } } });
+    // fluxo de uma unidade não roda em conversa de outra (Pix/endereço da loja errada)
+    if (flow.companyId && conv.number.companyId && flow.companyId !== conv.number.companyId) {
+      throw new BadRequestException('Este fluxo é de outra unidade');
+    }
     if (botPaused(conv)) {
       // decisão da tarefa 1.5: a tela pede confirmação (409 `bot_paused`) e, confirmado, retoma o robô e inicia
       if (!dto.resumeBot) throw new ConflictException({ code: 'bot_paused', message: 'Os fluxos estão pausados nesta conversa. Retomar e iniciar o fluxo?' });

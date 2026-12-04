@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
 import { TextWithVars } from '@/components/flows/TextWithVars';
 import { usePersistedState } from '@/lib/persisted';
-import { useScheduledMessages, useScheduleMessage, useCancelScheduledMessage, useCan, useConversation, useQuickReplies, type QuickReplyItem, type ScheduledMessage } from '@/lib/hooks';
+import { useScheduledMessages, useScheduleMessage, useCancelScheduledMessage, useCan, useConversation, useConversationQuickReplies, type QuickReplyItem, type ScheduledMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { TemplateFields, useTemplateChoice } from './TemplateFields';
 
@@ -59,7 +59,7 @@ export function ScheduleMessageModal({ open, onClose, conversationId, textoInici
   const oficial = conv?.number.provider === 'meta';
   const [modo, setModo] = useState<'texto' | 'template'>('texto');
   const tpl = useTemplateChoice(oficial ? conv!.number.id : null, open && oficial && modo === 'template');
-  const respostas = useQuickReplies();
+  const respostas = useConversationQuickReplies(conversationId);
   /** anexo vindo de uma resposta rápida (sai junto, como no chat) */
   const [anexo, setAnexo] = useState<Pick<QuickReplyItem, 'mediaKey' | 'mediaType' | 'mediaName' | 'mediaMime'> | null>(null);
   const [texto, setTexto] = useState('');

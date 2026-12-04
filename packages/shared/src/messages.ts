@@ -238,6 +238,21 @@ export interface OutboundMessage {
    * (Meta) envia só `text`, que já traz título, tipo e chave.
    */
   pix?: PixPayment;
+  /**
+   * Grupo: quem marcar com @ (jids `<telefone>@s.whatsapp.net` ou `…@lid`). O texto leva
+   * `@<parte antes do @ do jid>` no lugar do nome; o WhatsApp troca pelo nome de quem lê
+   * (docs/grupos.md#mencionar-pelo-painel). Provider sem grupo (Meta) ignora.
+   */
+  mentions?: string[];
+}
+
+/** Participante de grupo para a sugestão de @ (GET /conversations/:id/group-members). */
+export interface GroupMember {
+  jid: string;
+  /** só dígitos; null quando o WhatsApp só informa o @lid */
+  phone: string | null;
+  name: string;
+  admin: boolean;
 }
 
 export const PIX_KEY_TYPES = ['cpf', 'cnpj', 'email', 'phone', 'random'] as const;

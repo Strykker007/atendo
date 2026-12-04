@@ -45,6 +45,26 @@ cliente, não do número. Vale para boas-vindas/faixa de horário, fluxos, mensa
 agendada, pesquisa de satisfação e transmissão (número da campanha). Caso que motivou: junção
 Extra Popular + Mega Popular, 03/12/2026 (`scripts/prod/ops/2026-12-03-juntar-extra-mega/`).
 
+## O que é de cada unidade
+
+<a id="o-que-é-de-cada-unidade"></a>Gestão junta, operação separada: matriz e filial no mesmo cliente
+(ex.: duas farmácias juntadas) têm Pix, preços, catálogo e boas-vindas próprios. Estes cadastros
+têm um campo **Unidade** (só aparece com mais de uma unidade): vazio = todas as unidades (padrão,
+como sempre foi); com unidade = só nas conversas dos números dela.
+
+| Cadastro | Onde se escolhe | Efeito na conversa |
+|---|---|---|
+| Pasta de respostas rápidas | Respostas rápidas → pasta | painel, atalho `/`, barra do campo, agendamento ([detalhes](respostas-rapidas.md#pasta-por-unidade)) |
+| Fluxo | editor do fluxo → Configurações | aba Fluxos, menu do campo, modal de encerramento; a API recusa iniciar fluxo de outra unidade (`FlowsService.start`) |
+| Chave Pix | Configurações → Chaves Pix | painel de respostas e orçamento |
+| Boas-vindas | Configurações → Horários → Boas-vindas: liga/desliga por unidade e unidade de cada mensagem | a mensagem que sai ao começar o atendimento ([detalhes](horarios.md#boas-vindas-por-unidade)) |
+
+Listagens (`GET /quick-replies`, `/flows`, `/tenants/me/pix-keys`) devolvem as gerais + as da unidade
+selecionada no topo, ou das permitidas a quem é restrito; admin sem seleção vê tudo, com o nome da
+unidade ao lado. A tela da conversa recorta pela unidade do número (`soDaUnidade`). Unidade
+apagada → o cadastro volta a valer para todas. Gatilho automático de fluxo (nova conversa,
+palavra-chave) continua escolhendo números no próprio gatilho.
+
 ## Separar por empresa
 
 <a id="separar-por-empresa"></a>`tenant_settings.companyIsolation` (padrão **desligado**). Com ele desligado, o vínculo

@@ -6,7 +6,7 @@ import { env } from '../../../config/env';
 import { bytesEmBase64, contextoDaCitacao, lerCitacao } from './quoted';
 import { desembrulhar, eventoCifrado, lerConteudo, lerEdicao, mensagemTecnica } from './evolution-content';
 import { jidsDaChave, lerEdicaoCifrada } from './evolution-edit-crypto';
-import type { CallStatus, GroupEventPerson, HistoryPage, HistoryQuery, InboundCall, InboundGroupEvent, MediaPayload, NumberContext, OutboundEdit, OutboundReaction, OutboundRevoke, ParsedWebhook, RecentPage, RecentQuery, WhatsAppProvider } from './provider.interface';
+import type { CallStatus, GroupEventPerson, GroupParticipant, HistoryPage, HistoryQuery, InboundCall, InboundGroupEvent, MediaPayload, NumberContext, OutboundEdit, OutboundReaction, OutboundRevoke, ParsedWebhook, RecentPage, RecentQuery, WhatsAppProvider } from './provider.interface';
 import { phoneVariants } from '../../conversations/phone-variants';
 import { isDefinitiveClose } from '../connection-events';
 import { describeProviderError, ProviderSendError, ProviderTimeoutError } from './provider-error';
@@ -208,7 +208,7 @@ export class EvolutionProvider implements WhatsAppProvider {
       const text = m.interactive?.options.length ? `${m.text ?? ''}\n\n${m.interactive.options.map((o, i) => `${i + 1} - ${o.title}`).join('\n')}` : (m.text ?? '');
       r = await this.api(`/message/sendText/${name}`, {
         method: 'POST',
-        body: JSON.stringify({ number: m.to, text, quoted, delay }),
+        body: JSON.stringify({ number: m.to, text, quoted, delay, ...mencoes(m) }),
       }, this.shard(ctx), delay);
     } else if (m.type === MessageType.AUDIO && media && m.media?.voice !== false) {
       // áudio como "mensagem de voz" (PTT), igual ao gravado no app
@@ -236,6 +236,7 @@ export class EvolutionProvider implements WhatsAppProvider {
           caption: m.type === MessageType.AUDIO ? undefined : (m.media?.caption ?? m.text),
           quoted,
           delay,
+          ...(m.type !== MessageType.AUDIO && mencoes(m)),
         }),
       }, this.shard(ctx), delay);
     } else {
@@ -595,6 +596,12 @@ export class EvolutionProvider implements WhatsAppProvider {
     return parseGroupList(rows);
   }
 
+  /** Participantes do grupo (`GET /group/participants`), para a sugestão de @ no painel. */
+  async groupParticipants(ctx: NumberContext, groupJid: string) {
+    const r = await this.api<any>(`/group/participants/${this.instance(ctx)}?groupJid=${encodeURIComponent(groupJid)}`, undefined, this.shard(ctx));
+    return participantesDoGrupo(r);
+  }
+
   /** Nome guardado pela Evolution para o contato (`POST /chat/findContacts`). */
   async contactName(ctx: NumberContext, phone: string) {
     const rows = await this.api<any[]>(`/chat/findContacts/${this.instance(ctx)}`, {
@@ -914,6 +921,39 @@ export function connectionOrder(data: any): { boot: number; seq: number; gen?: n
   if (!Number.isSafeInteger(boot) || !Number.isSafeInteger(seq) || boot <= 0 || seq <= 0) return undefined;
   const gen = Number(data?.atendoGen);
   return { boot, seq, ...(Number.isSafeInteger(gen) && gen >= 0 ? { gen } : {}) };
+}
+
+/**
+ * Menção no envio (docs/grupos.md#mencionar-pelo-painel): a Evolution recebe os jids em
+ * `mentioned` e o texto já leva `@<número>`. Jid inteiro (com @lid ou @s.whatsapp.net): a Evolution
+ * devolve como está — só dígitos ela "corrige" o nono dígito e a menção poderia não bater.
+ */
+export function mencoes(m: Pick<OutboundMessage, 'to' | 'mentions'>): { mentioned?: string[] } {
+  if (!m.to.endsWith('@g.us') || !m.mentions?.length) return {};
+  return { mentioned: [...new Set(m.mentions)] };
+}
+
+/**
+ * Resposta do `GET /group/participants` (Evolution 2.3): `{ participants: [{ id, phoneNumber?,
+ * admin?, name? }] }`. Com o LID, `id` vem `…@lid` e o telefone (quando o WhatsApp informa) em
+ * `phoneNumber`/`jid`.
+ */
+export function participantesDoGrupo(r: unknown): GroupParticipant[] {
+  const lista: any[] = Array.isArray((r as any)?.participants) ? (r as any).participants : Array.isArray(r) ? (r as any[]) : [];
+  const out = new Map<string, GroupParticipant>();
+  for (const p of lista) {
+    const jids = [p?.id, p?.jid, p?.lid, p?.phoneNumber].filter((j): j is string => typeof j === 'string' && j.includes('@'));
+    const jid = jids[0];
+    if (!jid || jid.endsWith('@g.us')) continue;
+    // a Evolution preenche `phoneNumber` com os dígitos do próprio @lid quando não sabe o telefone:
+    // isso não é telefone (mesmo cuidado do parseGroupParticipants dos eventos)
+    const lids = new Set(jids.filter((j) => j.endsWith('@lid')).map((j) => j.replace(/@.*$/, '').split(':')[0]));
+    const pn = jids.find((j) => j.endsWith('@s.whatsapp.net') && !lids.has(j.replace(/@.*$/, '').split(':')[0]));
+    const phone = pn ? pn.replace(/@.*$/, '').split(':')[0] : null;
+    const name = typeof p?.name === 'string' && p.name.trim() ? p.name.trim() : typeof p?.notify === 'string' && p.notify.trim() ? p.notify.trim() : null;
+    out.set(jid, { jid: jid.replace(/:\d+@/, '@'), phone, name, admin: p?.admin === 'admin' || p?.admin === 'superadmin' || p?.isAdmin === true });
+  }
+  return [...out.values()];
 }
 
 /** Resposta do `fetchAllGroups` → só grupos válidos (`@g.us`), sem repetição. */

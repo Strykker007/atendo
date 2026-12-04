@@ -1,6 +1,7 @@
 import { PIX_KEY_TYPE_LABEL, type PixKeyType, type MessageContent, type PixPayment } from '@atendo/shared';
 import { BadRequestException, NotFoundException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { assertOwnCompany, visibleCompanyWhere } from '../auth/company-owned';
 import { type AuthUser } from '../auth/current-user.decorator';
 import { PIX_KEYS_MAX, PixKeyDto, ReorderPixKeysDto } from './pix-keys.dto';
 /**
@@ -18,7 +19,7 @@ export function pixMessage(k: { title: string; keyType: string; key: string; hol
   };
 }
 
-const select = { id: true, title: true, keyType: true, key: true, holderName: true, position: true } as const;
+const select = { id: true, title: true, keyType: true, key: true, holderName: true, position: true, companyId: true } as const;
 
 /** Normaliza e confere a chave pelo tipo — chave errada no cartão é Pix para ninguém. */
 export function normalizePixKey(keyType: PixKeyType, raw: string): string {
@@ -52,12 +53,13 @@ export class PixKeysService {
   constructor(private readonly prisma: PrismaService) {}
 
   list(u: AuthUser) {
-    return this.prisma.pixKey.findMany({ where: { tenantId: u.tenantId }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }], select });
+    return this.prisma.pixKey.findMany({ where: { tenantId: u.tenantId, ...visibleCompanyWhere(u) }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }], select });
   }
 
   async create(u: AuthUser, dto: PixKeyDto) {
     const total = await this.prisma.pixKey.count({ where: { tenantId: u.tenantId } });
     if (total >= PIX_KEYS_MAX) throw new BadRequestException(`Limite de ${PIX_KEYS_MAX} chaves Pix por empresa`);
+    await assertOwnCompany(this.prisma, u, dto.companyId);
     return this.prisma.pixKey.create({ data: { tenantId: u.tenantId, position: total, ...this.data(dto) }, select });
   }
 
@@ -69,6 +71,7 @@ export class PixKeysService {
 
   async update(u: AuthUser, id: string, dto: PixKeyDto) {
     await this.findOrThrow(u.tenantId, id);
+    await assertOwnCompany(this.prisma, u, dto.companyId);
     return this.prisma.pixKey.update({ where: { id, tenantId: u.tenantId }, data: this.data(dto), select });
   }
 
@@ -81,7 +84,7 @@ export class PixKeysService {
   private data(dto: PixKeyDto) {
     const title = dto.title.trim();
     if (!title) throw new BadRequestException('Dê um título à chave');
-    return { title, keyType: dto.keyType, key: normalizePixKey(dto.keyType, dto.key), holderName: dto.holderName?.trim() || title };
+    return { title, keyType: dto.keyType, key: normalizePixKey(dto.keyType, dto.key), holderName: dto.holderName?.trim() || title, ...(dto.companyId !== undefined && { companyId: dto.companyId }) };
   }
 
   private async findOrThrow(tenantId: string, id: string) {

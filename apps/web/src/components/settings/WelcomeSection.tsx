@@ -5,7 +5,7 @@ import type { WelcomeMessage, WelcomeMode } from '@atendo/shared';
 import { Button } from '@/components/ui/Button';
 import { inputCls } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/Toast';
-import { useFlows, useTenantSettings, useUpdateTenantSettings } from '@/lib/hooks';
+import { useCompanies, useFlows, useTenantSettings, useUpdateTenantSettings } from '@/lib/hooks';
 import { AutoContentEditor } from './AutoContent';
 
 const shortId = () => crypto.randomUUID().slice(0, 8);
@@ -18,6 +18,9 @@ export function WelcomeSection() {
   const settings = useTenantSettings();
   const update = useUpdateTenantSettings();
   const flows = useFlows();
+  // boas-vindas por unidade (docs/horarios.md#boas-vindas-por-unidade): só com mais de uma unidade
+  const unidades = useCompanies().data ?? [];
+  const porUnidade = unidades.length > 1;
   const [list, setList] = useState<WelcomeMessage[]>([]);
   const [mode, setMode] = useState<WelcomeMode>('random');
   const [dirty, setDirty] = useState(false);
@@ -50,19 +53,43 @@ export function WelcomeSection() {
           disabled={update.isPending}
           onChange={(e) => update.mutateAsync({ welcomeEnabled: e.target.checked }).then(() => toast.ok(e.target.checked ? 'Boas-vindas ligadas' : 'Boas-vindas desligadas')).catch(toast.err)}
         />
-        Enviar mensagens de boas-vindas
+        {porUnidade ? 'Enviar boas-vindas (números sem unidade e unidades não marcadas abaixo)' : 'Enviar mensagens de boas-vindas'}
       </label>
+      {porUnidade && (
+        <div className="flex flex-wrap gap-x-5 gap-y-1.5 pl-1">
+          {unidades.map((c) => {
+            const ligada = s.welcomeByCompany?.[c.id] ?? s.welcomeEnabled;
+            return (
+              <label key={c.id} className="flex items-center gap-2 text-[13px] text-ink">
+                <input
+                  type="checkbox"
+                  checked={ligada}
+                  disabled={update.isPending}
+                  onChange={(e) => update.mutateAsync({ welcomeByCompany: { ...(s.welcomeByCompany ?? {}), [c.id]: e.target.checked } }).then(() => toast.ok(`${c.name}: boas-vindas ${e.target.checked ? 'ligadas' : 'desligadas'}`)).catch(toast.err)}
+                />
+                {c.name}
+              </label>
+            );
+          })}
+        </div>
+      )}
       {duplicated && (
         <p className="flex items-start gap-1.5 text-[12px] text-warn-ink bg-warn-soft rounded-lg px-3 py-2">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
           <span>O <b>Fluxo de boas-vindas</b> (“{welcomeFlow?.name}”) também está ativo em Fluxos padrão: o contato novo recebe as mensagens daqui <b>e</b> o fluxo. Desligue um dos dois se o fluxo já cumprimenta.</span>
         </p>
       )}
-      {!s.welcomeEnabled && list.length > 0 && <p className="text-[12px] text-faint">Desligadas: as mensagens ficam guardadas, mas ninguém recebe.</p>}
+      {!s.welcomeEnabled && !porUnidade && list.length > 0 && <p className="text-[12px] text-faint">Desligadas: as mensagens ficam guardadas, mas ninguém recebe.</p>}
       {list.map((w, i) => (
         <div key={w.id} className="rounded-lg border border-line p-3 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[12px] font-semibold text-ink">Boas-vindas {i + 1}</span>
+            {porUnidade && (
+              <select className={`${inputCls} w-auto py-1 ml-auto mr-1 text-[12px]`} title="Números que enviam esta boas-vindas" value={w.companyId ?? ''} onChange={(e) => set(list.map((x) => (x.id === w.id ? { ...x, companyId: e.target.value || null } : x)))}>
+                <option value="">Todas as unidades</option>
+                {unidades.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            )}
             <button className="text-faint hover:text-danger p-1" title="Remover" onClick={() => set(list.filter((x) => x.id !== w.id))}><Trash2 size={13} /></button>
           </div>
           <AutoContentEditor items={w.items} onChange={(items) => set(list.map((x) => (x.id === w.id ? { ...x, items } : x)))} />

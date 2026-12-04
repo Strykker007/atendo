@@ -10,7 +10,7 @@ import { SkeletonRows } from '@/components/ui/Skeleton';
 import { ConfirmDialog } from '@/components/ui/Confirm';
 import { toast } from '@/components/ui/Toast';
 import { hasWebhookBody, type FlowDefinition } from '@atendo/shared';
-import { useFlows, useDeleteFlow, useDeleteFlows, useDuplicateFlows, useExportFlow, useExportFlows, useImportFlow, useUpdateFlow, useSetFlowsActive, useReorderFlows, useHasFeature, useMe, useCan, fetchFlowReferences, type FlowSummary } from '@/lib/hooks';
+import { useFlows, useDeleteFlow, useDeleteFlows, useDuplicateFlows, useExportFlow, useExportFlows, useImportFlow, useUpdateFlow, useSetFlowsActive, useReorderFlows, useHasFeature, useMe, useCan, useCompanies, fetchFlowReferences, type FlowSummary } from '@/lib/hooks';
 import { SectionTabs } from '@/components/layout/SectionTabs';
 
 const TRIGGER_LABEL = { manual: 'Manual (pelo chat)', new_conversation: 'Toda conversa nova', keyword: 'Palavra-chave' };
@@ -24,6 +24,8 @@ export default function FluxosPage() {
   const isAdmin = useCan('flows.manage');
   const feature = useHasFeature('flows');
   const flows = useFlows();
+  // fluxo de uma unidade: o nome dela ao lado (docs/empresas.md#o-que-é-de-cada-unidade)
+  const unidades = useCompanies().data ?? [];
   const remove = useDeleteFlow();
   const removeMany = useDeleteFlows();
   const [deletingMany, setDeletingMany] = useState(false);
@@ -178,6 +180,7 @@ export default function FluxosPage() {
               <span className={cn('w-8 h-8 rounded-lg grid place-items-center shrink-0', f.isActive ? 'bg-accent-soft text-accent-ink' : 'bg-field text-faint')}><Zap size={15} /></span>
               <div className="min-w-0 flex-1">
                 <Link href={`/fluxos/${f.id}`} className="font-medium text-ink hover:text-accent-ink">{f.name}</Link>
+                {f.companyId && unidades.length > 1 && <span className="ml-2 rounded-full bg-field px-2 py-0.5 text-[11px] text-muted align-middle" title="Só aparece nas conversas dos números desta unidade">{unidades.find((c) => c.id === f.companyId)?.name}</span>}
                 <div className="text-xs text-muted truncate">{TRIGGER_LABEL[f.trigger.type]}{f.trigger.type === 'keyword' && f.trigger.keywords?.length ? ` · ${f.trigger.keywords.join(', ')}` : ''}{f.description ? ` · ${f.description}` : ''}</div>
               </div>
               <span className="text-xs text-faint tnum hidden sm:inline">{f._count.runs} execuções</span>

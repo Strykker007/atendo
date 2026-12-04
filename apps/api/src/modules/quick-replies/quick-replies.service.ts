@@ -4,6 +4,7 @@ import { StorageService } from '../../common/storage/storage.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { UsageService } from '../billing/usage.service';
 import { type AuthUser } from '../auth/current-user.decorator';
+import { assertOwnCompany, visibleCompanyWhere } from '../auth/company-owned';
 import { copyName, replyFieldErrors, sanitizeReplyFields, type ReplyField } from '@atendo/shared';
 import { parsePortableReplyFile, toPortableReply, toReplyBundle, type PortableQuickReply } from './portable';
 import { FolderDto, IdsDto, ReorderDto, ReplyDto, ReplyUseDto } from './quick-replies.dto';
@@ -25,7 +26,7 @@ export class QuickRepliesService {
 
   async tree(u: AuthUser) {
     const folders = await this.prisma.quickReplyFolder.findMany({
-      where: { tenantId: u.tenantId },
+      where: { tenantId: u.tenantId, ...visibleCompanyWhere(u) },
       orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
       include: { replies: { orderBy: { position: 'asc' } } },
     });
@@ -33,6 +34,7 @@ export class QuickRepliesService {
   }
 
   async createFolder(u: AuthUser, dto: FolderDto) {
+    await assertOwnCompany(this.prisma, u, dto.companyId);
     // pasta nova entra no fim — com todas em 0 ela cairia em qualquer lugar da lista
     const last = await this.prisma.quickReplyFolder.aggregate({ where: { tenantId: u.tenantId }, _max: { position: true } });
     return this.prisma.quickReplyFolder.create({ data: { tenantId: u.tenantId, position: (last._max.position ?? -1) + 1, ...dto } });
@@ -44,7 +46,8 @@ export class QuickRepliesService {
     );
     return { ok: true };
   }
-  updateFolder(u: AuthUser, id: string, dto: Partial<FolderDto>) {
+  async updateFolder(u: AuthUser, id: string, dto: Partial<FolderDto>) {
+    await assertOwnCompany(this.prisma, u, dto.companyId);
     return this.prisma.quickReplyFolder.update({ where: { id, tenantId: u.tenantId }, data: dto });
   }
   deleteFolder(u: AuthUser, id: string) {

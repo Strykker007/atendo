@@ -95,7 +95,7 @@ e o chat mostra o botão "@", que leva até ela ([Frontend → Botões de ir ao 
 | O LID do próprio número só aparece numa mensagem **digitada no celular** dentro de um grupo (`key.participant`). A entrada guarda em `whatsapp_numbers.waLid` (`InboundMessage.ownLid`) | `lidDoJid` (provider), `ingestFromDevice` |
 | `mentionsMe`: algum mencionado é o telefone do número (com e sem o nono dígito) ou o `waLid`. Sem `waLid` aprendido, menção por @lid **não** marca (não chuta) | `mencionaONumero` (`conversations/mentions.ts`) |
 | Mensagem que chegou antes desta regra (02/12/2026) fica `mentionsMe = false`: o botão "@" vale para o que chegar daqui em diante | migration `20270303000000_group_mentions` |
-| Ainda falta: no texto, a menção aparece como `@193716698529990` (o WhatsApp troca pelo nome; aqui ainda não) | — |
+| No texto a menção chega como `@193716698529990`/`@5534…`: a bolha troca pelo nome de quem está no grupo (`nomearMencoes`, lista de [Mencionar pelo painel](#mencionar-pelo-painel)); número que não é do grupo fica como veio | `MessageBubble → TextoDaMensagem` |
 
 ### Avisos do grupo
 
@@ -131,3 +131,21 @@ As linhas antigas continuam no banco.
 Limitações conhecidas: "marcar como lida" e reação enviadas pelo painel num grupo podem não
 chegar ao WhatsApp (a Evolution pede o participante da mensagem, que não mandamos); falha é
 silenciosa e não afeta a conversa.
+
+## Mencionar pelo painel
+
+<a id="mencionar-pelo-painel"></a>Como no WhatsApp: numa conversa de grupo, digitar **@** no campo da mensagem lista quem está
+no grupo (↑↓ e Enter/Tab, ou clique; Esc fecha). Escolher insere **@Nome** no texto. No envio, cada
+"@Nome" escolhido vira `@<número>` e o jid vai em `mentions` — é assim que o WhatsApp entende: no
+celular de quem lê aparece o nome em azul e a pessoa é notificada. "@Ana" digitado à mão, sem
+escolher na lista, não marca ninguém.
+
+| Peça | Onde |
+|---|---|
+| Participantes: `GET /conversations/:id/group-members` → `GroupMember[]` (`jid`, `phone` ou null quando só há @lid, `name`, `admin`); `[]` fora de grupo. Cache de 2 min por grupo na API, 5 min na tela | `GroupMembersService`, Evolution `GET /group/participants` (`participantesDoGrupo`) |
+| Nome: contato salvo → nome com que a pessoa escreveu no grupo → nome do WhatsApp → `+telefone` (ou "Participante 1234" no @lid sem telefone). O próprio número fica de fora | `GroupMembersService.list` |
+| Sugestão no campo (mesmo componente do @ da nota interna, com outra lista) | `useGroupMention` + `useMention(…, fonte)` |
+| Envio: `SendDto.mentions` (até 50 jids `…@s.whatsapp.net`/`…@lid`; fora de grupo é descartado) → `message.raw.mentions` → `OutboundMessage.mentions` → Evolution `mentioned` (jid inteiro, para ela não "corrigir" o nono dígito) em texto e legenda de mídia | `conversation-commands.service`, `outbound.processor`, `mencoes()` |
+| Nome repetido no grupo: o rótulo ganha o final do número ("Ana 4567") para a troca no envio não confundir as duas | `useGroupMention` |
+
+Meta não tem grupo: o campo nunca sugere e o provider ignora `mentions`.

@@ -65,6 +65,8 @@ export class SendDto {
   @IsOptional() @IsInt() @Min(0) @Max(4096) simulateTypingChars?: number;
   /** chave Pix cadastrada: a API monta o cartão com "Copiar chave Pix" (ignora `text`/mídia) */
   @IsOptional() @IsUUID() pixKeyId?: string;
+  /** grupo: jids marcados com @ (docs/grupos.md#mencionar-pelo-painel); fora de grupo é ignorado */
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @Matches(/^\d{5,20}@(s\.whatsapp\.net|lid)$/, { each: true }) mentions?: string[];
 }
 
 export class StartDto {

@@ -100,6 +100,8 @@ BEGIN
 END $$;
 
 -- ───────────── 6. mover tudo para a Extra ─────────────
+-- quanto saiu da Mega em cada tabela: é o que a conferência do passo 9 cobra, linha a linha
+CREATE TEMP TABLE _movido (tabela text PRIMARY KEY, n bigint NOT NULL) ON COMMIT DROP;
 -- Cobrança e configuração única por cliente ficam na Mega (ver LEIAME): assinatura, faturas,
 -- contadores de uso, chave de IA, configurações gerais. Em toda tabela com restrição de
 -- unicidade por cliente, o que colidir com a Extra também fica (e é conferido no passo 8).
@@ -127,13 +129,21 @@ BEGIN
         AND EXISTS (SELECT 1 FROM unnest(ix.indkey) k JOIN pg_attribute a ON a.attrelid = ix.indrelid AND a.attnum = k WHERE a.attname = 'tenantId');
     EXECUTE format('UPDATE %I SET "tenantId" = %L WHERE "tenantId" = %L', t, E, M) || coalesce(' AND ' || cond, '');
     GET DIAGNOSTICS n = ROW_COUNT;
+    INSERT INTO _movido VALUES (t, n);
     IF n > 0 THEN RAISE NOTICE 'movido · % → %', t, n; END IF;
   END LOOP;
 END $$;
 -- 6b. mensagens do chat interno vão junto com o chat
-UPDATE internal_messages im SET "tenantId" = c."tenantId"
-  FROM internal_chats c
-  WHERE im."chatId" = c.id AND im."tenantId" = 'c2c84ecf-1cb2-4213-ba8d-c7b20025b0aa' AND c."tenantId" = 'f2a85acb-ec1d-4277-bb42-a31bdda56595';
+DO $$
+DECLARE n bigint;
+BEGIN
+  UPDATE internal_messages im SET "tenantId" = c."tenantId"
+    FROM internal_chats c
+    WHERE im."chatId" = c.id AND im."tenantId" = 'c2c84ecf-1cb2-4213-ba8d-c7b20025b0aa' AND c."tenantId" = 'f2a85acb-ec1d-4277-bb42-a31bdda56595';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  INSERT INTO _movido VALUES ('internal_messages', n);
+  IF n > 0 THEN RAISE NOTICE 'movido · internal_messages → %', n; END IF;
+END $$;
 
 -- ───────────── 7. equipe: cada um continua vendo só a sua loja ─────────────
 -- Sem vínculo a pessoa veria as duas. Admins ficam sem vínculo (veem tudo e trocam pelo seletor).
@@ -166,16 +176,24 @@ DECLARE r record;
     'ai_credit_wallets','ai_credit_purchases','usage_counters','usage_alerts','tenant_settings',
     'scheduling_settings','meta_cost_daily'];
 BEGIN
-  FOR r IN SELECT a.tabela, a.extra AS e0, a.mega AS m0, d.extra AS e1, d.mega AS m1 FROM _antes a JOIN _depois d USING (tabela) LOOP
-    -- nada some nem aparece: o total dos dois é o mesmo de antes
-    -- (as 2 unidades novas são a única linha que nasce)
-    IF (r.e0 + r.m0 + (CASE WHEN r.tabela = 'companies' THEN 2 ELSE 0 END)) <> (r.e1 + r.m1) THEN RAISE EXCEPTION '% mudou de total: antes %+%, depois %+%', r.tabela, r.e0, r.m0, r.e1, r.m1; END IF;
+  FOR r IN SELECT a.tabela, a.extra AS e0, a.mega AS m0, d.extra AS e1, d.mega AS m1, coalesce(mv.n, 0) AS mov
+           FROM _antes a JOIN _depois d USING (tabela) LEFT JOIN _movido mv USING (tabela) LOOP
+    -- Mega: nada do que havia some — ou foi movido (o UPDATE só troca o tenantId: está na Extra) ou
+    -- ficou. Linha nova que chegou antes do passo 6 é movida junto (mov > m0 - m1, tudo bem); a que
+    -- chegou depois fica na Mega e a conferência de sobras abaixo pega: desfaz, é só rodar de novo.
+    IF r.m1 + r.mov < r.m0 THEN
+      RAISE EXCEPTION '% na Mega: tinha %, saíram %, ficaram % — sumiu linha', r.tabela, r.m0, r.mov, r.m1; END IF;
+    -- Extra: recebe tudo o que saiu; a diferença além disso é movimento ao vivo dela (só informa)
+    IF r.e1 < r.e0 + r.mov - 50 THEN
+      RAISE EXCEPTION '% na Extra: tinha %, recebeu %, ficou com %', r.tabela, r.e0, r.mov, r.e1; END IF;
+    IF r.e1 <> r.e0 + r.mov + (CASE WHEN r.tabela = 'companies' THEN 2 ELSE 0 END) THEN
+      RAISE NOTICE '% na Extra: % a mais que o esperado (movimento ao vivo)', r.tabela, r.e1 - (r.e0 + r.mov); END IF;
     IF r.tabela = 'internal_messages' THEN
       CONTINUE; -- conferida abaixo pelo chat
     ELSIF r.tabela = ANY (fica) THEN
       IF r.m1 <> r.m0 THEN RAISE EXCEPTION '% (fica na Mega) mudou: % → %', r.tabela, r.m0, r.m1; END IF;
     ELSIF r.m1 <> coalesce((sobra ->> r.tabela)::bigint, 0) THEN
-      RAISE EXCEPTION '% ficou com % linha(s) na Mega (esperado %)', r.tabela, r.m1, coalesce((sobra ->> r.tabela)::bigint, 0);
+      RAISE EXCEPTION '% ficou com % linha(s) na Mega (esperado %; entrou algo durante a junção? rode de novo)', r.tabela, r.m1, coalesce((sobra ->> r.tabela)::bigint, 0);
     END IF;
   END LOOP;
   IF EXISTS (SELECT 1 FROM internal_messages im JOIN internal_chats c ON c.id = im."chatId" WHERE im."tenantId" <> c."tenantId"

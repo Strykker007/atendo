@@ -282,8 +282,13 @@ export interface WhatsAppProvider {
    * oficial não fala com grupos. Usado só pela tela de grupos autorizados (docs/grupos.md).
    */
   listGroups?(ctx: NumberContext): Promise<{ jid: string; name: string; size: number }[]>;
+  /** Participantes de um grupo, para mencionar com @ pelo painel. Opcional: só a Evolution. */
+  groupParticipants?(ctx: NumberContext, groupJid: string): Promise<GroupParticipant[]>;
 
   /** Valida assinatura/autenticidade do webhook. Lança se inválido. */
   verifyWebhook(headers: Record<string, string | string[] | undefined>, rawBody: Buffer): void;
   parseWebhook(body: unknown): ParsedWebhook;
 }
+
+/** Participante cru do grupo: `jid` como o WhatsApp manda (@lid ou telefone), `phone` só dígitos. */
+export interface GroupParticipant { jid: string; phone: string | null; name: string | null; admin: boolean }

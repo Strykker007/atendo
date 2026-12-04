@@ -7,7 +7,7 @@ import { MoneyInput } from '@/components/ui/MoneyInput';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
 import { cn, formatDoc } from '@/lib/utils';
-import { budgetLink, useApproveBudget, useBudgets, useCan, useConversation, useCreateBudget, usePaymentGateway, usePixKeys, useRefundBudget, useSetBudgetStatus, useTenantSettings, type Budget } from '@/lib/hooks';
+import { budgetLink, useApproveBudget, useBudgets, useCan, useConversation, useCreateBudget, usePaymentGateway, useConversationPixKeys, useRefundBudget, useSetBudgetStatus, useTenantSettings, type Budget } from '@/lib/hooks';
 
 /**
  * Orçamento rápido no chat (docs/orcamentos.md). Dois jeitos:
@@ -176,7 +176,7 @@ function NovoOrcamento({ conversationId, onLink, onEnviar, onEnviado }: { conver
   const [verPrevia, setVerPrevia] = useState(false);
   const primeiroNome = primeiroNomeDe(useConversation(conversationId).data?.contact.name);
   const rot = ROTULOS_ITEM[(useTenantSettings().data?.salesEnabled ?? true) ? 'venda' : 'servico'];
-  const pix = usePixKeys();
+  const pix = useConversationPixKeys(conversationId);
   const gw = usePaymentGateway();
   const criar = useCreateBudget();
   // Pix automático disponível (plano + Asaas conectado): já vem ligado — é o caminho sem comprovante
