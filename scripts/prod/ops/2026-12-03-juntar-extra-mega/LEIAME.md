@@ -69,6 +69,7 @@ Extra. Não há volta automática.
 
 A cliente quis só a gestão junta: cada loja vendo o que era dela. `./separar.sh` (simula) e
 `./separar.sh --apply` marcam a unidade de origem (conferida no backup) em pastas de respostas
-rápidas, fluxos e na chave Pix, e tiram o sufixo " (Mega)" dos nomes. Precisa do deploy com as
-migrations `20270306000000_quick_reply_folder_company` e `20270307000000_flow_company` antes.
+rápidas, fluxos e na chave Pix, devolvem as boas-vindas da Mega (ligada; a da Extra segue
+desligada), e tiram o sufixo " (Mega)" dos nomes. Precisa do deploy com as
+migrations `20270306000000_quick_reply_folder_company`, `20270307000000_flow_company` e `20270308000000_welcome_by_company` antes.
 

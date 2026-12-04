@@ -1,9 +1,9 @@
 -- Separar por unidade o que cada farmácia tinha antes da junção Extra + Mega
--- (docs/empresas.md#o-que-é-de-cada-unidade): pastas de respostas rápidas, fluxos e chaves Pix.
+-- (docs/empresas.md#o-que-é-de-cada-unidade): pastas de respostas rápidas, fluxos, chaves Pix e boas-vindas.
 -- Gestão continua junta; cada loja só vê o que era dela (+ o que for marcado "todas as unidades").
 --
--- Rodar DEPOIS do deploy com as migrations 20270306000000_quick_reply_folder_company e
--- 20270307000000_flow_company. Origem de cada linha conferida no backup
+-- Rodar DEPOIS do deploy com as migrations 20270306000000_quick_reply_folder_company,
+-- 20270307000000_flow_company e 20270308000000_welcome_by_company. Origem de cada linha conferida no backup
 -- antes-juntar-extra-mega-20261203-1956.dump. Idempotente. Rodar por ./separar.sh (simula; --apply grava).
 \set ON_ERROR_STOP 1
 BEGIN;
@@ -51,6 +51,22 @@ UPDATE flows SET "companyId" = :'extra' WHERE "tenantId" = :'tenant' AND id IN (
 -- ---------- chaves Pix (a Extra não tinha nenhuma) ----------
 UPDATE pix_keys SET "companyId" = :'mega' WHERE "tenantId" = :'tenant' AND id = '9f9654fa-93ca-4855-af4f-8ec936b3bb8c'; -- Pix empresa
 
+-- ---------- boas-vindas (como eram: Mega ligada com a mensagem dela, Extra desligada) ----------
+-- a da Extra fica marcada como da Extra; a da Mega vem do cliente antigo (que guardou as
+-- configurações), marcada como da Mega. Idempotente: não duplica se já estiver lá.
+UPDATE tenant_settings t SET "welcomeMessages" = (
+    SELECT coalesce(jsonb_agg(CASE WHEN w->>'companyId' IS NULL THEN w || jsonb_build_object('companyId', :'extra') ELSE w END), '[]'::jsonb)
+      FROM jsonb_array_elements(t."welcomeMessages") w)
+  WHERE t."tenantId" = :'tenant';
+UPDATE tenant_settings t SET "welcomeMessages" = t."welcomeMessages" || (
+    SELECT coalesce(jsonb_agg(w || jsonb_build_object('companyId', :'mega')), '[]'::jsonb)
+      FROM tenant_settings m, jsonb_array_elements(m."welcomeMessages") w
+     WHERE m."tenantId" = 'c2c84ecf-1cb2-4213-ba8d-c7b20025b0aa'
+       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t."welcomeMessages") x WHERE x->>'id' = w->>'id'))
+  WHERE t."tenantId" = :'tenant';
+UPDATE tenant_settings SET "welcomeByCompany" = jsonb_build_object(:'extra', false, :'mega', true)
+  WHERE "tenantId" = :'tenant';
+
 -- ---------- nomes como eram antes ----------
 -- o sufixo " (Mega)" só existia para não confundir com o da Extra na mesma lista; separado por
 -- unidade, cada loja volta a ver o nome original (o admin distingue pela etiqueta da unidade)
@@ -60,13 +76,17 @@ UPDATE quick_reply_folders SET name = left(name, length(name) - length(' (Mega)'
  WHERE "tenantId" = :'tenant' AND "companyId" = :'mega' AND name LIKE '% (Mega)';
 
 -- ---------- conferência ----------
--- esperado: pastas Mega 5 / Extra 4; fluxos Mega 11 / Extra 8; Pix Mega 1; nada "todas"
+-- esperado: pastas Mega 5 / Extra 4; fluxos Mega 11 / Extra 8; Pix Mega 1; nada "todas";
+-- boas-vindas: Extra 1 (desligada) e Mega 1 (ligada)
 SELECT t, coalesce(c.name, '(todas as unidades)') AS unidade, n
   FROM (SELECT 'pastas' t, "companyId", count(*) n FROM quick_reply_folders WHERE "tenantId" = :'tenant' GROUP BY 1, 2
         UNION ALL SELECT 'fluxos', "companyId", count(*) FROM flows WHERE "tenantId" = :'tenant' GROUP BY 1, 2
         UNION ALL SELECT 'pix', "companyId", count(*) FROM pix_keys WHERE "tenantId" = :'tenant' GROUP BY 1, 2) x
   LEFT JOIN companies c ON c.id = x."companyId"
  ORDER BY 1, 2;
+SELECT 'boas-vindas' t, coalesce(c.name, '(todas)') unidade, (s."welcomeByCompany"->>(w->>'companyId')) ligada, left(w->'items'->0->>'text', 60) texto
+  FROM tenant_settings s, jsonb_array_elements(s."welcomeMessages") w LEFT JOIN companies c ON c.id = w->>'companyId'
+ WHERE s."tenantId" = :'tenant';
 
 -- separar.sh troca a linha abaixo por COMMIT no --apply
 :fim;

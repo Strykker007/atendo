@@ -87,8 +87,8 @@ export class AutoReplyService {
     return this.deliverAuto(job.conversationId, job.items, job.waited);
   }
 
-  nextWelcome(tenantId: string) {
-    return this.tenantSettings.nextWelcome(tenantId);
+  nextWelcome(tenantId: string, numberId: string) {
+    return this.tenantSettings.nextWelcome(tenantId, numberId);
   }
 
   /** Contexto das variáveis das respostas automáticas (boas-vindas/faixa). */
@@ -127,7 +127,7 @@ export class AutoReply {
   }
 
   async welcome() {
-    const w = await this.engine.nextWelcome(this.conv.tenantId);
+    const w = await this.engine.nextWelcome(this.conv.tenantId, this.conv.numberId);
     if (w) await this.push(w.items);
   }
 

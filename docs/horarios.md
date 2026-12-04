@@ -59,6 +59,18 @@ Mensagens automáticas (boas-vindas e faixa) **não criam FlowRun**: não aparec
 - **Com a faixa de horário** (decisão aplicada, a opção recomendada): faixa com **"enviar e parar"** → só a mensagem da faixa (fechado → só a mensagem de fechado); demais faixas → **boas-vindas primeiro**, depois a mensagem da faixa (se houver), depois o fluxo de entrada.
 - **Com o fluxo de entrada** (fluxo padrão "Fluxo de boas-vindas", gatilho "nova conversa"): os dois rodam — as mensagens de boas-vindas saem antes do fluxo. Para não duplicar o cumprimento: a migração `20261005010000_welcome_enabled` deixa `welcomeEnabled = false` para quem já tinha Fluxo de boas-vindas **ativo**, e a tela de Boas-vindas avisa quando as mensagens estão ligadas (e preenchidas) junto com o Fluxo de boas-vindas ativo.
 
+### Boas-vindas por unidade
+
+<a id="boas-vindas-por-unidade"></a>Cliente com mais de uma unidade ([Empresas](empresas.md#o-que-é-de-cada-unidade)):
+cada loja com as próprias boas-vindas, na mesma gestão.
+- **Liga/desliga por unidade** (`tenant_settings.welcomeByCompany`, `{ companyId: boolean }`). A unidade
+  que não está no mapa segue o liga/desliga geral (`welcomeEnabled`), que também vale para números
+  sem unidade.
+- **Cada mensagem pode ser de uma unidade** (`WelcomeMessage.companyId`). O número envia as gerais
+  mais as da unidade dele, e a alternância (aleatória ou sequencial) corre só entre elas.
+- **Regra:** `welcomeForCompany` no shared; quem chama é `TenantSettingsService.nextWelcome(tenantId, numberId)`.
+- **Unidade apagada ou de outro cliente** na mensagem vira "todas" ao salvar: a mensagem nunca some.
+
 ## Integração com fluxos
 
 - **Renomear faixa**: ao salvar o quadro, cada faixa que mudou de nome (mesmo id) tem o nome trocado nas regras "Faixa de horário atual" de **todos os fluxos da empresa** (`renamedBands` + `renameBandInDefinition`, shared). Não troca se outro quadro ainda tem uma faixa com o nome antigo (as regras continuam valendo para ele). A resposta traz `renamedConditions` e a tela informa quantas foram alteradas. Cada fluxo alterado tem a **versão incrementada**: um editor aberto com a versão antiga recebe 409 ao salvar e é convidado a recarregar, em vez de desfazer a troca (ver [Fluxos › Controle de versão](fluxos.md#controle-de-versão-ao-salvar)).

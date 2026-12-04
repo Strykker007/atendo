@@ -57,6 +57,7 @@ como sempre foi); com unidade = só nas conversas dos números dela.
 | Pasta de respostas rápidas | Respostas rápidas → pasta | painel, atalho `/`, barra do campo, agendamento ([detalhes](respostas-rapidas.md#pasta-por-unidade)) |
 | Fluxo | editor do fluxo → Configurações | aba Fluxos, menu do campo, modal de encerramento; a API recusa iniciar fluxo de outra unidade (`FlowsService.start`) |
 | Chave Pix | Configurações → Chaves Pix | painel de respostas e orçamento |
+| Boas-vindas | Configurações → Horários → Boas-vindas: liga/desliga por unidade e unidade de cada mensagem | a mensagem que sai ao começar o atendimento ([detalhes](horarios.md#boas-vindas-por-unidade)) |
 
 Listagens (`GET /quick-replies`, `/flows`, `/tenants/me/pix-keys`) devolvem as gerais + as da unidade
 selecionada no topo, ou das permitidas a quem é restrito; admin sem seleção vê tudo, com o nome da

@@ -32,7 +32,7 @@ export interface TenantSettings {
   rankingWeights: RankingWeights | null;
   /** nome dos resultados do encerramento na empresa — use `useOutcomeLabels` */
   wonLabel: string; lostLabel: string;
-  welcomeMessages: WelcomeMessage[]; welcomeMode: WelcomeMode; welcomeEnabled: boolean;
+  welcomeMessages: WelcomeMessage[]; welcomeMode: WelcomeMode; welcomeEnabled: boolean; /** liga/desliga por unidade; ausente = segue welcomeEnabled */ welcomeByCompany?: Record<string, boolean> | null;
   /** frase da foto protegida (null = a padrão, `SECURE_MEDIA_TEXT_DEFAULT`) */
   secureMediaText: string | null;
   /** logo das páginas públicas (foto protegida, orçamento): chave e URL assinada; null = marca do painel */
@@ -51,7 +51,7 @@ export interface TenantSettings {
   /** quadro padrão, agora */
   isOpenNow: boolean; currentBand: string; nextOpenLabel: string;
 }
-export type SettingsPatch = Partial<Pick<TenantSettings, 'timezone' | 'attendanceActive' | 'welcomeFlowId' | 'closedFlowId' | 'onCloseFlowId' | 'wonFlowId' | 'lostFlowId' | 'requireSaleValue' | 'salesEnabled' | 'companyIsolation' | 'requireSignature' | 'budgetQuoteItems' | 'budgetQuoteEnabled' | 'requireReasonOnWon' | 'requireReasonOnLost' | 'rankingWeights' | 'wonLabel' | 'lostLabel' | 'defaultFlowId' | 'defaultFlowInactivityHours' | 'welcomeMessages' | 'welcomeMode' | 'welcomeEnabled' | 'secureMediaText' | 'publicLogoKey' | 'transferMessageEnabled' | 'transferMessageText' | 'departmentTransferMessageText' | 'closeMessageEnabled' | 'closeMessageText' | 'autoReassignWaiting' | 'autoReassignAssigned' | 'autoReassignBaseMinutes' | 'autoReassignMaxMinutes' | 'autoReassignMaxTimes' | 'releaseAwayEnabled' | 'releaseAwayMinutes' | 'autoDistribute' | 'autoDistributeMax' | 'autoDistributeLockClaim'>>;
+export type SettingsPatch = Partial<Pick<TenantSettings, 'timezone' | 'attendanceActive' | 'welcomeFlowId' | 'closedFlowId' | 'onCloseFlowId' | 'wonFlowId' | 'lostFlowId' | 'requireSaleValue' | 'salesEnabled' | 'companyIsolation' | 'requireSignature' | 'budgetQuoteItems' | 'budgetQuoteEnabled' | 'requireReasonOnWon' | 'requireReasonOnLost' | 'rankingWeights' | 'wonLabel' | 'lostLabel' | 'defaultFlowId' | 'defaultFlowInactivityHours' | 'welcomeMessages' | 'welcomeMode' | 'welcomeEnabled' | 'welcomeByCompany' | 'secureMediaText' | 'publicLogoKey' | 'transferMessageEnabled' | 'transferMessageText' | 'departmentTransferMessageText' | 'closeMessageEnabled' | 'closeMessageText' | 'autoReassignWaiting' | 'autoReassignAssigned' | 'autoReassignBaseMinutes' | 'autoReassignMaxMinutes' | 'autoReassignMaxTimes' | 'releaseAwayEnabled' | 'releaseAwayMinutes' | 'autoDistribute' | 'autoDistributeMax' | 'autoDistributeLockClaim'>>;
 export const useTenantSettings = () => useQuery({ queryKey: ['tenant-settings'], queryFn: () => api<TenantSettings>('/settings') });
 /**
  * Nome dos dois resultados do encerramento na empresa ("Comprou"/"Não comprou" por padrão;

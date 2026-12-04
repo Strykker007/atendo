@@ -620,6 +620,9 @@ model TenantSettings {
   welcomeEnabled  Boolean @default(true)
   /// WelcomeMessage[] (packages/shared/schedule.ts): mensagens enviadas ao começar um atendimento
   welcomeMessages Json @default("[]")
+  /// liga/desliga por unidade: { [companyId]: boolean }; unidade ausente segue `welcomeEnabled`
+  /// (docs/horarios.md#boas-vindas-por-unidade)
+  welcomeByCompany Json?
   /// random | sequential
   welcomeMode     String @default("random")
   /// próxima da vez no modo sequencial (incrementa a cada envio)

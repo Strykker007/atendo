@@ -406,7 +406,24 @@ export function describeNextOpen(now: LocalTime, next: LocalTime | null): string
 // ---------- boas-vindas ----------
 
 export type WelcomeMode = 'random' | 'sequential';
-export interface WelcomeMessage { id: string; items: ContentItem[] }
+export interface WelcomeMessage {
+  id: string;
+  items: ContentItem[];
+  /** unidade cujos números enviam esta; ausente/null = todas (docs/horarios.md#boas-vindas-por-unidade) */
+  companyId?: string | null;
+}
+/**
+ * Boas-vindas que valem para um número: ligadas na unidade dele (`byCompany[unidade]`, senão o
+ * liga/desliga geral) e só as gerais + as da unidade. Matriz e filial no mesmo cliente.
+ */
+export function welcomeForCompany(
+  s: { welcomeEnabled: boolean; welcomeMessages: WelcomeMessage[]; welcomeByCompany?: Record<string, boolean> | null },
+  companyId: string | null,
+): WelcomeMessage[] {
+  const ligada = (companyId ? s.welcomeByCompany?.[companyId] : undefined) ?? s.welcomeEnabled;
+  if (!ligada) return [];
+  return s.welcomeMessages.filter((w) => w.items?.length && (!w.companyId || w.companyId === companyId));
+}
 
 // ---------- faixas referenciadas nos fluxos ----------
 
