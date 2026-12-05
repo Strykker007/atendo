@@ -188,12 +188,12 @@ export const usePixEnroll = () => {
 };
 
 /** Cobrança por Pix liberada para os clientes (botão do dono). `asaasConfigured` = há chave do Asaas no servidor. */
-export interface PixSettings { asaasConfigured: boolean; clientBilling: boolean; autoEnroll: boolean }
+export interface PixSettings { asaasConfigured: boolean; clientBilling: boolean; autoEnroll: boolean; /** docs/05#pausar-avisos-de-cobrança */ billingNoticesPaused: boolean }
 export const usePixSettings = () => useQuery({ queryKey: ['pix-settings'], queryFn: () => api<PixSettings>('/billing/monthly/settings') });
 export const useSetPixSettings = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (clientBilling: boolean) => api<PixSettings>('/billing/monthly/settings', { method: 'PUT', body: JSON.stringify({ clientBilling }) }),
+    mutationFn: (dto: { clientBilling?: boolean; billingNoticesPaused?: boolean }) => api<PixSettings>('/billing/monthly/settings', { method: 'PUT', body: JSON.stringify(dto) }),
     onSuccess: (r) => { qc.setQueryData(['pix-settings'], r); qc.invalidateQueries({ queryKey: ['usage'] }); },
   });
 };

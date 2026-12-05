@@ -8,7 +8,7 @@ import { AsaasService } from '../src/modules/billing/asaas.service';
 const DIA = 86_400_000;
 const agora = new Date('2026-11-16T12:00:00Z');
 
-function montar(invoices: any[]) {
+function montar(invoices: any[], paused = false) {
   const updates: any[] = [];
   const prisma = {
     invoice: { findMany: vi.fn(async () => invoices) },
@@ -16,7 +16,7 @@ function montar(invoices: any[]) {
   };
   const mail = { send: vi.fn(async () => undefined) };
   const usage = { adminEmails: vi.fn(async () => ['admin@exemplo.invalid']) };
-  const svc = new AsaasService(prisma as any, usage as any, mail as any, {} as any, {} as any);
+  const svc = new AsaasService(prisma as any, usage as any, mail as any, {} as any, {} as any, { paused: async () => paused } as any);
   return { svc, updates, mail };
 }
 const fatura = (over: Partial<any> = {}) => ({
@@ -27,6 +27,13 @@ const fatura = (over: Partial<any> = {}) => ({
 });
 
 describe('AsaasService.markOverdueDues', () => {
+  it('avisos de cobrança pausados: ninguém vira atraso e nenhum e-mail sai', async () => {
+    const { svc, updates, mail } = montar([fatura()], true);
+    expect(await svc.markOverdueDues(undefined, agora)).toBe(0);
+    expect(updates).toHaveLength(0);
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
   it('vencida há dias: past_due com pelo menos 2 dias de aviso a partir de agora, e manda o e-mail', async () => {
     const { svc, updates, mail } = montar([fatura()]);
     expect(await svc.markOverdueDues(undefined, agora)).toBe(1);

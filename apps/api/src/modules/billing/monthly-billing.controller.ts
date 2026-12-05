@@ -17,7 +17,9 @@ class EnrollDto {
 }
 
 class ClientBillingDto {
-  @IsBoolean() clientBilling: boolean;
+  @IsOptional() @IsBoolean() clientBilling?: boolean;
+  /** docs/05#pausar-avisos-de-cobrança */
+  @IsOptional() @IsBoolean() billingNoticesPaused?: boolean;
 }
 
 class DocumentDto {
@@ -60,7 +62,7 @@ export class MonthlyBillingController {
   @NoTenantOk()
   @Roles('super_admin')
   setSettings(@Body() dto: ClientBillingDto) {
-    return this.monthly.setClientBilling(dto.clientBilling);
+    return this.monthly.setSettings(dto);
   }
 
   /** Admin do cliente: informa o CPF/CNPJ pelo aviso do painel e entra na cobrança automática. */

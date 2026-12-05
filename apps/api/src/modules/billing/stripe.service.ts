@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BillingNoticesService } from './billing-notices.service';
 import Stripe from 'stripe';
 import type { InvoiceStatus, Plan, SubscriptionStatus } from '@prisma/client';
 import { isStripeBillable } from '@atendo/shared';
@@ -49,6 +50,7 @@ export class StripeService {
     private readonly mail: MailService,
     private readonly asaas: AsaasService,
     private readonly ledger: DiscountLedgerService,
+    private readonly notices: BillingNoticesService,
   ) {}
 
   private get client(): Stripe {
@@ -260,6 +262,8 @@ O recebimento de mensagens continua normal.`,
   // ---------- Suspensão por carência (job diário) ----------
 
   async suspendOverdue() {
+    // avisos pausados (docs/05#pausar-avisos-de-cobrança): ninguém é suspenso sozinho
+    if (await this.notices.paused()) return;
     const overdue = await this.prisma.subscription.findMany({ where: { status: 'past_due', graceUntil: { lt: new Date() } } });
     if (!overdue.length) return;
     await this.prisma.subscription.updateMany({ where: { id: { in: overdue.map((s) => s.id) } }, data: { status: 'suspended' } });

@@ -95,6 +95,23 @@ export function PixMigration() {
         </div>
       )}
 
+      {cfg && (
+        <div className={cn('rounded-xl border px-3 py-2.5 flex flex-wrap items-center gap-3', cfg.billingNoticesPaused ? 'border-warn/40 bg-warn-soft/40' : 'border-line bg-field/50')}>
+          <div className="flex-1 min-w-[240px] text-[12.5px]">
+            <div className="font-medium text-ink text-sm">{cfg.billingNoticesPaused ? 'Avisos de cobrança pausados' : 'Avisos de cobrança ligados'}</div>
+            <p className="text-muted">
+              {cfg.billingNoticesPaused
+                ? 'Os clientes não veem a faixa da mensalidade nem “Pagamento pendente”, não recebem nossos e-mails de lembrete, atraso ou suspensão, e ninguém é marcado em atraso ou suspenso sozinho. A cobrança no Asaas continua (e o Asaas manda os avisos dele).'
+                : 'Faixa da mensalidade no painel, e-mails de lembrete e atraso, e suspensão do envio quando a carência acaba.'}
+            </p>
+          </div>
+          <Button size="sm" variant={cfg.billingNoticesPaused ? 'primary' : 'ghost'} loading={setSettings.isPending}
+            onClick={() => setSettings.mutateAsync({ billingNoticesPaused: !cfg.billingNoticesPaused }).then((r) => toast.ok(r.billingNoticesPaused ? 'Avisos de cobrança pausados' : 'Avisos de cobrança religados')).catch(toast.err)}>
+            {cfg.billingNoticesPaused ? 'Religar avisos' : 'Pausar avisos'}
+          </Button>
+        </div>
+      )}
+
       {linhas && (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -133,7 +150,7 @@ export function PixMigration() {
         text={confirmarLiberar
           ? 'Os clientes sem CPF/CNPJ passam a ver o aviso para ativar o pagamento automático (ao informar, a assinatura é criada no Asaas) e o “Assinar” do plano cobra pelo Asaas. Confirme que o webhook já está configurado no painel do Asaas.'
           : 'O aviso de pagamento automático some para os clientes e o “Assinar” deixa de usar o Asaas. Quem já foi migrado continua com a mensalidade, os lembretes e o “Pagar”.'}
-        onConfirm={() => setSettings.mutateAsync(!!confirmarLiberar).then(() => toast.ok(confirmarLiberar ? 'Cobrança por Pix liberada para os clientes' : 'Cobrança por Pix escondida dos clientes')).catch(toast.err)}
+        onConfirm={() => setSettings.mutateAsync({ clientBilling: !!confirmarLiberar }).then(() => toast.ok(confirmarLiberar ? 'Cobrança por Pix liberada para os clientes' : 'Cobrança por Pix escondida dos clientes')).catch(toast.err)}
       />
 
       <ConfirmDialog

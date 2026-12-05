@@ -224,6 +224,8 @@ export interface Usage {
   billingNotice?: { kind: 'needs_document' } | { kind: 'payment_due'; value: number; dueDate: string; daysLeft: number; /** false = sem gateway e sem cobrança gerada: o Pix sai em Vencimentos */ hasCharge?: boolean }
     /** conta nova com a cobrança de ativação em aberto (docs/05#cobrança-de-ativação) */
     | { kind: 'activation_due'; value: number; dueDate: string; daysLeft: number; items: { description: string; value: number }[] } | null;
+  /** avisos de cobrança pausados pelo dono (docs/05#pausar-avisos-de-cobrança): sem "Pagamento pendente" */
+  billingNoticesPaused?: boolean;
 }
 export const useUsage = () => useQuery({ queryKey: ['usage'], queryFn: () => api<Usage>('/billing/usage'), refetchInterval: 60_000 });
 

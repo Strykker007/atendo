@@ -107,14 +107,16 @@ function UsoBanner({ u }: { u: Usage }) {
   if (!q) return null;
   const ratio = q.ratio ?? 0;
   const blocked = q.blocked || q.templatesBlocked;
-  if (ratio < 0.8 && !blocked && u.status !== 'past_due' && u.status !== 'suspended') return null;
+  // avisos pausados (docs/05#pausar-avisos-de-cobrança): "Pagamento pendente" some; suspensa continua explicando o bloqueio
+  const atraso = u.status === 'past_due' && !u.billingNoticesPaused;
+  if (ratio < 0.8 && !blocked && !atraso && u.status !== 'suspended') return null;
 
   const what = q.metric ? NOME[q.metric] : NOME[q.unit];
   const text =
     q.blocked && q.reason?.startsWith('Conta aguardando ativação') ? 'Conta aguardando ativação — o envio de mensagens é liberado quando o administrador pagar a ativação.'
     : u.status === 'suspended' ? 'Assinatura suspensa — envio bloqueado.'
     : u.status === 'canceled' ? 'Assinatura cancelada — envio bloqueado.'
-    : u.status === 'past_due' ? 'Pagamento pendente — regularize para evitar suspensão.'
+    : atraso ? 'Pagamento pendente — regularize para evitar suspensão.'
     : q.blocked ? `Limite de ${NOME[q.unit]} do plano ${u.plan} atingido — envio bloqueado até o próximo mês.`
     : q.templatesBlocked ? `Limite de templates do plano ${u.plan} atingido — mensagens ativas bloqueadas até o próximo mês.`
     : ratio >= 1 ? `Você passou do incluído de ${what} no plano ${u.plan} — o excedente será cobrado na fatura.`
@@ -124,7 +126,7 @@ function UsoBanner({ u }: { u: Usage }) {
     <div className={`flex items-center gap-2 px-4 py-1.5 text-[13px] ${q.blocked ? 'bg-danger text-white' : 'bg-warn-soft text-warn-ink'}`}>
       <AlertTriangle size={16} className="shrink-0" />
       <span className="flex-1">{text}</span>
-      <Link href="/plano" className="underline font-medium whitespace-nowrap">{u.status === 'past_due' || u.status === 'suspended' ? 'Pagar agora' : 'Ver plano'}</Link>
+      <Link href="/plano" className="underline font-medium whitespace-nowrap">{atraso || u.status === 'suspended' ? 'Pagar agora' : 'Ver plano'}</Link>
     </div>
   );
 }

@@ -21,7 +21,7 @@ function montar(opts: { invoice?: any; periodEnd: string }) {
   const mail: any = { send: vi.fn(async (m: any) => { enviados.push(m); }) };
   const usage: any = { adminEmails: vi.fn(async () => ['admin@exemplo.invalid']) };
   const asaas: any = { getPixQrCode: vi.fn(async () => ({ payload: 'PIX-COPIA-E-COLA', encodedImage: '' })) };
-  const svc = new MonthlyBillingService(prisma, asaas, mail, usage, redis);
+  const svc = new MonthlyBillingService(prisma, asaas, mail, usage, redis, { paused: async () => false } as any);
   return { svc, enviados };
 }
 

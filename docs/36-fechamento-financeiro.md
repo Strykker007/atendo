@@ -108,6 +108,8 @@ Tudo que venceu e não foi pago, de qualquer mês: faturas `open`/`failed` venci
 
 `POST /billing/closing/receive/:tenantId {amount?, date?}`: lança a entrada (`mensalidade`, com `tenantId`) no dia escolhido e a assinatura **anda um ciclo** a partir do vencimento (`currentPeriodStart` = vencimento antigo, `status = active`, sem carência). Recusa cliente com gateway e mês fechado.
 
+Desde 05/12/2026 também **anula o Pix avulso da mensalidade em aberto** (fatura com item `group`, de Vencimentos): apaga no Asaas e marca `void` aqui. Se o Asaas disser que esse Pix já foi pago, não mexe (a baixa vem pelo webhook). Antes a fatura ficava aberta: o aviso não sumia e o job do dia seguinte (`markOverdueDues`) marcava atraso de novo e suspendia quem já tinha pago.
+
 ## Aba Cadastros
 
 - **Sócios**: **conta no sistema** (lista os donos do sistema — `super_admin` ou `isSystemOwner`, login principal e ativos), % e chave Pix; inativo sai da divisão. Vinculado, o nome vem da conta (mudou lá, muda aqui) e cada conta só pode ser um sócio (`finance_partners.userId` único). **Sem conta (só o nome)** continua valendo para sócio que não usa o sistema. Mostra a soma (precisa dar 100%).

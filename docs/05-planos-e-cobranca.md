@@ -384,6 +384,23 @@ A marca é reservada **antes** do envio (`updateMany` onde ainda é nula): duas 
 
 **Aviso no painel** (`GET /billing/usage` → `billingNotice`, só para quem tem `billing.manage`; lido das faturas espelhadas, sem ir ao Asaas): `needs_document` (pede o CPF/CNPJ) ou `payment_due` (*"Sua mensalidade de R$ X vence em dd/mm"* + **Pagar com Pix**, a partir de 5 dias antes). Vencida, fica o aviso de pagamento pendente que já existia.
 
+### Pausar avisos de cobrança
+
+Interruptor do dono em **Financeiro → Mensalidade por Pix** (`platform_settings.billingNoticesPaused`,
+`PUT /billing/monthly/settings { billingNoticesPaused }`, `BillingNoticesService`). **Ligado (pausado) por
+padrão desde 05/12/2026**: a baixa manual ("Recebi") não tirava o aviso de quem já tinha pago e o job
+voltava a suspender (ver [36-fechamento-financeiro](36-fechamento-financeiro.md#recebi-mensalidade-por-fora)).
+
+Pausado:
+- sem faixa da mensalidade no painel (`notice` → `null`) e sem "Pagamento pendente" (`billingNoticesPaused`
+  em `GET /billing/usage`, o `UsageBanner` esconde); "Assinatura suspensa" continua, porque explica o bloqueio;
+- sem os nossos e-mails: lembrete de quem paga sem gateway (`remindManual`), atraso (`overdueMail`) e suspensão;
+- ninguém vira `past_due` sozinho (`markOverdueDues`, `onOverdue` do Asaas) nem `suspended` (`suspendOverdue`).
+  Quem já estava em atraso fica como está: corrigir à mão;
+- **continua**: a cobrança de ativação (sem ela o envio fica bloqueado sem explicação), a cobrança no Asaas,
+  a baixa automática quando o Asaas avisa o pagamento e os avisos que o **próprio Asaas** manda ao cliente
+  (desligar no painel do Asaas, se quiser).
+
 ### Fluxo
 
 | Ação | O que acontece |

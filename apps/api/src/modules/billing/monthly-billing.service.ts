@@ -6,6 +6,7 @@ import { env } from '../../config/env';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { MailService, senderName } from '../../common/mail/mail.service';
 import { UsageService } from './usage.service';
+import { BillingNoticesService } from './billing-notices.service';
 import { AsaasService, chargeOf, contractedCharge, type AsaasPayment, type AsaasSubscription } from './asaas.service';
 import { REMINDER_DAYS, boletoFirstDueDate, cancelDeadline, diaSP, diasEntre, enrollSkip, qrSignature, reminderKind, reminderMail, type EnrollSkip, type ReminderKind } from './monthly-billing';
 
@@ -58,6 +59,7 @@ export class MonthlyBillingService {
     private readonly mail: MailService,
     private readonly usage: UsageService,
     private readonly redis: RedisService,
+    private readonly notices: BillingNoticesService,
   ) {}
 
   get enabled() {
@@ -81,7 +83,13 @@ export class MonthlyBillingService {
   }
 
   async settings() {
-    return { asaasConfigured: this.enabled, clientBilling: await this.clientBilling(), autoEnroll: env.ASAAS_AUTO_ENROLL };
+    return { asaasConfigured: this.enabled, clientBilling: await this.clientBilling(), autoEnroll: env.ASAAS_AUTO_ENROLL, billingNoticesPaused: await this.notices.paused() };
+  }
+
+  async setSettings(dto: { clientBilling?: boolean; billingNoticesPaused?: boolean }) {
+    if (dto.billingNoticesPaused !== undefined) await this.notices.set(dto.billingNoticesPaused);
+    if (dto.clientBilling !== undefined) return this.setClientBilling(dto.clientBilling);
+    return this.settings();
   }
 
   async setClientBilling(on: boolean) {
@@ -313,6 +321,8 @@ export class MonthlyBillingService {
     if (!this.enabled) return;
     const subs = await this.prisma.subscription.findMany({ where: { gateway: 'asaas', externalId: { not: null }, status: { in: ['active', 'trialing', 'past_due'] }, tenant: { isActive: true } }, select: { tenantId: true } });
     for (const s of subs) await this.remindTenant(s.tenantId).catch((err) => this.log.warn(`lembrete tenant ${s.tenantId}: ${err?.message ?? err}`));
+    // avisos pausados (docs/05#pausar-avisos-de-cobrança): o e-mail de quem paga sem gateway é nosso; o do Asaas é dele
+    if (await this.notices.paused()) return;
     const manuais = await this.prisma.subscription.findMany({ where: { gateway: null, awaitingActivation: false, status: { in: ['active', 'past_due'] }, plan: { isFree: false }, tenant: { isActive: true } }, select: { tenantId: true } });
     for (const s of manuais) await this.remindManual(s.tenantId).catch((err) => this.log.warn(`lembrete (manual) tenant ${s.tenantId}: ${err?.message ?? err}`));
   }
@@ -412,8 +422,10 @@ export class MonthlyBillingService {
     if (sub.awaitingActivation) {
       // conta nova: o admin paga a ativação (instalação + 1ª mensalidade) para liberar o envio
       const a = await this.prisma.activationCharge.findFirst({ where: { tenantId, status: 'pending' }, orderBy: { createdAt: 'desc' } });
+      // a ativação continua avisando mesmo com os avisos pausados: sem ela o envio fica bloqueado sem explicação
       if (a) return { kind: 'activation_due' as const, value: Number(a.totalValue), dueDate: diaSP(a.dueDate), daysLeft: diasEntre(diaSP(), diaSP(a.dueDate)), items: a.items as unknown as { description: string; value: number }[] };
     }
+    if (await this.notices.paused()) return null;
     if (!sub.gateway) {
       // mensalidade vencendo (Pix avulso em aberto ou só a data): mesmo aviso de quem está no Asaas
       if (!sub.plan.isFree && ['active', 'trialing'].includes(sub.status)) {
