@@ -3,6 +3,10 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.33.1 — 2026-12-05
+
+- fix(cobranca): pausar avisos de cobrança; Recebi anula o Pix avulso em aberto
+
 ## 1.33.0 — 2026-12-04
 
 - feat(boas-vindas): boas-vindas por unidade; devolver as da Mega
