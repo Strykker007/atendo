@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BillingNoticesService } from './billing-notices.service';
 import type { InvoiceStatus, Plan, SubscriptionStatus } from '@prisma/client';
 import { cpfCnpjDigits, isStripeBillable } from '@atendo/shared';
 import { env } from '../../config/env';
@@ -149,6 +150,7 @@ export class AsaasService {
     private readonly mail: MailService,
     private readonly promotions: PromotionsService,
     private readonly ledger: DiscountLedgerService,
+    private readonly notices: BillingNoticesService,
   ) {}
 
   // ---------- HTTP ----------
@@ -667,6 +669,8 @@ ${env.WEB_ORIGIN}`,
     await this.syncInvoice(tenantId, p);
     // Pix avulso do painel de Vencimentos (assinatura sem gateway): não há assinatura no Asaas
     if (!p.subscription) { await this.markOverdueDues(tenantId); return; }
+    // avisos pausados (docs/05#pausar-avisos-de-cobrança): a fatura fica vencida, mas o cliente não vira atraso nem recebe e-mail
+    if (await this.notices.paused()) return;
     const sub = await this.prisma.subscription.findUnique({ where: { tenantId }, include: { plan: true } });
     if (!sub || sub.externalId !== p.subscription || !['active', 'trialing'].includes(sub.status)) return;
     const graceDays = (sub.plan.limits as { graceDays?: number })?.graceDays ?? 5;
@@ -685,6 +689,7 @@ ${env.WEB_ORIGIN}`,
    * o `suspendOverdue` do job diário suspende. Roda no webhook (um cliente) e no job diário (todos).
    */
   async markOverdueDues(tenantId?: string, now = new Date()): Promise<number> {
+    if (await this.notices.paused()) return 0;
     const invoices = await this.prisma.invoice.findMany({
       where: {
         status: 'open', dueAt: { lt: now }, externalId: { not: null }, ...(tenantId && { tenantId }),

@@ -1,4 +1,5 @@
 import { BadRequestException, Logger } from '@nestjs/common';
+import { BillingNoticesService } from './billing-notices.service';
 import { isStripeBillable } from '@atendo/shared';
 import { aReajustar, dataDoReajuste } from './reprice';
 import { normalizePlan } from './plan-rules';
@@ -27,6 +28,7 @@ export class BillingService {
     private readonly finance: FinanceService,
     private readonly promotions: PromotionsService,
     private readonly monthly: MonthlyBillingService,
+    private readonly notices: BillingNoticesService,
   ) {}
 
   /** Financeiro completo do dono: MRR, faturado/recebido/atrasado, custos, margem, por plano, série mensal. */
@@ -182,11 +184,11 @@ export class BillingService {
     const gw = await this.gateway();
     // dono do sistema não é cliente: não tem plano nem uso
     if (!user.tenantId) {
-      return { period: periodOf(), billingEnabled: !!gw, gateway: gw, subscriptionGateway: null, cancelAtPeriodEnd: false, graceUntil: null, planId: null, used: { messages: 0, templates: 0, conversations: 0, numbers: 0, agents: 0, flows: 0, quickReplies: 0, companies: 0, messagesIn: 0 }, limits: null, status: null, plan: null, freePlan: null, billingCycle: null, priceMonth: null, units: 1, billingType: 'INDIVIDUAL' as const, priceChange: null, currentPeriodEnd: null, cancelDeadline: null, customPlan: null, overageAmount: 0, quota: null, billingNotice: null, noTenant: true };
+      return { period: periodOf(), billingEnabled: !!gw, gateway: gw, subscriptionGateway: null, cancelAtPeriodEnd: false, graceUntil: null, planId: null, used: { messages: 0, templates: 0, conversations: 0, numbers: 0, agents: 0, flows: 0, quickReplies: 0, companies: 0, messagesIn: 0 }, limits: null, status: null, plan: null, freePlan: null, billingCycle: null, priceMonth: null, units: 1, billingType: 'INDIVIDUAL' as const, priceChange: null, currentPeriodEnd: null, cancelDeadline: null, customPlan: null, overageAmount: 0, quota: null, billingNotice: null, billingNoticesPaused: true, noTenant: true };
     }
     // aviso da mensalidade só para quem paga (e só lê o banco: esta rota roda a cada minuto)
     const podePagar = user.role === 'super_admin' || !!user.impersonatorId || !!user.permissions?.includes('billing.manage');
-    const [used, plan, sub, numbers, agents, counter, flows, quickReplies, companies, tenant, billingNotice] = await Promise.all([
+    const [used, plan, sub, numbers, agents, counter, flows, quickReplies, companies, tenant, billingNotice, billingNoticesPaused] = await Promise.all([
       this.usage.current(user.tenantId),
       this.usage.limits(user.tenantId),
       this.prisma.subscription.findUnique({ where: { tenantId: user.tenantId }, include: { plan: true, tenant: { select: { planOverride: true } } } }),
@@ -198,6 +200,7 @@ export class BillingService {
       this.prisma.company.count({ where: { tenantId: user.tenantId, deletedAt: null } }),
       this.prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { billingType: true } }),
       podePagar ? this.monthly.notice(user.tenantId).catch(() => null) : null,
+      this.notices.paused(),
     ]);
     return {
       period: periodOf(),
@@ -237,6 +240,8 @@ export class BillingService {
       quota: quotaStatus(plan, used),
       /** mensalidade por Pix: falta o CPF/CNPJ para entrar no automático, ou vence nos próximos dias (docs/05#lembretes-da-mensalidade) */
       billingNotice,
+      /** avisos de cobrança pausados (docs/05#pausar-avisos-de-cobrança): a tela esconde "Pagamento pendente" */
+      billingNoticesPaused,
     };
   }
 }

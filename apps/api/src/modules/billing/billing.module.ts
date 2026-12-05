@@ -27,11 +27,12 @@ import { FinanceClosingController } from './finance-closing.controller';
 import { AuthModule } from '../auth/auth.module';
 import { QUEUE_BILLING } from '../whatsapp/queues';
 import { BillingService } from './billing.service';
+import { BillingNoticesService } from './billing-notices.service';
 
 @Module({
   imports: [BullModule.registerQueue({ name: QUEUE_BILLING }), AuthModule],
   controllers: [BillingController, StripeWebhookController, AsaasController, AsaasWebhookController, DuesController, PlanOverridesController, PromotionsController, MonthlyBillingController, PixQrController, ActivationController, FinanceClosingController],
-  providers: [BillingService, PricingService, UsageService, PlanLimitGuard, BillingProcessor, BillingScheduler, StripeService, AsaasService, FinanceService, FeatureGuard, DuesService, PlanOverridesService, PromotionsService, DiscountLedgerService, MonthlyBillingService, ActivationService, FinanceClosingService],
-  exports: [PricingService, UsageService, PlanLimitGuard, StripeService, AsaasService, FeatureGuard, DuesService, PlanOverridesService, PromotionsService, DiscountLedgerService, ActivationService, MonthlyBillingService],
+  providers: [BillingService, BillingNoticesService, PricingService, UsageService, PlanLimitGuard, BillingProcessor, BillingScheduler, StripeService, AsaasService, FinanceService, FeatureGuard, DuesService, PlanOverridesService, PromotionsService, DiscountLedgerService, MonthlyBillingService, ActivationService, FinanceClosingService],
+  exports: [BillingNoticesService, PricingService, UsageService, PlanLimitGuard, StripeService, AsaasService, FeatureGuard, DuesService, PlanOverridesService, PromotionsService, DiscountLedgerService, ActivationService, MonthlyBillingService],
 })
 export class BillingModule {}

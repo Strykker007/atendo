@@ -2813,6 +2813,10 @@ model PlatformSettings {
   asaasClientBilling Boolean @default(false)
   /// margem sobre o custo real da IA no saldo de IA do cliente, em % (100 = cobra o dobro do custo)
   aiCreditMarkupPct Int @default(100)
+  /// Avisos de cobrança pausados (docs/05#pausar-avisos-de-cobrança): sem faixa de mensalidade, sem
+  /// e-mail de lembrete/atraso/suspensão e sem marcar atraso ou suspender sozinho. Ligado por padrão
+  /// desde 05/12/2026, quando a baixa manual não tirava o aviso de quem já tinha pago.
+  billingNoticesPaused Boolean @default(true)
   updatedAt DateTime @updatedAt
 
   @@map("platform_settings")

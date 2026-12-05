@@ -1,9 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { FINANCE_FREQUENCY_MONTHS, FINANCE_SECTIONS, financeKindOf, type FinanceFrequency, type FinanceSection } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { chargeOf, contractedCharge } from './asaas.service';
+import { AsaasService, chargeOf, contractedCharge } from './asaas.service';
 import { nextPeriodEnd } from './dues';
 import { diaSP } from './monthly-billing';
 
@@ -113,7 +113,12 @@ type SubWithPlan = Prisma.SubscriptionGetPayload<{ include: { plan: true; tenant
  */
 @Injectable()
 export class FinanceClosingService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly log = new Logger(FinanceClosingService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly asaas: AsaasService,
+  ) {}
 
   // ---------- mês ----------
 
@@ -379,7 +384,27 @@ export class FinanceClosingService {
       this.prisma.financeEntry.create({ data: { kind: 'income', category: 'mensalidade', description: `Mensalidade ${s.plan.name} — venc. ${s.currentPeriodEnd.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, amount, date: noon(date), paidAt: noon(date), period, tenantId, createdById: userId } }),
       this.prisma.subscription.update({ where: { tenantId }, data: { status: 'active', graceUntil: null, currentPeriodStart: s.currentPeriodEnd, currentPeriodEnd: fim } }),
     ]);
+    await this.voidOpenDues(tenantId);
     return { ok: true, nextDue: diaSP(fim) };
+  }
+
+  /**
+   * Pagou por fora: o Pix avulso da mensalidade (Vencimentos) que ficou em aberto é anulado aqui e
+   * apagado no Asaas. Sem isto o aviso não sumia e o job do dia seguinte via a fatura "vencida",
+   * marcava atraso de novo e suspendia quem já tinha pago (Drog. Popular, 05/12/2026).
+   */
+  private async voidOpenDues(tenantId: string) {
+    const abertas = await this.prisma.invoice.findMany({ where: { tenantId, status: 'open', externalId: { not: null } }, select: { id: true, externalId: true, items: true } });
+    for (const inv of abertas) {
+      if (!((inv.items ?? []) as unknown as { kind?: string }[]).some((it) => it?.kind === 'group')) continue;
+      if (this.asaas.enabled) {
+        const p = await this.asaas.getPayment(inv.externalId!).catch(() => null);
+        // já pago pelo Pix: a baixa vem pelo webhook; não apaga um pagamento recebido
+        if (p && ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(p.status)) continue;
+        if (p && !p.deleted) await this.asaas.deletePayment(inv.externalId!).catch((err) => this.log.warn(`Pix ${inv.externalId} não apagado no Asaas: ${err?.message ?? err}`));
+      }
+      await this.prisma.invoice.updateMany({ where: { id: inv.id, status: 'open' }, data: { status: 'void' } });
+    }
   }
 
   // ---------- lançamentos ----------
