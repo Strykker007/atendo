@@ -25,6 +25,8 @@ class PlanLimitsDto {
   @IsInt() @Min(0) @Max(60) graceDays: number;
   @IsOptional() @IsArray() @IsIn(PLAN_FEATURES, { each: true }) features?: string[];
   @IsOptional() @IsInt() @Min(0) includedAiInteractionsMonth?: number;
+  /** IA de vendas: análises automáticas incluídas/mês (docs/ia-vendas.md#cota-e-saldo) */
+  @IsOptional() @IsInt() @Min(0) includedSalesAnalysesMonth?: number;
   @IsOptional() @IsNumber() @Min(0) overagePricePerAiInteraction?: number | null;
   @IsOptional() @IsNumber() @Min(0) aiMonthlyCostCap?: number;
 }

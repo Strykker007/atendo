@@ -22,6 +22,10 @@ class SalesAiProcessor extends TrackedWorkerHost {
       await this.sales.signal(job.data.conversationId).catch((err) => this.log.warn(`classificação ${job.data.conversationId}: ${err instanceof Error ? err.message : err}`));
       if (job.data.tenantId) this.sales.signalDone(job.data.tenantId, job.data.conversationId);
     }
+    if (job.name === 'seller') {
+      await this.sales.seller(job.data.conversationId).catch((err) => this.log.warn(`vendedor ${job.data.conversationId}: ${err instanceof Error ? err.message : err}`));
+      if (job.data.tenantId) this.sales.signalDone(job.data.tenantId, job.data.conversationId);
+    }
     if (job.name === 'check') await this.sales.check(job.data.conversationId);
   }
 }
@@ -32,8 +36,8 @@ class SalesAiHooksRegistrar implements OnModuleInit {
   constructor(private readonly hooks: ConversationHooks, private readonly sales: SalesAiService) {}
   onModuleInit() {
     this.hooks.onInbound((tenantId, conversationId) => this.sales.queueSignal(tenantId, conversationId));
-    // o vendedor respondeu: reavalia (o tom e a demora dele contam, e a etapa muda)
-    this.hooks.onOutbound((tenantId, conversationId) => this.sales.queueSignal(tenantId, conversationId));
+    // o vendedor respondeu: régua e grosseria sem IA (a análise completa roda na resposta do cliente)
+    this.hooks.onOutbound((tenantId, conversationId) => this.sales.queueSeller(tenantId, conversationId));
     this.hooks.onWon((tenantId, conversationId) => this.sales.queueCheck(tenantId, conversationId));
   }
 }

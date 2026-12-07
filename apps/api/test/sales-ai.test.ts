@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { canSeeSalesSignal } from '@atendo/shared';
-import { helpUserMessage, parseCheck, parseHelp, parseSignal, recentSellerLines, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule } from '../src/modules/sales-ai/sales-ai';
+import { decideSalesAnalysis } from '../src/modules/ai/ai-quota';
+import { helpUserMessage, rudeLine, parseCheck, parseHelp, parseSignal, recentSellerLines, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule } from '../src/modules/sales-ai/sales-ai';
 import { SalesAiService } from '../src/modules/sales-ai/sales-ai.service';
 
 /** IA de vendas (docs/ia-vendas.md). */
@@ -109,8 +110,10 @@ function servico(opts: { evento?: any; pago?: any; msgs?: any[]; ia?: string; ja
   const usage: any = { limits: vi.fn(async () => ({ status: 'active', limits: { features: ['sales_ai'] } })) };
   const queue: any = { add: vi.fn() };
   const aiUsage: any = { current: vi.fn(async () => ({ interactions: 12, costBrl: 3.5 })), summary: vi.fn(async () => ({ byKind: [{ kind: 'sales_signal', count: 40, costBrl: 0.8, tokensIn: 60000, tokensOut: 8000 }] })) };
+  aiUsage.salesAnalyses = vi.fn(async () => 40);
+  const credits: any = { wallet: vi.fn(async () => ({ balanceBrl: 0 })), markupPct: vi.fn(async () => 30) };
   const gateway: any = { emitSalesSignal: vi.fn() };
-  return { svc: new SalesAiService(prisma, ai, usage, aiUsage, gateway, queue), criados, ai, queue, gateway, usage };
+  return { svc: new SalesAiService(prisma, ai, usage, aiUsage, credits, gateway, queue), criados, ai, queue, gateway, usage, credits, prisma };
 }
 const evento = { id: 'ev1', tenantId: 't1', actorId: 'u1', createdAt: t(15, 0), outcomeValue: 50 };
 
@@ -172,12 +175,15 @@ describe('tempo real e consumo', () => {
   });
 
   it('consumo: vendedor vê só as interações; gestor vê custo, teto e a IA de vendas por tipo', async () => {
-    const { svc, usage } = servico({});
-    usage.limits.mockResolvedValue({ status: 'active', limits: { features: ['sales_ai'], includedAiInteractionsMonth: 100, aiMonthlyCostCap: 50 } });
+    const { svc, usage, credits } = servico({});
+    usage.limits.mockResolvedValue({ status: 'active', limits: { features: ['sales_ai'], includedAiInteractionsMonth: 100, aiMonthlyCostCap: 50, includedSalesAnalysesMonth: 40 } });
     const vendedor = await svc.usageOf({ id: 'v', tenantId: 't1', role: 'agent', permissions: [] } as any);
-    expect(vendedor).toEqual({ period: expect.any(String), interactions: { used: 12, included: 100, overageAllowed: false } });
+    // 40 de 40 e sem saldo: a análise automática está pausada
+    expect(vendedor).toEqual({ period: expect.any(String), interactions: { used: 12, included: 100, overageAllowed: false }, analyses: { used: 40, included: 40, paused: true } });
+    credits.wallet.mockResolvedValue({ balanceBrl: 1.04 });
     const gestor = await svc.usageOf({ id: 'g', tenantId: 't1', role: 'tenant_admin', permissions: [] } as any);
-    expect(gestor).toMatchObject({ costBrl: 3.5, costCapBrl: 50, sales: { signal: { count: 40, tokens: 68000, costBrl: 0.8 }, help: { count: 0 } } });
+    // média 0,02/análise; com margem de 30% cada uma tira 0,026 do saldo → 1,04 paga 40
+    expect(gestor).toMatchObject({ analyses: { paused: false }, costBrl: 3.5, costCapBrl: 50, creditBalanceBrl: 1.04, avgAnalysisCostBrl: 0.02, analysesWithCredit: 40, sales: { signal: { count: 40, tokens: 68000, costBrl: 0.8 }, help: { count: 0 } } });
   });
 });
 
@@ -216,5 +222,38 @@ describe('avaliação do vendedor no MOMENTO (docs/ia-vendas.md#avaliação-do-v
     expect(p).toContain('"pelo transtorno"');
     expect(p).toContain('SEM a frase pronta');
     expect(p).not.toContain('Uma única fala grosseira já é rude');
+  });
+});
+
+describe('cota e economia (docs/ia-vendas.md#cota-e-saldo)', () => {
+  const plano = (n?: number) => ({ status: 'active', limits: { includedSalesAnalysesMonth: n } as any });
+  it('incluídas no plano → saldo de IA → pausa; nunca excedente na fatura', () => {
+    expect(decideSalesAnalysis(plano(100), 99, 0)).toEqual({ ok: true });
+    expect(decideSalesAnalysis(plano(100), 100, 5)).toEqual({ ok: true, credit: true });
+    expect(decideSalesAnalysis(plano(100), 100, 0).ok).toBe(false);
+    expect(decideSalesAnalysis(plano(undefined), 0, 0).ok).toBe(false); // sem cota no plano: só com saldo
+    expect(decideSalesAnalysis({ status: 'suspended', limits: { includedSalesAnalysesMonth: 100 } as any }, 0, 50).ok).toBe(false);
+  });
+
+  it('grosseria evidente sem IA, nas falas recentes do vendedor', () => {
+    const v = (text: string) => ({ direction: 'out' as const, type: 'text', text, authorId: 'u', createdAt: t(1, 0) });
+    expect(rudeLine([v('que merda cara, responde logo')])).toBe('que merda cara, responde logo');
+    expect(rudeLine([v('Já falei o preço')])).toBe('Já falei o preço');
+    expect(rudeLine([v('Temos sim! Qual você procura?')])).toBeNull();
+    expect(rudeLine([v('me diz logo'), v('Desculpa, qual remédio?'), v('Tenho genérico e referência')])).toBeNull();
+    // mensagem automática não é o vendedor
+    expect(rudeLine([{ direction: 'out', type: 'text', text: 'responde logo', createdAt: t(1, 0) }])).toBeNull();
+  });
+
+  it('fala do vendedor: atualiza sem chamar a IA e tira a mensagem pronta (a vez é do cliente)', async () => {
+    const { svc, ai, prisma } = servico({});
+    prisma.conversationSalesSignal = { findUnique: vi.fn(async () => ({ sellerTone: 'cordial' })), update: vi.fn() };
+    prisma.message = { findMany: vi.fn(async () => [
+      { direction: 'out', type: 'text', text: 'já falei que tem', authorId: 'u', createdAt: t(1, 1) },
+      { direction: 'in', type: 'text', text: 'tem dipirona?', createdAt: t(1, 0) },
+    ]) };
+    await svc.seller('c1');
+    expect(ai.run).not.toHaveBeenCalled();
+    expect(prisma.conversationSalesSignal.update.mock.calls[0][0].data).toMatchObject({ suggestedReply: null, tip: null, sellerTone: 'rude', sellerTalk: 'too_little' });
   });
 });

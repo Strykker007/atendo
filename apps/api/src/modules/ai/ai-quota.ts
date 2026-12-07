@@ -83,3 +83,16 @@ export function decideWithCredit(
 
 /** Quanto sai do saldo: custo real × (1 + margem%). Arredondado em 6 casas, como o ledger. */
 export const creditCharge = (costBrl: number, markupPct: number) => Math.round(costBrl * (1 + Math.max(0, markupPct) / 100) * 1e6) / 1e6;
+
+/**
+ * IA de vendas, análise automática (docs/ia-vendas.md#cota-e-saldo). Puro. Ordem: incluídas no plano →
+ * saldo de IA (custo real × margem) → pausa. Nunca vira excedente na fatura nem passa por conta da
+ * plataforma: o que não está pago não roda.
+ */
+export function decideSalesAnalysis(plan: { limits: PlanLimits; status: string } | null, used: number, balanceBrl: number): AiQuotaDecision & { credit?: boolean } {
+  if (!plan) return { ok: false, reason: 'Sem assinatura ativa' };
+  if (plan.status === 'suspended' || plan.status === 'canceled') return { ok: false, reason: 'Assinatura suspensa' };
+  if (used < (plan.limits.includedSalesAnalysesMonth ?? 0)) return { ok: true };
+  if (balanceBrl > 0) return { ok: true, credit: true };
+  return { ok: false, reason: 'Análises da IA de vendas do mês esgotadas. Compre saldo de IA em Plano e uso para continuar.' };
+}

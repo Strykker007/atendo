@@ -248,6 +248,8 @@ export function FaixaVenda({ conversationId }: { conversationId: string }) {
   const { has } = useHasFeature('sales_ai');
   const { data } = useConversationSales(conversationId);
   const analisando = useSalesPending(conversationId).data;
+  // cota do mês acabou e não há saldo: a análise automática parou (docs/ia-vendas.md#cota-e-saldo)
+  const pausada = useSalesUsage().data?.analyses.paused;
   const agora = useAgora();
   const [ajuda, setAjuda] = useState(false);
   const [detalhes, setDetalhes] = useState(false);
@@ -277,9 +279,15 @@ export function FaixaVenda({ conversationId }: { conversationId: string }) {
             {alerta && <ShieldAlert size={13} className="text-warn-ink shrink-0" aria-label={SALE_VERDICT_LABEL[alerta.verdict]} />}
           </>
         ) : <span className="text-muted truncate">IA de vendas: analisa depois das primeiras mensagens</span>}
-        <span className="text-[11px] text-muted shrink-0 inline-flex items-center gap-1" title="A IA analisa sozinha a cada mensagem, do cliente ou sua, alguns segundos depois da última">
-          {analisando ? <><Loader2 size={11} className="animate-spin" /> Analisando…</> : s && ha(s.updatedAt, agora)}
-        </span>
+        {pausada ? (
+          <span className="text-[11px] text-warn-ink shrink-0" title="As análises automáticas incluídas no plano acabaram e não há saldo de IA. Quem administra a conta pode comprar saldo em Plano e uso.">
+            · Análise automática pausada (cota do mês)
+          </span>
+        ) : (
+          <span className="text-[11px] text-muted shrink-0 inline-flex items-center gap-1" title="A IA analisa sozinha quando o cliente escreve; a sua fala atualiza o termômetro na hora">
+            {analisando ? <><Loader2 size={11} className="animate-spin" /> Analisando…</> : s && ha(s.updatedAt, agora)}
+          </span>
+        )}
         {/* próximo passo resumido: ocupa o que sobra da linha, o texto inteiro fica em "Detalhes" */}
         <button type="button" onClick={temDetalhe ? alternarDetalhes : undefined}
           className={cn('flex-1 min-w-0 flex items-center gap-1 text-accent-ink text-left', !temDetalhe && 'cursor-default')} title={s?.tip ?? undefined}>

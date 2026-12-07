@@ -32,5 +32,6 @@ export function ownerLimits(base: PlanLimits | null): PlanLimits {
     hardLimit: false,
     features: [...PLAN_FEATURES],
     includedAiInteractionsMonth: Number.MAX_SAFE_INTEGER,
+    includedSalesAnalysesMonth: Number.MAX_SAFE_INTEGER,
   };
 }

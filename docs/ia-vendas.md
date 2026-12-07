@@ -60,12 +60,14 @@ para a empresa toda; o conteúdo vem da API, que filtra quem pode ver. A consult
 ## Classificação
 
 - Gatilhos: mensagem do contato gravada (`InboundProcessor` → `ConversationHooks.inbound`) **e mensagem enviada por
-  uma pessoa no painel** (`ConversationCommandsService.send` → `ConversationHooks.outbound`) — os dois chamam
-  `SalesAiService.queueSignal`. Sem o segundo, a fala do vendedor depois da última do cliente nunca era lida.
+  uma pessoa no painel** (`ConversationCommandsService.send` → `ConversationHooks.outbound`). A do cliente chama
+  `queueSignal` (análise completa, com IA); a do vendedor chama `queueSeller` (régua e grosseria, **sem IA** —
+  [Economia](#economia)).
   Grupo, conversa encerrada e resposta de pesquisa ficam de fora.
 - **Rajada vira uma chamada só:** fila `sales-ai`, job `signal` com **deduplicação com espera** do BullMQ
-  (`id = signal:<conversa>`, **12 s**, `extend` + `replace`): cada mensagem nova empurra a mesma rodada. Era 25 s;
-  baixou em 07/12/2026 porque a faixa parecia parada (25 s de espera + até 30 s da consulta da tela).
+  (`id = signal:<conversa>`, **20 s**, `extend` + `replace`): cada mensagem nova empurra a mesma rodada. Era 25 s,
+  foi a 12 s em 07/12 (a faixa parecia parada) e voltou a 20 s em 08/12 com o socket avisando na hora e a fala do
+  vendedor atualizando sem IA — a espera maior junta mais mensagens numa análise só.
 - Sem mensagem nova desde a última leitura (`lastMessageId`): não chama a IA.
 - A IA lê as **últimas 30 mensagens** (áudio pela [transcrição](transcricao-de-audio.md), se houver; nota interna
   fora; mídia vira marcador), há quanto tempo o cliente espera resposta (`awaitingSince`), os últimos 3
@@ -166,13 +168,54 @@ O vendedor não vê valores em R$.
 
 ## Custo e cobrança
 
-- `sales_help` (Perguntar à IA) **conta** como interação — é pedido de uma pessoa.
-- Tipos no ledger de IA (`ai_usage.kind`): `sales_signal` e `sale_check`. **Não contam como interação** do plano
-  (`NOT_INTERACTION` em `ai-usage.service.ts`) e não gastam o saldo de IA: rodam sozinhos a cada mensagem, e o
-  recurso é vendido à parte.
-- Continuam presos ao **orçamento da plataforma** e ao **teto de custo do mês** do cliente (`aiMonthlyCostCap`):
-  `AiService.run(..., { background: true })`. Chave própria do cliente (`ai_own_key`), se houver, é usada.
-- Ordem de grandeza: ~1.900 tokens por análise (prova de 07/12, com a avaliação do vendedor e a mensagem pronta) — com o Haiku, ~US$ 0,003. Desde que a fala do vendedor também dispara, são cerca de 2 análises por ida e volta (a espera de 12 s junta as rajadas).
+Decisão do usuário (08/12/2026): **o plano traz uma quantidade fixa de IA por mês e o cliente compra mais se
+quiser**; a configuração padrão tem que ser econômica para a cota cobrir boa parte dos atendimentos, e o custo
+por análise tem que ser conhecido para a cota fixa não dar prejuízo.
+
+### Cota e saldo
+
+- **Análise automática** (`sales_signal`): conta em `includedSalesAnalysesMonth` do plano (cadastro do plano e
+  personalização por cliente; ausente = 0, sem "ilimitado"). Contador no Redis (`ai:<tenant>:<mês>:sales`,
+  refeito pelo `reconcile` diário). Passou da cota → cada análise sai do **saldo de IA** comprado pelo cliente
+  (custo real × margem, `creditMarkupPct`, como o copiloto — [docs/15-ia.md#saldo-de-ia](15-ia.md#saldo-de-ia)).
+  **Sem saldo → a análise automática pausa** até virar o mês: nunca vira excedente na fatura, nunca roda por conta
+  da plataforma. Regra pura em `decideSalesAnalysis` (`ai-quota.ts`), aplicada em `AiService.platformBackground`.
+  A faixa mostra "Análise automática pausada (cota do mês)"; a tela IA de vendas avisa o gestor com o link para
+  comprar saldo.
+- **Perguntar à IA** (`sales_help`): conta como **interação** do plano, como o "Sugerir resposta".
+- **Conferência do "comprou"** (`sale_check`): rara (uma por encerramento sem orçamento pago); não conta na cota,
+  presa ao teto de gasto do mês (`aiMonthlyCostCap`) e ao orçamento da plataforma.
+- Chave própria do cliente (`ai_own_key`), se houver, é usada e fica fora da cota.
+
+### Economia
+
+Configuração padrão, pensada para a cota render:
+
+| O quê | Como |
+|---|---|
+| Análise completa (IA) | **só quando o cliente escreve**, 20 s depois da última mensagem da rajada |
+| Fala do vendedor | **sem IA** (`queueSeller` → job `seller`, 4 s): régua de quanto fala, maior espera e grosseria evidente (`rudeLine`: palavrão, "responde logo", "já falei"…); tira a mensagem pronta (a vez é do cliente). Tom sutil e próximo passo saem na próxima análise completa |
+| Texto enviado | últimas **14** mensagens (`SIGNAL_HISTORY`); o "Perguntar à IA" lê 24 |
+| Teto por conversa | **12 análises por conversa por dia** (`MAX_ANALYSES_PER_CONVERSATION_DAY`); conversa que se arrasta não come a cota |
+| Modelo | `AI_SALES_MODEL` (mesmo fornecedor do `AI_PROVIDER`; vazio = `AI_MODEL`): um modelo mais barato só para a análise automática |
+
+### Custo por análise
+
+Medido pela prova (`sales-ai-eval.ts sinal` imprime): **~1.980 tokens de entrada + ~150 de saída** por análise
+(08/12/2026). Pela tabela `AI_MODEL_PRICE` e US$ 1 = R$ 5,50:
+
+| Modelo | Por análise | 1.000 análises |
+|---|---|---|
+| Claude Haiku 4.5 (produção) | ~R$ 0,015 | ~R$ 15 |
+| Gemini 2.5 Flash Lite | ~R$ 0,0014 | ~R$ 1,40 |
+
+~1.600 dos ~1.980 tokens são o **prompt fixo** (metodologia, regras, estilo), não a conversa: encurtar o prompt é
+a maior economia que sobra. O cache de prompt da Anthropic não ajuda aqui: o prompt fica abaixo do tamanho mínimo
+que o modelo exige para cache. Modelo fora da tabela (ex.: `gemini-3.5-flash-lite`, o local) é cobrado como o mais
+caro dela — o número da prova para ele não vale.
+
+Na tela **IA de vendas**, o gestor vê o **custo médio real por análise no mês**, as análises usadas × incluídas e
+quantas análises o saldo ainda paga.
 
 ## API
 
@@ -184,7 +227,7 @@ O vendedor não vê valores em R$.
 | GET | `/sales-ai/summary?days=30` | resumo: confirmadas, duvidosas, sem compra, para revisar |
 | POST | `/sales-ai/checks/:checkId/review` | `{ decision: 'confirmed' \| 'rejected', note? }` |
 | POST | `/sales-ai/conversations/:id/help` | `{ question?, history? }` → `{ advice, message }` ([Pedir ajuda](#pedir-ajuda); guard de escopo) |
-| GET | `/sales-ai/usage` | consumo do mês ([Consumo](#consumo)) |
+| GET | `/sales-ai/usage` | consumo do mês ([Consumo](#consumo)): interações, análises × cota (`paused`), e para o gestor custo, teto, saldo, custo médio por análise |
 
 Todas com `@RequireFeature('sales_ai')`.
 

@@ -9,8 +9,12 @@ import {
  * que ela devolve. Nada aqui fala com banco ou fornecedor (testado em test/sales-ai.test.ts).
  */
 
-/** mensagens que a classificação lê (as últimas) */
-export const SIGNAL_HISTORY = 30;
+/**
+ * mensagens que a análise automática lê (as últimas). 14 cobre a negociação em curso e custa metade
+ * das 30 de antes (docs/ia-vendas.md#custo-por-análise); o "Perguntar à IA", pago por interação, lê mais.
+ */
+export const SIGNAL_HISTORY = 14;
+export const HELP_HISTORY = 24;
 /** mensagens do atendimento que a conferência do "comprou" lê (as últimas antes do encerramento) */
 export const CHECK_HISTORY = 60;
 const MAX_CHARS = 500;
@@ -362,4 +366,19 @@ export function talkRule(msgs: SalesMessage[]): { talk: SellerTalk; why: string 
   if (blocoWords > 40 && blocoWords > 4 * Math.max(clientWords, 1)) return { talk: 'too_much', why: `${blocoWords} palavras para ${clientWords} do cliente` };
   if (blocoWords <= 5 && !perguntas) return { talk: 'too_little', why: `resposta de ${blocoWords} palavra${blocoWords === 1 ? '' : 's'}, sem pergunta` };
   return { talk: 'balanced', why: `${blocoWords} palavras, ${perguntas} pergunta${perguntas === 1 ? '' : 's'}` };
+}
+
+/**
+ * Grosseria evidente na fala do vendedor, sem IA (docs/ia-vendas.md#economia): palavrão, apressar ou
+ * culpar o cliente. Devolve o trecho para citar, ou null. O caso sutil (ironia, frieza) fica para a
+ * análise completa, que roda na próxima mensagem do cliente.
+ */
+const GROSSERIA = /\b(merda|porra|caralho|pqp|puta|fdp|vsf|idiota|burr[oa]|ot[aá]ri[oa]|imbecil|lerd[oa])\b|responde logo|me diz logo|fala logo|j[aá] falei|j[aá] disse|presta aten[cç][aã]o|l[eê] direito|se vira|n[aã]o tenho tempo/i;
+
+export function rudeLine(msgs: SalesMessage[]): string | null {
+  for (const m of msgs.filter((x) => !x.internal && x.direction === 'out' && x.authorId).slice(-RECENT_SELLER).reverse()) {
+    const t = m.text?.trim();
+    if (t && GROSSERIA.test(t.normalize('NFC'))) return t.slice(0, 120);
+  }
+  return null;
 }

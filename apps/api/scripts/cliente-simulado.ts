@@ -46,10 +46,11 @@ async function main() {
   // IA de vendas ligada na personalização do plano da demo (só local)
   const ov = await prisma.planOverride.findUnique({ where: { tenantId: tenant.id } });
   if (ov) {
-    const limits = (ov.limits ?? {}) as { features?: string[] };
-    if (!limits.features?.includes('sales_ai')) {
-      await prisma.planOverride.update({ where: { tenantId: tenant.id }, data: { limits: { ...limits, features: [...(limits.features ?? []), 'sales_ai'] } as Prisma.InputJsonValue } });
-      console.log('IA de vendas ligada na demo-loja.');
+    const limits = (ov.limits ?? {}) as { features?: string[]; includedSalesAnalysesMonth?: number };
+    // recurso ligado e cota de análises (sem cota, a análise automática pausa — docs/ia-vendas.md#cota-e-saldo)
+    if (!limits.features?.includes('sales_ai') || !limits.includedSalesAnalysesMonth) {
+      await prisma.planOverride.update({ where: { tenantId: tenant.id }, data: { limits: { ...limits, features: [...new Set([...(limits.features ?? []), 'sales_ai'])], includedSalesAnalysesMonth: 5000 } as Prisma.InputJsonValue } });
+      console.log('IA de vendas ligada na demo-loja (5000 análises/mês).');
     }
   }
 

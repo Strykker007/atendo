@@ -19,6 +19,7 @@ class OverrideLimitsDto {
   @IsOptional() @IsInt() @Min(0) includedConversationsMonth?: number | null;
   @IsOptional() @IsInt() @Min(0) includedTemplatesMonth?: number | null;
   @IsOptional() @IsInt() @Min(0) includedAiInteractionsMonth?: number | null;
+  @IsOptional() @IsInt() @Min(0) includedSalesAnalysesMonth?: number | null;
   /** substitui a lista de funcionalidades do plano inteira */
   @IsOptional() @IsArray() @IsIn(PLAN_FEATURES, { each: true }) features?: PlanFeature[];
 }

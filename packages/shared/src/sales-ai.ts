@@ -117,6 +117,16 @@ export interface SalesHelpTurn {
 export interface SalesAiUsage {
   period: string;
   interactions: { used: number; included: number; overageAllowed: boolean };
+  /**
+   * análises automáticas (docs/ia-vendas.md#cota-e-saldo): `paused` = acabaram as incluídas e não há
+   * saldo — a análise automática parou até virar o mês ou comprar saldo
+   */
+  analyses: { used: number; included: number; paused: boolean };
+  /** saldo de IA comprado (R$) e quantas análises ele paga, pelo custo médio */
+  creditBalanceBrl?: number;
+  analysesWithCredit?: number;
+  /** custo real médio de uma análise neste mês (R$); null = nenhuma ainda */
+  avgAnalysisCostBrl?: number | null;
   costBrl?: number;
   /** teto de gasto do mês; 0 = sem teto */
   costCapBrl?: number;

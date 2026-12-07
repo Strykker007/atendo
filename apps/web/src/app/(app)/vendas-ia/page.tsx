@@ -128,12 +128,20 @@ function ConsumoMes() {
   const cap = u.costCapBrl ?? 0;
   const pct = cap ? Math.min(100, Math.round(((u.costBrl ?? 0) / cap) * 100)) : null;
   const { used, included } = u.interactions;
+  const a = u.analyses;
+  const restantes = Math.max(0, a.included - a.used);
   return (
     <div className="rounded-xl border border-line bg-panel p-3 space-y-2">
       <div className="flex flex-wrap items-baseline gap-x-3">
         <span className="font-semibold text-ink">Consumo da IA neste mês</span>
         <span className="text-[12px] text-muted">IA de vendas: {brl(custoVendas)} de {brl(u.costBrl ?? 0)} gastos com IA no total</span>
       </div>
+      {a.paused && (
+        <p className="rounded-md bg-warn-soft text-warn-ink px-2.5 py-1.5 text-[12px]">
+          As análises automáticas do mês acabaram e não há saldo de IA: a faixa das conversas parou de atualizar. Compre saldo em{' '}
+          <a href="/plano" className="font-medium underline">Plano e uso</a> para continuar (o “Perguntar à IA” segue pelas interações do plano).
+        </p>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-[13px]">
           <thead><tr className="text-left text-[11px] text-muted"><th className="font-normal py-1">Uso</th><th className="font-normal text-right">Vezes</th><th className="font-normal text-right">Tokens</th><th className="font-normal text-right">Custo</th></tr></thead>
@@ -150,6 +158,18 @@ function ConsumoMes() {
         </table>
       </div>
       <div className="grid sm:grid-cols-2 gap-3 text-[12px]">
+        <Medidor
+          label="Análises automáticas do plano"
+          valor={a.included ? `${a.used} de ${a.included}${restantes ? ` · faltam ${restantes}` : ''}` : `${a.used} · nenhuma incluída`}
+          pct={a.included ? Math.min(100, Math.round((a.used / a.included) * 100)) : null}
+        />
+        <div className="space-y-1">
+          <div className="flex justify-between gap-2"><span className="text-muted">Custo médio por análise</span><span className="tnum text-ink">{u.avgAnalysisCostBrl != null ? brl(u.avgAnalysisCostBrl) : '—'}</span></div>
+          <div className="flex justify-between gap-2">
+            <span className="text-muted">Saldo de IA</span>
+            <span className="tnum text-ink">{brl(u.creditBalanceBrl ?? 0)}{u.analysesWithCredit != null ? ` · ≈ ${u.analysesWithCredit} análises` : ''}</span>
+          </div>
+        </div>
         <Medidor label="Teto de gasto com IA do mês" valor={cap ? `${brl(u.costBrl ?? 0)} de ${brl(cap)}` : `${brl(u.costBrl ?? 0)} · sem teto`} pct={pct} />
         <Medidor label="Interações do plano" valor={included ? `${used} de ${included}${used < included ? ` · faltam ${included - used}` : ''}` : `${used} · nenhuma incluída`} pct={included ? Math.min(100, Math.round((used / included) * 100)) : null} />
       </div>

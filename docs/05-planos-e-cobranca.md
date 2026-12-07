@@ -143,7 +143,7 @@ Um cliente fica no plano base (ex.: *Starter I*) com **valor, limites e vigênci
 | Campo | Regra |
 |---|---|
 | Mensalidade | Opcional (vazio = preço do plano). Por unidade no grupo consolidado (× `units`); em plano anual é o equivalente mensal (cobra × 12). Plano gratuito e assinatura viva no Stripe não aceitam (400) — no Stripe o valor é o `price` do catálogo. |
-| Limites | Só os marcados sobrescrevem: `maxNumbers`, `maxAgents`, `maxFlows`, `maxQuickReplies`, `maxCompanies`, `includedMessagesMonth`, `includedConversationsMonth`, `includedTemplatesMonth`, `includedAiInteractionsMonth` (`null` = ilimitado; IA não tem ilimitado). `features` substitui a lista inteira do plano. Excedente, `hardLimit` e carência não são personalizáveis — isso é outro plano. |
+| Limites | Só os marcados sobrescrevem: `maxNumbers`, `maxAgents`, `maxFlows`, `maxQuickReplies`, `maxCompanies`, `includedMessagesMonth`, `includedConversationsMonth`, `includedTemplatesMonth`, `includedAiInteractionsMonth`, `includedSalesAnalysesMonth` (`null` = ilimitado; IA não tem ilimitado). `features` substitui a lista inteira do plano. Excedente, `hardLimit` e carência não são personalizáveis — isso é outro plano. |
 | Vigência | `expiresAt` opcional (último dia, inclusive, horário de Brasília). Sem data = vale enquanto o cliente estiver no plano. |
 
 **Vale só no plano em que foi feita** (`plan_overrides.planId`): trocar de plano desliga (o negociado era para aquele plano), voltar a ele religa se ainda estiver na vigência.
@@ -505,7 +505,7 @@ mensagens: sem medir, não dá para saber se dá lucro.
 
 O cliente compra **interações de IA**, não token — uma interação é uma chamada ao modelo
 (sugestão, reescrita, resumo ou resposta do robô). Em `PlanLimits`:
-`includedAiInteractionsMonth`, `overagePricePerAiInteraction` e `aiMonthlyCostCap`.
+`includedAiInteractionsMonth`, `overagePricePerAiInteraction`, `aiMonthlyCostCap` e `includedSalesAnalysesMonth` (análises da [IA de vendas](ia-vendas.md#cota-e-saldo); passou, sai do saldo de IA; sem saldo, pausa).
 
 O `aiMonthlyCostCap` é um **teto de custo real em BRL** e corta o uso mesmo de quem está
 pagando excedente. Mensagem tem custo previsível por unidade; IA não — um fluxo mal montado

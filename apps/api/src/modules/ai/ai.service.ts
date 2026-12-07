@@ -10,7 +10,7 @@ import { AiUsageService } from './ai-usage.service';
 import { AiOwnKeyService, type OwnKey } from './ai-own-key';
 import { AiCreditsService } from './ai-credits';
 import { AiBusyError } from './ai-busy';
-import { decideCanUseAi, decideWithCredit, platformBudgetStatus } from './ai-quota';
+import { decideCanUseAi, decideSalesAnalysis, decideWithCredit, platformBudgetStatus } from './ai-quota';
 import { HISTORY_LIMIT, answerSystemPrompt, classifySystemPrompt, rewriteSystemPrompt, suggestSystemPrompt, summarySystemPrompt, toMessages, toTranscript, transcriptMessage } from './prompts';
 import type { AiMessage, AiProvider } from './ai.types';
 import { TRANSCRIBE_MAX_BYTES, transcribeAudio, transcribeCostUsd, transcribeOn } from './providers/transcribe';
@@ -93,10 +93,20 @@ export class AiService {
     if (plan.status === 'suspended' || plan.status === 'canceled') throw new ForbiddenException('Assinatura suspensa');
     const [used, platformSpent] = await Promise.all([this.aiUsage.current(input.tenantId), this.aiUsage.platformCost()]);
     if (platformBudgetStatus(platformSpent, env.AI_PLATFORM_BUDGET_BRL).blocked) throw new ServiceUnavailableException('IA temporariamente indisponível.');
+    // análise da IA de vendas: incluídas no plano → saldo de IA → pausa (docs/ia-vendas.md#cota-e-saldo)
+    let creditMarkupPct: number | undefined;
+    if (input.kind === 'sales_signal') {
+      const usadas = await this.aiUsage.salesAnalyses(input.tenantId);
+      const base = decideSalesAnalysis(plan, usadas, 0);
+      const d = base.ok ? base : decideSalesAnalysis(plan, usadas, (await this.credits.wallet(input.tenantId)).balanceBrl);
+      if (!d.ok) throw new ForbiddenException(d.reason);
+      // pago com saldo: o cliente comprou, passa por cima do teto de gasto (como no copiloto)
+      if (d.credit) creditMarkupPct = await this.credits.markupPct();
+    }
     const cap = plan.limits.aiMonthlyCostCap ?? 0;
-    if (cap > 0 && used.costBrl >= cap) throw new ForbiddenException('Teto de gasto com IA do mês atingido.');
+    if (creditMarkupPct === undefined && cap > 0 && used.costBrl >= cap) throw new ForbiddenException('Teto de gasto com IA do mês atingido.');
     const provider = this.registry.get();
-    return this.call(input, provider, env.AI_MODEL || provider.defaultModel, {});
+    return this.call(input, provider, env.AI_SALES_MODEL || env.AI_MODEL || provider.defaultModel, { creditMarkupPct });
   }
 
   /** IA da plataforma: incluído no plano → saldo de IA → excedente → bloqueia. */

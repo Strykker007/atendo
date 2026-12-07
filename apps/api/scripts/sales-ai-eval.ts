@@ -10,11 +10,12 @@
  */
 import 'dotenv/config';
 import { env } from '../src/config/env';
+import { aiCostUsd } from '@atendo/shared';
 import { OpenAiProvider } from '../src/modules/ai/providers/openai.provider';
 import { AnthropicProvider } from '../src/modules/ai/providers/anthropic.provider';
 import type { AiProvider } from '../src/modules/ai/ai.types';
 import {
-  checkSystemPrompt, helpSystemPrompt, parseCheck, parseHelp, parseSignal, recentSellerLines, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule, type SalesMessage,
+  checkSystemPrompt, helpSystemPrompt, parseCheck, parseHelp, parseSignal, recentSellerLines, SIGNAL_HISTORY, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule, type SalesMessage,
 } from '../src/modules/sales-ai/sales-ai';
 
 const LOJA = 'Farmácia Simulada';
@@ -157,7 +158,7 @@ function provedor(): AiProvider {
 }
 
 async function chamar(p: AiProvider, system: string, content: string, temperature = 0) {
-  const out = await p.complete({ system, messages: [{ role: 'user', content }], maxTokens: 600, temperature, timeoutMs: 30_000 });
+  const out = await p.complete({ system, messages: [{ role: 'user', content }], maxTokens: 600, temperature, timeoutMs: 30_000, ...(env.AI_SALES_MODEL && { model: env.AI_SALES_MODEL }) });
   return { text: out.text, tokensIn: out.tokensIn, tokensOut: out.tokensOut };
 }
 
@@ -166,6 +167,8 @@ const ok = (lista: unknown[], v: unknown) => lista.includes(v);
 async function rodarSinais(p: AiProvider) {
   let acertos = 0;
   let tokens = 0;
+  let entrada = 0;
+  let saida = 0;
   console.log('\n=== Classificação do cliente ===');
   for (const c of SINAIS) {
     const msgs = conversa(c.falas);
@@ -178,8 +181,10 @@ async function rodarSinais(p: AiProvider) {
       budgets: (c.orcamentos ?? []).map((b) => ({ status: b.status, totalValue: b.totalValue, createdAt: new Date(base.getTime() + b.min * 60_000) })),
     });
     const recentes = recentSellerLines(msgs);
-    const r = await chamar(p, signalSystemPrompt(LOJA), `<situacao>\n${contexto}\n</situacao>\n\n<conversa>\n${salesTranscript(msgs, 30)}\n</conversa>${recentes ? `\n\n<falas_recentes_do_vendedor>\n${recentes}\n</falas_recentes_do_vendedor>` : ''}\n\nClassifique o cliente, avalie o vendedor e diga a próxima ação.`);
+    const r = await chamar(p, signalSystemPrompt(LOJA), `<situacao>\n${contexto}\n</situacao>\n\n<conversa>\n${salesTranscript(msgs, SIGNAL_HISTORY)}\n</conversa>${recentes ? `\n\n<falas_recentes_do_vendedor>\n${recentes}\n</falas_recentes_do_vendedor>` : ''}\n\nClassifique o cliente, avalie o vendedor e diga a próxima ação.`);
     tokens += r.tokensIn + r.tokensOut;
+    entrada += r.tokensIn;
+    saida += r.tokensOut;
     const lido = parseSignal(r.text);
     const regua = talkRule(msgs);
     const s = lido && { ...lido, sellerTalk: regua?.talk ?? null, ...(!recentes && { sellerTone: null, sellerNote: null }) };
@@ -196,6 +201,15 @@ async function rodarSinais(p: AiProvider) {
     console.log(`   pronta: ${s.suggestedReply?.replace(/\n/g, ' / ') ?? '—'}`);
   }
   console.log(`\nClassificação: ${acertos}/${SINAIS.length} dentro do esperado · ${tokens} tokens`);
+  // custo por análise (docs/ia-vendas.md#custo-por-análise): média desta rodada, pela tabela de preços
+  const ein = entrada / SINAIS.length;
+  const eout = saida / SINAIS.length;
+  const brl = (usd: number) => `R$ ${(usd * env.USD_BRL_RATE).toFixed(4).replace('.', ',')}`;
+  console.log(`Por análise: ~${Math.round(ein)} tokens de entrada + ~${Math.round(eout)} de saída`);
+  for (const m of [env.AI_SALES_MODEL || env.AI_MODEL || p.defaultModel, 'claude-haiku-4-5-20251001', 'gemini-2.5-flash-lite']) {
+    const usd = aiCostUsd(m, ein, eout);
+    console.log(`   ${m.padEnd(28)} ${brl(usd)}/análise · 1.000 análises ≈ ${brl(usd * 1000)}`);
+  }
 }
 
 async function rodarChecks(p: AiProvider) {

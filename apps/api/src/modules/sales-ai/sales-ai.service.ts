@@ -6,16 +6,24 @@ import { canSeeSalesSignal, type SaleCheckView, type SalesAiUsage, type SalesHel
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
 import { AiUsageService, aiPeriodOf } from '../ai/ai-usage.service';
+import { AiCreditsService } from '../ai/ai-credits';
 import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { UsageService } from '../billing/usage.service';
 import { numberFilter } from '../auth/number-scope';
 import { departmentWhere } from '../auth/department-scope';
 import type { AuthUser } from '../auth/current-user.decorator';
-import { CHECK_HISTORY, SIGNAL_HISTORY, checkSystemPrompt, helpSystemPrompt, helpUserMessage, parseCheck, parseHelp, parseSignal, recentSellerLines, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule } from './sales-ai';
+import { CHECK_HISTORY, HELP_HISTORY, SIGNAL_HISTORY, rudeLine, checkSystemPrompt, helpSystemPrompt, helpUserMessage, parseCheck, parseHelp, parseSignal, recentSellerLines, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule } from './sales-ai';
 
 export const QUEUE_SALES_AI = 'sales-ai';
 /** espera depois da última mensagem (do cliente ou do vendedor): uma rajada ("oi" / "tem dipirona?" / "quanto?") vira uma classificação só */
-export const SIGNAL_DEBOUNCE_MS = 12_000;
+export const SIGNAL_DEBOUNCE_MS = 20_000;
+/** fala do vendedor: só régua e grosseria, sem IA — atualiza rápido */
+export const SELLER_DEBOUNCE_MS = 4_000;
+/**
+ * teto de análises automáticas por conversa no dia (docs/ia-vendas.md#economia): conversa que se
+ * arrasta não come a cota da loja; o vendedor ainda pode "Perguntar à IA"
+ */
+export const MAX_ANALYSES_PER_CONVERSATION_DAY = 12;
 
 const MSG_SELECT = { id: true, direction: true, text: true, type: true, transcript: true, internal: true, authorId: true, createdAt: true } as const;
 
@@ -34,6 +42,7 @@ export class SalesAiService {
     private readonly ai: AiService,
     private readonly usage: UsageService,
     private readonly aiUsage: AiUsageService,
+    private readonly credits: AiCreditsService,
     private readonly gateway: ConversationsGateway,
     @InjectQueue(QUEUE_SALES_AI) private readonly queue: Queue,
   ) {}
@@ -47,7 +56,7 @@ export class SalesAiService {
     return on;
   }
 
-  /** Mensagem do cliente ou do vendedor: (re)agenda a classificação. Mensagens seguidas empurram a mesma rodada. */
+  /** Mensagem do cliente: (re)agenda a análise completa. Mensagens seguidas empurram a mesma rodada. */
   async queueSignal(tenantId: string, conversationId: string) {
     if (!(await this.enabledFor(tenantId))) return;
     await this.queue.add('signal', { conversationId, tenantId }, {
@@ -58,6 +67,45 @@ export class SalesAiService {
     });
     // a faixa mostra "Analisando…" na hora: o vendedor sabe que a IA está olhando
     this.gateway.emitSalesSignal(tenantId, conversationId, true);
+  }
+
+  /**
+   * Fala do vendedor (docs/ia-vendas.md#economia): SEM IA — régua de quanto fala, maior espera e
+   * grosseria evidente. A análise completa (tom sutil, próximo passo) roda quando o cliente responder.
+   */
+  async queueSeller(tenantId: string, conversationId: string) {
+    if (!(await this.enabledFor(tenantId))) return;
+    await this.queue.add('seller', { conversationId, tenantId }, {
+      delay: SELLER_DEBOUNCE_MS,
+      deduplication: { id: `seller:${conversationId}`, ttl: SELLER_DEBOUNCE_MS, extend: true, replace: true },
+      removeOnComplete: true,
+      removeOnFail: 50,
+    });
+  }
+
+  async seller(conversationId: string) {
+    const atual = await this.prisma.conversationSalesSignal.findUnique({ where: { conversationId }, select: { sellerTone: true } });
+    // sem análise ainda (o cliente nem foi lido): nada a atualizar
+    if (!atual) return;
+    const msgs = (await this.prisma.message.findMany({ where: { conversationId, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: SIGNAL_HISTORY, select: MSG_SELECT }))
+      .reverse().map((m) => ({ ...m, direction: m.direction as 'in' | 'out' }));
+    const regua = talkRule(msgs);
+    const grosseria = rudeLine(msgs);
+    await this.prisma.conversationSalesSignal.update({
+      where: { conversationId },
+      data: {
+        slowestReplyMin: replyStats(msgs, new Date()).slowestReplyMin,
+        sellerTalk: regua?.talk ?? null,
+        sellerTalkWhy: regua?.why ?? null,
+        // o vendedor agiu: a mensagem pronta de antes já não vale (a vez agora é do cliente)
+        suggestedReply: null,
+        tip: null,
+        ...(grosseria
+          ? { sellerTone: 'rude', sellerNote: `Você escreveu "${grosseria}": soa grosseiro e afasta o cliente. Retome com calma e uma pergunta simples.` }
+          // a grosseria que só a regra tinha visto saiu das falas recentes: o tom volta a ser avaliado
+          : atual.sellerTone === 'rude' ? { sellerTone: null, sellerNote: null } : {}),
+      },
+    });
   }
 
   /** Análise terminou (gravou, não mudou nada ou falhou): a tela busca de novo e tira o "Analisando…". */
@@ -94,6 +142,11 @@ export class SalesAiService {
     const transcript = salesTranscript(msgs.map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })), SIGNAL_HISTORY);
     if (!transcript) return;
     if (!(await this.enabledFor(conv.tenantId))) return;
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    // tenantId + occurredAt usa o índice do ledger; só as linhas de hoje da loja
+    const feitas = await this.prisma.aiUsage.count({ where: { tenantId: conv.tenantId, occurredAt: { gte: hoje }, conversationId, kind: 'sales_signal', error: null } });
+    if (feitas >= MAX_ANALYSES_PER_CONVERSATION_DAY) return;
 
     const agora = new Date();
     const lidas = msgs.map((m) => ({ ...m, direction: m.direction as 'in' | 'out' }));
@@ -139,13 +192,13 @@ export class SalesAiService {
         awaitingSince: true,
         tenant: { select: { name: true } },
         salesSignal: true,
-        messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: SIGNAL_HISTORY, select: MSG_SELECT },
+        messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: HELP_HISTORY, select: MSG_SELECT },
         budgets: { orderBy: { createdAt: 'desc' }, take: 3, select: { status: true, totalValue: true, createdAt: true } },
       },
     });
     if (!conv) throw new NotFoundException('Conversa não encontrada');
     const msgs = [...conv.messages].reverse().map((m) => ({ ...m, direction: m.direction as 'in' | 'out' }));
-    const transcript = salesTranscript(msgs, SIGNAL_HISTORY);
+    const transcript = salesTranscript(msgs, HELP_HISTORY);
     if (!transcript) throw new BadRequestException('A conversa ainda não tem mensagens para a IA ler.');
     const agora = new Date();
     const contexto = salesContext({ awaitingSince: conv.awaitingSince, now: agora, stats: replyStats(msgs, agora), budgets: conv.budgets.map((b) => ({ status: b.status, totalValue: Number(b.totalValue), createdAt: b.createdAt })) });
@@ -172,7 +225,10 @@ export class SalesAiService {
    */
   async usageOf(u: AuthUser): Promise<SalesAiUsage> {
     const period = aiPeriodOf();
-    const [plan, used] = await Promise.all([this.usage.limits(u.tenantId), this.aiUsage.current(u.tenantId, period)]);
+    const [plan, used, analises, carteira] = await Promise.all([
+      this.usage.limits(u.tenantId), this.aiUsage.current(u.tenantId, period), this.aiUsage.salesAnalyses(u.tenantId, period), this.credits.wallet(u.tenantId),
+    ]);
+    const incluidas = plan?.limits.includedSalesAnalysesMonth ?? 0;
     const base: SalesAiUsage = {
       period,
       interactions: {
@@ -180,14 +236,27 @@ export class SalesAiService {
         included: plan?.limits.includedAiInteractionsMonth ?? 0,
         overageAllowed: plan?.limits.overagePricePerAiInteraction != null,
       },
+      analyses: { used: analises, included: incluidas, paused: analises >= incluidas && carteira.balanceBrl <= 0 },
     };
     if (!this.ehGestor(u)) return base;
     const resumo = await this.aiUsage.summary(u.tenantId, period);
+    const sinal = resumo.byKind.find((x) => x.kind === 'sales_signal');
+    const media = sinal?.count ? sinal.costBrl / sinal.count : null;
+    const markup = await this.credits.markupPct();
     const tipo = (k: string) => {
       const r = resumo.byKind.find((x) => x.kind === k);
       return { count: r?.count ?? 0, tokens: (r?.tokensIn ?? 0) + (r?.tokensOut ?? 0), costBrl: r?.costBrl ?? 0 };
     };
-    return { ...base, costBrl: used.costBrl, costCapBrl: plan?.limits.aiMonthlyCostCap ?? 0, sales: { signal: tipo('sales_signal'), check: tipo('sale_check'), help: tipo('sales_help') } };
+    return {
+      ...base,
+      costBrl: used.costBrl,
+      costCapBrl: plan?.limits.aiMonthlyCostCap ?? 0,
+      creditBalanceBrl: carteira.balanceBrl,
+      // saldo paga custo × (1 + margem): quantas análises ele ainda cobre, pela média do mês
+      analysesWithCredit: media ? Math.floor(carteira.balanceBrl / (media * (1 + Math.max(0, markup) / 100))) : undefined,
+      avgAnalysisCostBrl: media,
+      sales: { signal: tipo('sales_signal'), check: tipo('sale_check'), help: tipo('sales_help') },
+    };
   }
 
   /**
