@@ -52,6 +52,13 @@ async function main() {
     }
   }
 
+  // a checagem de saúde (a cada 5 min) pergunta à Evolution, não acha a sessão da demo e marca
+  // "desconectado" — e o painel trava a resposta. Enquanto o simulador roda, os números da demo
+  // ficam "conectados" (o envio continua sem sair: a sessão não existe na Evolution)
+  const conectar = () => prisma.whatsAppNumber.updateMany({ where: { tenantId: tenant.id, status: { not: 'connected' } }, data: { status: 'connected' } }).catch(() => undefined);
+  await conectar();
+  const manter = setInterval(conectar, 30_000);
+
   const fila = new Queue('wa-inbound', { connection: { url: redisUrl } });
   let cliente = novoCliente();
   console.log(`\nLoja: ${numero.label}. Você é o cliente ${cliente.name} (+${cliente.phone}).`);
@@ -88,6 +95,7 @@ async function main() {
     }, { removeOnComplete: 1000, removeOnFail: 5000, attempts: 3, backoff: { type: 'fixed', delay: 1000 } });
     rl.prompt();
   }
+  clearInterval(manter);
   rl.close();
   await fila.close();
   await prisma.$disconnect();
