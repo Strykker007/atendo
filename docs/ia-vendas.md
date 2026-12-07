@@ -106,7 +106,8 @@ Migration `20270310000000_sales_ai` (aditiva): enum `AiTaskKind` + `sales_signal
 Para testar como vendedor, no **banco local**: `apps/api/scripts/cliente-simulado.ts`. Você digita no terminal
 como o **cliente**; cada linha entra pela fila `wa-inbound` no mesmo formato do webhook da Evolution, num
 número da conta de demonstração `demo-loja` (crie com `npx tsx scripts/demo-loja.ts criar`). Você responde
-como **vendedor** no painel (`carla@demo-loja.local` / `demo12345`). O script liga a IA de vendas na demo.
+como **vendedor** no painel (`carla@demo-loja.local` / `demo12345`). O script liga a IA de vendas na demo e, enquanto aberto, mantém os números dela "conectados" e pausa a
+checagem de saúde no Redis local (repõe ao sair com `/sair` ou Ctrl+C).
 
 ```
 cd apps/api && npx tsx scripts/cliente-simulado.ts            # Loja Centro; /novo = outro cliente, /sair

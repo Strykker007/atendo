@@ -10,7 +10,8 @@
  *   cd apps/api && npx tsx scripts/cliente-simulado.ts            # cliente novo, Loja Centro
  *   cd apps/api && npx tsx scripts/cliente-simulado.ts --loja 1   # Loja Shopping
  *
- * Comandos no terminal: /novo (outro cliente), /sair.
+ * Comandos no terminal: /novo (outro cliente), /sair (ou Ctrl+C). Enquanto aberto, a checagem de saúde
+ * dos números fica pausada no Redis local (senão a demo vira "desconectada" e o painel trava a resposta).
  * Precisa da API local rodando (é ela que processa a fila) e da migration da IA de vendas aplicada.
  */
 import 'dotenv/config';
@@ -55,9 +56,13 @@ async function main() {
   // a checagem de saúde (a cada 5 min) pergunta à Evolution, não acha a sessão da demo e marca
   // "desconectado" — e o painel trava a resposta. Enquanto o simulador roda, os números da demo
   // ficam "conectados" (o envio continua sem sair: a sessão não existe na Evolution)
+  // ficam "conectados" e a checagem fica pausada no Redis local (a API recria ao subir; o /sair repõe)
   const conectar = () => prisma.whatsAppNumber.updateMany({ where: { tenantId: tenant.id, status: { not: 'connected' } }, data: { status: 'connected' } }).catch(() => undefined);
   await conectar();
   const manter = setInterval(conectar, 30_000);
+  const saude = new Queue('wa-health', { connection: { url: redisUrl } });
+  await saude.removeJobScheduler('numbers-health');
+  const reporSaude = () => saude.upsertJobScheduler('numbers-health', { every: 5 * 60_000 }, { name: 'check' });
 
   const fila = new Queue('wa-inbound', { connection: { url: redisUrl } });
   let cliente = novoCliente();
@@ -65,6 +70,7 @@ async function main() {
   console.log('Responda como vendedor no painel (carla@demo-loja.local / demo12345). /novo = outro cliente, /sair = sair.\n');
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  rl.on('SIGINT', () => rl.close()); // Ctrl+C sai como o /sair (repõe a checagem de saúde)
   rl.setPrompt(`${cliente.name}> `);
   rl.prompt();
   // linha a linha (também com texto colado ou vindo de arquivo)
@@ -97,6 +103,8 @@ async function main() {
   }
   clearInterval(manter);
   rl.close();
+  await reporSaude();
+  await saude.close();
   await fila.close();
   await prisma.$disconnect();
 }
