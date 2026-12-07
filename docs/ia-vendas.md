@@ -101,6 +101,24 @@ Todas com `@RequireFeature('sales_ai')`.
 Migration `20270310000000_sales_ai` (aditiva): enum `AiTaskKind` + `sales_signal`, `sale_check`; tabelas
 `conversation_sales_signals` (uma por conversa) e `sale_checks` (uma por encerramento "comprou").
 
+## Simular uma venda
+
+Para testar como vendedor, no **banco local**: `apps/api/scripts/cliente-simulado.ts`. Você digita no terminal
+como o **cliente**; cada linha entra pela fila `wa-inbound` no mesmo formato do webhook da Evolution, num
+número da conta de demonstração `demo-loja` (crie com `npx tsx scripts/demo-loja.ts criar`). Você responde
+como **vendedor** no painel (`carla@demo-loja.local` / `demo12345`). O script liga a IA de vendas na demo.
+
+```
+cd apps/api && npx tsx scripts/cliente-simulado.ts            # Loja Centro; /novo = outro cliente, /sair
+cd apps/api && npx tsx scripts/cliente-simulado.ts --loja 1   # Loja Shopping
+```
+
+Seguro: recusa banco que não seja local; o cliente tem DDD 00 (número impossível) e os números da demo não
+têm sessão no WhatsApp — a resposta do vendedor fica gravada e aparece como falha de envio, mas não sai.
+Precisa da API local rodando (ela processa as filas) e da migration da IA de vendas aplicada.
+Validado em 07/12/2026: três mensagens seguidas viraram uma classificação só ("pronto para comprar · quente"),
+com a dica.
+
 ## Avaliação
 
 `apps/api/scripts/sales-ai-eval.ts`: conversas **simuladas** de farmácia (14 de classificação, 6 de
