@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { SaleCheckView, SalesSignal } from '@atendo/shared';
+import type { SaleCheckView, SalesHelp, SalesSignal } from '@atendo/shared';
 import { api } from '../api';
 import { useHasFeature } from './fluxos';
 
@@ -51,3 +51,10 @@ export function useReviewSaleCheck() {
     },
   });
 }
+
+/** "Pedir ajuda à IA" (docs/ia-vendas.md#pedir-ajuda): conselho + mensagem pronta. Nada é enviado. */
+export const useSalesHelp = () =>
+  useMutation({
+    mutationFn: ({ conversationId, question }: { conversationId: string; question?: string }) =>
+      api<SalesHelp>(`/sales-ai/conversations/${conversationId}/help`, { method: 'POST', body: JSON.stringify({ question: question?.trim() || undefined }) }),
+  });

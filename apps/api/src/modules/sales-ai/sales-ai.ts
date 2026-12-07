@@ -1,6 +1,7 @@
 import {
-  SALES_INTENTS, SALES_OBJECTIONS, SALES_PROFILES, SALES_TEMPERATURES, SALE_VERDICTS,
-  type SalesIntent, type SalesObjection, type SalesProfile, type SalesTemperature, type SaleVerdict,
+  SALES_INTENTS, SALES_OBJECTIONS, SALES_PROFILES, SALES_STAGES, SALES_TEMPERATURES, SALE_VERDICTS, SELLER_TALK, SELLER_TONES,
+  type SalesHelp, type SalesIntent, type SalesObjection, type SalesProfile, type SalesStage, type SalesTemperature, type SaleVerdict,
+  type SellerTalk, type SellerTone,
 } from '@atendo/shared';
 
 /**
@@ -20,8 +21,12 @@ export interface SalesMessage {
   type: string;
   transcript?: string | null;
   internal?: boolean;
+  /** quem escreveu (pessoa). Mensagem da loja sem autor = automática (fluxo, agente, boas-vindas) */
+  authorId?: string | null;
   createdAt: Date;
 }
+
+const quem = (m: SalesMessage) => (m.direction === 'in' ? 'CLIENTE' : m.authorId ? 'VENDEDOR' : 'LOJA (automática)');
 
 /** Texto da mensagem para a IA: áudio vale pela transcrição; mídia sem legenda vira um marcador. */
 function conteudo(m: SalesMessage) {
@@ -36,14 +41,17 @@ function conteudo(m: SalesMessage) {
 
 const hhmm = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 
-/** Conversa como a IA lê: "[14:02] CLIENTE: …". Nota interna e mensagem vazia ficam de fora. */
+/**
+ * Conversa como a IA lê: "[14:02] CLIENTE: …", "[14:05] VENDEDOR: …". A IA avalia só o VENDEDOR
+ * (pessoa); "LOJA (automática)" é fluxo/agente/boas-vindas. Nota interna e mensagem vazia ficam de fora.
+ */
 export function salesTranscript(msgs: SalesMessage[], limit: number) {
   return msgs
     .filter((m) => !m.internal)
     .map((m) => ({ m, c: conteudo(m) }))
     .filter((x) => x.c)
     .slice(-limit)
-    .map(({ m, c }) => `[${hhmm(m.createdAt)}] ${m.direction === 'in' ? 'CLIENTE' : 'LOJA'}: ${c!.slice(0, MAX_CHARS)}`)
+    .map(({ m, c }) => `[${hhmm(m.createdAt)}] ${quem(m)}: ${c!.slice(0, MAX_CHARS)}`)
     .join('\n');
 }
 
@@ -52,29 +60,78 @@ const GUARDA = [
   'Responda SÓ com o JSON pedido, sem texto antes ou depois.',
 ].join('\n');
 
-/** Classificação do cliente + a próxima ação para o vendedor. */
+/**
+ * Metodologia das dicas (docs/ia-vendas.md#metodologia): etapas da venda no varejo. Trocar de
+ * metodologia é trocar este texto e SALES_STAGES no shared.
+ */
+export const METODO = [
+  'Metodologia: as etapas da venda no varejo, nesta ordem:',
+  '1. approach (abordagem): cumprimentar pelo nome, se apresentar, mostrar disposição. Rápido e cordial.',
+  '2. discovery (sondagem): perguntar antes de oferecer — para quem é, o que sente ou precisa, se tem receita, dosagem/quantidade, se já usa alguma marca, entrega ou retirada.',
+  '3. presentation (apresentação): oferecer o que atende o que o cliente disse, com preço, opções (marca x genérico) e benefício para ELE. Sem textão.',
+  '4. objection (objeção): entender a objeção com uma pergunta antes de rebater ("está comparando com qual?"); oferecer alternativa (genérico, embalagem menor, parcelar) antes de desconto.',
+  '5. closing (fechamento): conduzir ao pedido — resumir itens e total, perguntar forma de pagamento e endereço, confirmar prazo. Não esperar o cliente pedir para fechar.',
+  '6. after_sale (pós-venda): confirmar entrega, orientar retirada, agradecer, deixar a porta aberta.',
+  'Erros comuns: pular a sondagem e já mandar preço; responder só o que foi perguntado sem conduzir; demorar; não perguntar a forma de pagamento quando o cliente está pronto; textão; tom ríspido ou impaciente.',
+].join('\n');
+
+const REGRAS_FARMACIA = [
+  '- Nunca sugira empurrar medicamento, prometer efeito, cura ou indicar remédio: isso é do farmacêutico (Anvisa, RDC 96/2008). Em farmácia, a ajuda é sobre atendimento: tempo de resposta, sondar, fechar o pedido, entrega, pagamento, oferecer o farmacêutico.',
+  '- Nunca invente fato da loja: preço, estoque ("temos sim"), prazo, promoção, e-mail, endereço, política ("só trabalhamos com originais"). A frase sugerida só afirma o que já está na conversa; o resto vira espaço para o vendedor preencher ("R$ __", "temos __").',
+  '- Cliente com sintoma ("algo pra gripe", "dor de dente"): a apresentação é chamar o farmacêutico, nunca o vendedor escolher o remédio.',
+  '- Nada de pressão falsa (escassez ou prazo que não existe).',
+].join('\n');
+
+/** Classificação do cliente, avaliação do vendedor e a próxima ação (docs/ia-vendas.md). */
 export function signalSystemPrompt(businessName: string) {
   return [
-    `Você ajuda os vendedores de "${businessName}" (comércio, em geral farmácia ou varejo) a vender pelo WhatsApp.`,
-    'Leia a conversa entre CLIENTE e LOJA e classifique o cliente AGORA.',
+    `Você é o coordenador de vendas que acompanha os vendedores de "${businessName}" (comércio, em geral farmácia ou varejo) no WhatsApp.`,
+    'Leia a conversa (CLIENTE, VENDEDOR e LOJA (automática)), classifique o cliente AGORA, avalie o VENDEDOR e diga a próxima ação.',
     '',
-    'Campos:',
+    METODO,
+    '',
+    'Cliente:',
     '- intent: browsing (pesquisando ou tirando dúvida, sem pedido), comparing (comparando preço com outra loja ou escolhendo entre opções: "qual é melhor, A ou B?"), ready (quer comprar: pediu valor final, forma de pagamento, entrega, "pode separar"), post_sale (SÓ quem já comprou desta loja: acompanhar entrega, troca, dúvida sobre o que comprou), complaint (problema: cobrança errada, produto com defeito ou vencido, mau atendimento), other (não é sobre compra: emprego, fornecedor, engano).',
     '- Dúvida sobre remédio de quem ainda não comprou é browsing, não post_sale.',
-    '- temperature mede a chance de VENDA agora: hot (vai comprar agora se for bem atendido), warm (interesse real, ainda decidindo), cooling (estava interessado e está esfriando: demora da loja, "vou ver", sumiu depois do valor ou do orçamento), cold (sem intenção de compra). Reclamação, pós-venda e outros assuntos são cold, salvo se o cliente também quiser comprar algo novo.',
-    '- Use a <situacao> para o tempo: orçamento ou valor enviado há muito tempo sem resposta do cliente é cooling.',
+    '- temperature mede a chance de VENDA agora: hot (vai comprar agora se for bem atendido: pediu quantidade, forma de pagamento, entrega, "quero", "separa"; só perguntar se tem ou quanto custa NÃO é hot), warm (interesse real, ainda decidindo), cooling (estava interessado e está esfriando: demora da loja, vendedor ríspido, "vou ver", sumiu depois do valor ou do orçamento), cold (sem intenção de compra). Reclamação, pós-venda e outros assuntos são cold, salvo se o cliente também quiser comprar algo novo.',
+    '- Use a <situacao> para o tempo: orçamento ou valor enviado há muito tempo sem resposta do cliente é cooling; cliente esperando a loja há muito tempo também esfria.',
     '- objection: price | deadline | trust | thinking | other | null — a objeção que o cliente levantou e ainda não foi resolvida.',
     '- profile: price (sensível a preço) | hurry (com pressa) | technical (quer detalhes) | undecided (indeciso) | null se ainda não der para dizer.',
+    '- stage: a etapa da metodologia em que a conversa está (approach | discovery | presentation | objection | closing | after_sale).',
     '- reason: uma frase curta (até 140 caracteres) dizendo o que na conversa levou à classificação.',
-    '- tip: UMA ação concreta para o vendedor fazer agora (até 160 caracteres), ou null se não houver nada a fazer. Ex.: "Ele perguntou se aceita Pix há 12 min: responda e já mande o total." ou "Objeção de preço: pergunte com o que está comparando antes de dar desconto."',
     '',
-    'Regras da dica:',
-    '- Nunca sugira empurrar medicamento, prometer efeito, cura ou indicar remédio: isso é do farmacêutico (Anvisa, RDC 96/2008). Em farmácia, a dica é sobre atendimento: tempo de resposta, fechar o pedido, entrega, pagamento, oferecer o farmacêutico.',
-    '- Nunca invente preço, estoque, prazo ou promoção.',
-    '- Nada de pressão falsa (escassez ou prazo que não existe).',
+    'Vendedor (só as mensagens VENDEDOR; se ainda não há nenhuma, os três campos são null):',
+    '- seller_tone: cordial (educado, acolhedor) | neutral (seco, frio, sem cumprimentar, mas sem ofender) | rude (grosseiro: impaciente, ríspido, apressa ou culpa o cliente, ironia, "me diz logo", "já falei"). Uma única fala grosseira já é rude.',
+    '- seller_talk: too_little (respostas curtas que não conduzem: não pergunta nada, não oferece, só responde "tem"/"não tem") | balanced | too_much (textão, várias mensagens seguidas sem dar espaço, informação que o cliente não pediu). Compare com os números da <situacao>.',
+    '- seller_note: o ponto mais importante a melhorar, citando a fala do vendedor entre aspas e dizendo como falar melhor (até 220 caracteres). Ex.: \'Você escreveu "me diz logo": soa impaciente. Tente: "Claro! Qual remédio você procura?"\'. Se a demora for o principal problema (veja a <situacao>), fale dela. null se o atendimento está bom.',
+    '',
+    'Próxima ação:',
+    '- tip: UMA ação concreta para o vendedor fazer AGORA, ligada à etapa da metodologia e ao que o cliente disse (até 200 caracteres). Inclua a frase sugerida entre aspas quando couber. Nada genérico como "confirme a disponibilidade" ou "seja cordial". Ex.: \'Sondagem: antes do preço, pergunte "É para você? Já usa alguma marca ou pode ser genérico?"\' ou \'Ele está pronto: mande o total e pergunte "Prefere Pix ou cartão na entrega?"\'. null se não houver nada a fazer.',
+    '',
+    'Regras:',
+    REGRAS_FARMACIA,
     '',
     GUARDA,
-    'Formato: {"intent":"…","temperature":"…","objection":null,"profile":null,"reason":"…","tip":"…"}',
+    'Formato: {"intent":"…","temperature":"…","objection":null,"profile":null,"stage":"…","reason":"…","seller_tone":"…","seller_talk":"…","seller_note":"…","tip":"…"}',
+  ].join('\n');
+}
+
+/** "Pedir ajuda à IA": o vendedor travou — o que fazer agora e a mensagem pronta (docs/ia-vendas.md#pedir-ajuda). */
+export function helpSystemPrompt(businessName: string, sellerName: string) {
+  return [
+    `Você é o coordenador de vendas de "${businessName}" (comércio, em geral farmácia ou varejo) e ${sellerName ? `o vendedor ${sellerName}` : 'um vendedor'} pediu sua ajuda no meio de uma conversa de WhatsApp.`,
+    '',
+    METODO,
+    '',
+    'Leia a conversa e o pedido do vendedor (se houver). Responda:',
+    '- advice: o que fazer agora e por quê, em 1 a 3 frases curtas, citando a etapa da metodologia (até 320 caracteres). Fale direto com o vendedor ("você").',
+    '- message: a próxima mensagem para o vendedor mandar ao CLIENTE, pronta para revisar: natural, de WhatsApp, curta, em português do Brasil, sem saudação repetida se a conversa já começou, sem assinatura. Se faltar um dado (preço, estoque, prazo), deixe o espaço "__" para o vendedor preencher.',
+    '',
+    'Regras:',
+    REGRAS_FARMACIA,
+    '',
+    GUARDA,
+    'Formato: {"advice":"…","message":"…"}',
   ].join('\n');
 }
 
@@ -117,8 +174,12 @@ export interface ParsedSignal {
   temperature: SalesTemperature;
   objection: SalesObjection | null;
   profile: SalesProfile | null;
+  stage: SalesStage | null;
   reason: string;
   tip: string | null;
+  sellerTone: SellerTone | null;
+  sellerTalk: SellerTalk | null;
+  sellerNote: string | null;
 }
 
 /** O que a IA devolveu, validado. `null` = resposta inválida (não grava nada). */
@@ -129,7 +190,25 @@ export function parseSignal(texto: string): ParsedSignal | null {
   const temperature = umDe(SALES_TEMPERATURES, v.temperature);
   const reason = frase(v.reason, 200);
   if (!intent || !temperature || !reason) return null;
-  return { intent, temperature, objection: umDe(SALES_OBJECTIONS, v.objection), profile: umDe(SALES_PROFILES, v.profile), reason, tip: frase(v.tip, 240) };
+  return {
+    intent, temperature, reason,
+    objection: umDe(SALES_OBJECTIONS, v.objection),
+    profile: umDe(SALES_PROFILES, v.profile),
+    stage: umDe(SALES_STAGES, v.stage),
+    tip: frase(v.tip, 280),
+    sellerTone: umDe(SELLER_TONES, v.seller_tone),
+    sellerTalk: umDe(SELLER_TALK, v.seller_talk),
+    sellerNote: frase(v.seller_note, 300),
+  };
+}
+
+export function parseHelp(texto: string): SalesHelp | null {
+  const v = json(texto);
+  if (!v) return null;
+  const advice = frase(v.advice, 400);
+  const message = typeof v.message === 'string' && v.message.trim() ? v.message.trim().slice(0, 1000) : null;
+  if (!advice || !message) return null;
+  return { advice, message };
 }
 
 export interface ParsedCheck { verdict: SaleVerdict; reason: string; evidence: string | null }
@@ -143,8 +222,56 @@ export function parseCheck(texto: string): ParsedCheck | null {
   return { verdict, reason, evidence: frase(v.evidence, 300) };
 }
 
-/** Situação que a conversa não mostra sozinha: há quanto tempo o cliente espera e os orçamentos. */
-export function salesContext(input: { awaitingSince: Date | null; now: Date; budgets: { status: string; totalValue: number; createdAt: Date }[] }) {
+export interface ReplyStats {
+  /** maior espera do cliente por uma resposta de pessoa (inclui a espera em aberto agora) */
+  slowestReplyMin: number | null;
+  firstReplyMin: number | null;
+  sellerMsgs: number;
+  sellerWords: number;
+  sellerQuestions: number;
+  clientMsgs: number;
+  clientWords: number;
+}
+
+const palavras = (t: string | null | undefined) => (t?.trim() ? t.trim().split(/\s+/).length : 0);
+
+/**
+ * Tempos de resposta e quanto cada lado escreveu — contados aqui, sem IA (a IA erra conta de
+ * horário). Só conta a resposta de uma PESSOA: a automática instantânea não esconde a demora.
+ */
+export function replyStats(msgs: SalesMessage[], now: Date): ReplyStats {
+  const st: ReplyStats = { slowestReplyMin: null, firstReplyMin: null, sellerMsgs: 0, sellerWords: 0, sellerQuestions: 0, clientMsgs: 0, clientWords: 0 };
+  let esperando: Date | null = null;
+  const espera = (fim: Date) => {
+    if (!esperando) return;
+    const min = Math.max(0, Math.round((fim.getTime() - esperando.getTime()) / 60_000));
+    if (st.firstReplyMin === null) st.firstReplyMin = min;
+    st.slowestReplyMin = Math.max(st.slowestReplyMin ?? 0, min);
+    esperando = null;
+  };
+  for (const m of msgs) {
+    if (m.internal) continue;
+    if (m.direction === 'in') {
+      st.clientMsgs++;
+      st.clientWords += palavras(m.text ?? m.transcript);
+      esperando ??= m.createdAt;
+    } else if (m.authorId) {
+      st.sellerMsgs++;
+      st.sellerWords += palavras(m.text ?? m.transcript);
+      if (m.text?.includes('?')) st.sellerQuestions++;
+      espera(m.createdAt);
+    }
+  }
+  // espera em aberto: conta para a maior, não para a primeira resposta
+  if (esperando) {
+    const min = Math.max(0, Math.round((now.getTime() - (esperando as Date).getTime()) / 60_000));
+    st.slowestReplyMin = Math.max(st.slowestReplyMin ?? 0, min);
+  }
+  return st;
+}
+
+/** Situação que a conversa não mostra sozinha: há quanto tempo o cliente espera, os orçamentos e os números do vendedor. */
+export function salesContext(input: { awaitingSince: Date | null; now: Date; budgets: { status: string; totalValue: number; createdAt: Date }[]; stats?: ReplyStats }) {
   const linhas: string[] = [`Agora são ${hhmm(input.now)}.`];
   if (input.awaitingSince) {
     const min = Math.max(0, Math.round((input.now.getTime() - input.awaitingSince.getTime()) / 60_000));
@@ -153,6 +280,12 @@ export function salesContext(input: { awaitingSince: Date | null; now: Date; bud
   for (const b of input.budgets.slice(0, 3)) {
     const st = b.status === 'PAID' ? 'PAGO' : b.status === 'EXPIRED' ? 'vencido' : b.status === 'REFUNDED' ? 'estornado' : 'aguardando pagamento';
     linhas.push(`Orçamento de R$ ${b.totalValue.toFixed(2).replace('.', ',')} (${st}), criado às ${hhmm(b.createdAt)}.`);
+  }
+  const x = input.stats;
+  if (x) {
+    if (x.firstReplyMin !== null) linhas.push(`Primeira resposta do vendedor: ${x.firstReplyMin} min depois do cliente.`);
+    if (x.slowestReplyMin !== null) linhas.push(`Maior espera do cliente por resposta do vendedor: ${x.slowestReplyMin} min.`);
+    linhas.push(`Vendedor: ${x.sellerMsgs} mensagens, ${x.sellerWords} palavras, ${x.sellerQuestions} perguntas. Cliente: ${x.clientMsgs} mensagens, ${x.clientWords} palavras.`);
   }
   return linhas.join('\n');
 }

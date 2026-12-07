@@ -4,6 +4,8 @@ import { Injectable, Logger } from '@nestjs/common';
 export type CloseFlowHandler = (tenantId: string, conversationId: string, flowId: string) => Promise<unknown>;
 /** Mensagem do contato (não de grupo) já gravada — a IA de vendas reclassifica (docs/ia-vendas.md). */
 export type InboundHandler = (tenantId: string, conversationId: string) => Promise<unknown>;
+/** Mensagem escrita por uma pessoa no painel já gravada — a IA de vendas reavalia o vendedor (docs/ia-vendas.md). */
+export type OutboundHandler = (tenantId: string, conversationId: string) => Promise<unknown>;
 /** Atendimento encerrado como "comprou" por uma pessoa — a IA de vendas confere (docs/ia-vendas.md). */
 export type WonHandler = (tenantId: string, conversationId: string) => Promise<unknown>;
 
@@ -20,6 +22,7 @@ export class ConversationHooks {
   private closeFlow?: CloseFlowHandler;
   private inboundHandlers: InboundHandler[] = [];
   private wonHandlers: WonHandler[] = [];
+  private outboundHandlers: OutboundHandler[] = [];
 
   onCloseFlow(handler: CloseFlowHandler) {
     this.closeFlow = handler;
@@ -33,9 +36,17 @@ export class ConversationHooks {
     this.wonHandlers.push(handler);
   }
 
+  onOutbound(handler: OutboundHandler) {
+    this.outboundHandlers.push(handler);
+  }
+
   /** Avisa quem se inscreveu. Nunca derruba a ingestão nem o encerramento. */
   async inbound(tenantId: string, conversationId: string) {
     for (const h of this.inboundHandlers) await h(tenantId, conversationId).catch((err) => this.log.warn(`gancho de mensagem (${conversationId}): ${err instanceof Error ? err.message : err}`));
+  }
+
+  async outbound(tenantId: string, conversationId: string) {
+    for (const h of this.outboundHandlers) await h(tenantId, conversationId).catch((err) => this.log.warn(`gancho de resposta (${conversationId}): ${err instanceof Error ? err.message : err}`));
   }
 
   async won(tenantId: string, conversationId: string) {

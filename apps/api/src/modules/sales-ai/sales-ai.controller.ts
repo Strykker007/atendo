@@ -7,6 +7,10 @@ import { FeatureGuard, RequireFeature } from '../billing/feature.guard';
 import { ConversationScopeGuard } from '../conversations/conversation-scope.guard';
 import { SalesAiService } from './sales-ai.service';
 
+class HelpDto {
+  @IsOptional() @IsString() @MaxLength(300) question?: string;
+}
+
 class ReviewDto {
   @IsIn(['confirmed', 'rejected']) decision: 'confirmed' | 'rejected';
   @IsOptional() @IsString() @MaxLength(500) note?: string;
@@ -51,5 +55,11 @@ export class SalesAiConversationController {
   @Get(':id')
   conversation(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.sales.conversation(u, id);
+  }
+
+  /** "Pedir ajuda à IA": o que fazer agora e a mensagem pronta para revisar (nada é enviado) */
+  @Post(':id/help')
+  help(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: HelpDto) {
+    return this.sales.help(u, id, dto.question);
   }
 }

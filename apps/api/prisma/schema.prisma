@@ -12,107 +12,107 @@ datasource db {
 // ============================================================
 
 model Tenant {
-  id        String   @id @default(uuid())
-  name      String
-  slug      String   @unique
-  isActive  Boolean  @default(true)
-  tickets            Ticket[]
-  ticketHoldReasons  TicketHoldReason[]
+  id                  String             @id @default(uuid())
+  name                String
+  slug                String             @unique
+  isActive            Boolean            @default(true)
+  tickets             Ticket[]
+  ticketHoldReasons   TicketHoldReason[]
   /// quando foi desativado (docs/desativar-cliente.md); nulo = ativo
-  deactivatedAt DateTime?
+  deactivatedAt       DateTime?
   /// orçamento mensal com a Meta definido pelo cliente (docs/gasto-meta.md); nulo = sem teto, sem aviso
-  metaBudgetMonth Decimal? @db.Decimal(12, 2)
+  metaBudgetMonth     Decimal?           @db.Decimal(12, 2)
   /// id do Customer no Stripe (criado no primeiro checkout)
-  stripeCustomerId String? @unique
+  stripeCustomerId    String?            @unique
   /// cliente no Asaas (cus_…) — criado no primeiro checkout quando o gateway é o Asaas
-  asaasCustomerId  String? @unique
+  asaasCustomerId     String?            @unique
   // ---- dados cadastrais (só o dono do sistema vê e edita — tela Clientes) ----
   /// razão social (nome jurídico; `name` é o nome fantasia que aparece no painel)
-  legalName      String?
+  legalName           String?
   /// CPF ou CNPJ, só dígitos
-  document       String?
+  document            String?
   /// pessoa de contato do cliente (quem fechou, quem responde pela conta)
-  contactName    String?
+  contactName         String?
   /// e-mail para cobrança e avisos administrativos — não é o login do admin
-  billingEmail   String?
+  billingEmail        String?
   /// telefone, só dígitos
-  phone          String?
-  zipCode        String?
-  street         String?
-  addressNumber  String?
-  complement     String?
-  district       String?
-  city           String?
+  phone               String?
+  zipCode             String?
+  street              String?
+  addressNumber       String?
+  complement          String?
+  district            String?
+  city                String?
   /// UF, duas letras
-  state          String?
+  state               String?
   /// anotações internas do dono sobre o cliente
-  notes          String?
+  notes               String?
   /// Como a assinatura do cliente é calculada (docs/empresas.md#cobrança). INDIVIDUAL = preço
   /// cheio do plano, independente de quantas empresas; CONSOLIDATED_GROUP = holding: preço do
   /// plano × empresas ativas que herdam a assinatura do grupo (`subscriptions.units`).
-  billingType    BillingType @default(INDIVIDUAL)
+  billingType         BillingType        @default(INDIVIDUAL)
   /// modelo de perfil (vertical) usado na criação — só registro de origem; apagar o modelo não
   /// mexe no que o cliente já recebeu. Clientes com modelo ligam membros novos ao perfil padrão do papel.
-  templateId     String?
+  templateId          String?
   /// VogoPartner que trouxe o cliente (docs/37-vogopartners.md): recebe comissão do que ele paga
   /// a partir de `partnerAttributedAt`. Só o dono do sistema troca
   partnerId           String?
   partnerAttributedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 
-  template      TenantTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  partner       Partner?        @relation(fields: [partnerId], references: [id], onDelete: SetNull)
-  partnerCommissions PartnerCommission[]
-  users         User[]
-  workSchedules     WorkSchedule[]
-  supportTickets    SupportTicket[]
-  scheduleOverrides ScheduleOverride[]
-  shiftExceptions   ShiftException[]
-  aiAgents          AiAgent[]
-  aiCredential      AiCredential?
-  aiCreditWallet    AiCreditWallet?
-  aiCreditPurchases AiCreditPurchase[]
+  template               TenantTemplate?         @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  partner                Partner?                @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  partnerCommissions     PartnerCommission[]
+  users                  User[]
+  workSchedules          WorkSchedule[]
+  supportTickets         SupportTicket[]
+  scheduleOverrides      ScheduleOverride[]
+  shiftExceptions        ShiftException[]
+  aiAgents               AiAgent[]
+  aiCredential           AiCredential?
+  aiCreditWallet         AiCreditWallet?
+  aiCreditPurchases      AiCreditPurchase[]
   scheduleAccessRequests ScheduleAccessRequest[]
-  numbers       WhatsAppNumber[]
-  contacts      Contact[]
-  contactAttributes ContactAttribute[]
-  conversations Conversation[]
-  tags          Tag[]
-  folders       QuickReplyFolder[]
-  subscription  Subscription?
-  planOverride  PlanOverride?
-  discountGrants DiscountGrant[]
-  flows         Flow[]
-  professionals Professional[]
-  services      Service[]
-  appointments  Appointment[]
-  schedulingSettings SchedulingSettings?
-  usage         MessageUsage[]
-  usageCounters UsageCounter[]
-  metaCosts     MetaCostDaily[]
-  invoices      Invoice[]
-  activationCharges ActivationCharge[]
-  financeEntries FinanceEntry[]
-  alerts        UsageAlert[]
-  aiUsage       AiUsage[]
-  settings      TenantSettings?
-  schedules     BusinessSchedule[]
-  accessProfiles AccessProfile[]
-  campaigns     Campaign[]
-  whatsappGroups WhatsAppGroup[]
-  conversationEvents ConversationEvent[]
-  sales         Sale[]
-  departments   Department[]
-  companies     Company[]
-  companySubscriptions CompanySubscription[]
+  numbers                WhatsAppNumber[]
+  contacts               Contact[]
+  contactAttributes      ContactAttribute[]
+  conversations          Conversation[]
+  tags                   Tag[]
+  folders                QuickReplyFolder[]
+  subscription           Subscription?
+  planOverride           PlanOverride?
+  discountGrants         DiscountGrant[]
+  flows                  Flow[]
+  professionals          Professional[]
+  services               Service[]
+  appointments           Appointment[]
+  schedulingSettings     SchedulingSettings?
+  usage                  MessageUsage[]
+  usageCounters          UsageCounter[]
+  metaCosts              MetaCostDaily[]
+  invoices               Invoice[]
+  activationCharges      ActivationCharge[]
+  financeEntries         FinanceEntry[]
+  alerts                 UsageAlert[]
+  aiUsage                AiUsage[]
+  settings               TenantSettings?
+  schedules              BusinessSchedule[]
+  accessProfiles         AccessProfile[]
+  campaigns              Campaign[]
+  whatsappGroups         WhatsAppGroup[]
+  conversationEvents     ConversationEvent[]
+  sales                  Sale[]
+  departments            Department[]
+  companies              Company[]
+  companySubscriptions   CompanySubscription[]
 
-  scheduledMessages ScheduledMessage[]
-  globalVariables GlobalVariable[]
-  closeReasons    CloseReason[]
-  pixKeys         PixKey[]
-  auditLogs       AuditLog[]
-  userSessions    UserSession[]
+  scheduledMessages   ScheduledMessage[]
+  globalVariables     GlobalVariable[]
+  closeReasons        CloseReason[]
+  pixKeys             PixKey[]
+  auditLogs           AuditLog[]
+  userSessions        UserSession[]
   satisfactionSurveys SatisfactionSurvey[]
   surveyResponses     SurveyResponse[]
   salesGoals          SalesGoal[]
@@ -122,6 +122,7 @@ model Tenant {
   internalChats       InternalChat[]
   paymentGateway      PaymentGateway?
   attendanceReviews   AttendanceReview[]
+
   @@index([partnerId])
   @@map("tenants")
 }
@@ -157,73 +158,73 @@ enum Role {
 }
 
 model User {
-  id           String    @id @default(uuid())
-  tenantId     String?   // null = super_admin (dono do Atendo)
+  id                 String    @id @default(uuid())
+  tenantId           String? // null = super_admin (dono do Atendo)
   /// login. Vazio só em vínculo (`primaryUserId`): ele entra pelo login principal (docs/multiempresa.md)
-  email        String?   @unique
-  name         String
-  passwordHash String
-  role         Role
+  email              String?   @unique
+  name               String
+  passwordHash       String
+  role               Role
   /// dono do sistema sem trocar o papel: continua no cliente dele (com o papel e o plano de lá) e
   /// ganha as telas de dono e a equipe do suporte. `super_admin` (sem cliente) é dono sempre.
-  isSystemOwner Boolean  @default(false)
+  isSystemOwner      Boolean   @default(false)
   /// Vínculo (docs/multiempresa.md): esta linha é a MESMA pessoa de `primaryUserId`, como membro de
   /// outra empresa — papel, perfil, números, departamentos e escala próprios desta empresa. Sem
   /// e-mail nem senha: entra pelo login principal e troca de empresa no seletor.
-  primaryUserId String?
-  primaryUser   User?    @relation("memberships", fields: [primaryUserId], references: [id], onDelete: Cascade)
-  memberships   User[]   @relation("memberships")
+  primaryUserId      String?
+  primaryUser        User?     @relation("memberships", fields: [primaryUserId], references: [id], onDelete: Cascade)
+  memberships        User[]    @relation("memberships")
   /// perfil de acesso: quando presente, é ELE que decide o que o usuário pode fazer.
   /// Sem perfil, vale o conjunto padrão do `role` (ver packages/shared/permissions.ts).
-  profileId    String?
-  isActive     Boolean   @default(true)
-  totpSecret   String?   // 2FA opcional (criptografado)
+  profileId          String?
+  isActive           Boolean   @default(true)
+  totpSecret         String? // 2FA opcional (criptografado)
   /// velocidade do "digitando…" simulado (slow | normal | fast) — TYPING_SPEEDS no shared
-  typingSpeed  String    @default("normal")
+  typingSpeed        String    @default("normal")
   /// recebe o relatório diário por e-mail (docs/relatorio-diario.md). Por vínculo: a mesma pessoa
   /// escolhe em cada empresa. Só vale com a feature `daily_report` no plano e `reports.view`
-  dailyReportEmail Boolean @default(false)
+  dailyReportEmail   Boolean   @default(false)
   /// Números que a tela de conversas já abre filtrada ao entrar (docs/18-perfis-de-acesso.md#número-padrão).
   /// Vazio = "Todos os números". Só vale o que a pessoa ainda opera
-  defaultNumberIds String[] @default([])
+  defaultNumberIds   String[]  @default([])
   /// números da empresa cujas ligações NÃO avisam esta pessoa (popup + alarme) — preferência
   /// pessoal, não acesso (docs/ligacoes.md#silenciar-por-número). A ligação continua no chat
-  mutedCallNumberIds String[] @default([])
-  lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  mutedCallNumberIds String[]  @default([])
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  tenant        Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  profile       AccessProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
-  refreshTokens RefreshToken[]
-  sessions      UserSession[]
-  authTokens    AuthToken[]
+  tenant          Tenant?             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  profile         AccessProfile?      @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  refreshTokens   RefreshToken[]
+  sessions        UserSession[]
+  authTokens      AuthToken[]
   /// convite pendente: usuário existe mas ainda não definiu senha
-  invitedAt     DateTime?
-  passwordSetAt DateTime?
-  assigned      Conversation[] @relation("assignee")
-  ticketsCreated     Ticket[]            @relation("ticketCreator")
-  ticketRoles        TicketParticipant[]
-  ticketReads        TicketRead[]
-  ticketEvents       TicketEvent[]
+  invitedAt       DateTime?
+  passwordSetAt   DateTime?
+  assigned        Conversation[]      @relation("assignee")
+  ticketsCreated  Ticket[]            @relation("ticketCreator")
+  ticketRoles     TicketParticipant[]
+  ticketReads     TicketRead[]
+  ticketEvents    TicketEvent[]
   /// sócio no fechamento financeiro (docs/36-fechamento-financeiro.md)
-  financePartner FinancePartner? @relation("financePartner")
+  financePartner  FinancePartner?     @relation("financePartner")
   /// login de um VogoPartner (`role = partner`) — docs/37-vogopartners.md
-  partnerId     String?
-  partner       Partner?       @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  partnerId       String?
+  partner         Partner?            @relation(fields: [partnerId], references: [id], onDelete: SetNull)
   /// autenticador (TOTP) confirmado: o segredo fica em `totpSecret`, criptografado. Exigido para
   /// autorizar pagamento a parceiro e trocar a chave Pix dele (docs/37-vogopartners.md#segurança)
   totpConfirmedAt DateTime?
-  messages      Message[]
-  numbers       UserNumber[]
+  messages        Message[]
+  numbers         UserNumber[]
   /// números em que a pessoa recebe atendimento automático (docs/distribuicao-por-numero.md)
-  receivesFrom  NumberReceiver[]
-  events        ConversationEvent[] @relation("eventActor")
-  eventsAbout   ConversationEvent[] @relation("eventTarget")
-  sales         Sale[]
-  botPauses     Conversation[] @relation("botPausedBy")
-  departments   UserDepartment[]
-  companies     UserCompany[]
+  receivesFrom    NumberReceiver[]
+  events          ConversationEvent[] @relation("eventActor")
+  eventsAbout     ConversationEvent[] @relation("eventTarget")
+  sales           Sale[]
+  botPauses       Conversation[]      @relation("botPausedBy")
+  departments     UserDepartment[]
+  companies       UserCompany[]
 
   scheduledMessages ScheduledMessage[]
   budgets           Budget[]
@@ -234,22 +235,22 @@ model User {
 
   // ---- escalas de trabalho e acessos temporários (docs/escalas.md) ----
   /// escala do colaborador: com escala, login e refresh só passam dentro do turno (ou com liberação)
-  scheduleId      String?
-  schedule        WorkSchedule?      @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  scheduleId            String?
+  schedule              WorkSchedule?           @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
   /// conta provisória (plantonista/freelancer) gerada em POST /users/temporary
-  isTemporary     Boolean            @default(false)
+  isTemporary           Boolean                 @default(false)
   /// fim da validade da conta provisória: passou daqui, a conta expira e não entra mais
-  accessExpiresAt DateTime?
+  accessExpiresAt       DateTime?
   /// quando a conta provisória expirou (status EXPIRED); null = ainda valendo
-  expiredAt       DateTime?
-  scheduleOverrides ScheduleOverride[] @relation("overrideUser")
-  approvedOverrides ScheduleOverride[] @relation("overrideApprover")
-  shiftExceptions   ShiftException[]   @relation("shiftExceptionUser")
-  accessRequests    ScheduleAccessRequest[] @relation("accessRequestUser")
-  accessRequestsToMe ScheduleAccessRequest[] @relation("accessRequestApprover")
-  createdTemporaryUsers User[]         @relation("temporaryCreator")
+  expiredAt             DateTime?
+  scheduleOverrides     ScheduleOverride[]      @relation("overrideUser")
+  approvedOverrides     ScheduleOverride[]      @relation("overrideApprover")
+  shiftExceptions       ShiftException[]        @relation("shiftExceptionUser")
+  accessRequests        ScheduleAccessRequest[] @relation("accessRequestUser")
+  accessRequestsToMe    ScheduleAccessRequest[] @relation("accessRequestApprover")
+  createdTemporaryUsers User[]                  @relation("temporaryCreator")
   temporaryCreatedById  String?
-  temporaryCreatedBy    User?          @relation("temporaryCreator", fields: [temporaryCreatedById], references: [id], onDelete: SetNull)
+  temporaryCreatedBy    User?                   @relation("temporaryCreator", fields: [temporaryCreatedById], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
   @@index([profileId])
@@ -271,26 +272,26 @@ enum WorkScheduleType {
 
 /// Modelo de escala do tenant (docs/escalas.md). Horários em hora local, no fuso de `TenantSettings`.
 model WorkSchedule {
-  id        String           @id @default(uuid())
-  tenantId  String
-  name      String
-  type      WorkScheduleType
+  id               String           @id @default(uuid())
+  tenantId         String
+  name             String
+  type             WorkScheduleType
   /// "HH:MM" — início do turno
-  startTime String
+  startTime        String
   /// "HH:MM" — fim do turno; menor ou igual ao início = vira a meia-noite
-  endTime   String
+  endTime          String
   /// dias da semana em que o turno COMEÇA (0 = domingo … 6 = sábado). Ignorado em escala por ciclo
-  workDays  Int[]            @default([])
+  workDays         Int[]            @default([])
   /// descanso entre turnos. > 0 = escala por ciclo (trabalho + descanso), ancorada em `anchorDate`
-  restHours Int              @default(0)
+  restHours        Int              @default(0)
   /// "AAAA-MM-DD": um dia em que o turno começa — referência do ciclo (12x36 e CUSTOM por ciclo)
-  anchorDate String?
+  anchorDate       String?
   /// minutos antes do início em que o login já é aceito
-  toleranceMinutes Int       @default(15)
+  toleranceMinutes Int              @default(15)
   /// minutos DEPOIS do fim em que a sessão ainda funciona (tolerância para sair); 0 = trava na hora
-  exitGraceMinutes Int       @default(0)
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  exitGraceMinutes Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   users  User[]
@@ -420,7 +421,7 @@ model NumberReceiver {
 /// opera a unidade enxerga só as conversas dos números dela. Ver docs/empresas.md.
 /// Quantas o cliente pode ter vem de `PlanLimits.maxCompanies`.
 model Company {
-  id          String   @id @default(uuid())
+  id          String      @id @default(uuid())
   tenantId    String
   name        String
   /// CNPJ só com dígitos; opcional (unidade interna não precisa)
@@ -430,17 +431,17 @@ model Company {
   /// própria (`company_subscriptions`). Só o dono muda.
   billingType BillingType @default(CONSOLIDATED_GROUP)
   /// Ativa para cobrança: inativa não entra na conta do grupo nem gera vencimento. Só o dono muda.
-  isActive    Boolean  @default(true)
+  isActive    Boolean     @default(true)
   /// Removida (docs/empresas.md#remover): some do painel, da cobrança e do seletor, mas fica para
   /// os relatórios — os números excluídos dela continuam apontando para cá com o histórico
   deletedAt   DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
-  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  numbers      WhatsAppNumber[]
-  users        UserCompany[]
-  subscription CompanySubscription?
+  tenant            Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  numbers           WhatsAppNumber[]
+  users             UserCompany[]
+  subscription      CompanySubscription?
   quickReplyFolders QuickReplyFolder[]
   flows             Flow[]
   pixKeys           PixKey[]
@@ -513,26 +514,26 @@ model UserDepartment {
 /// Conjunto de permissões que o cliente monta. Um enum fechado de papéis não cobre
 /// uma farmácia com três gerentes iguais e outra com um "atendente líder" sob medida.
 model AccessProfile {
-  id          String   @id @default(uuid())
-  tenantId    String
-  name        String
-  description String?
+  id             String   @id @default(uuid())
+  tenantId       String
+  name           String
+  description    String?
   /// chaves de `Permission` (packages/shared) — lista fechada, validada na API
-  permissions String[]
+  permissions    String[]
   /// criado junto com o cliente; só o Administrador é obrigatório para a conta nunca ficar sem acesso
-  isSystem    Boolean  @default(false)
+  isSystem       Boolean  @default(false)
   /// papel interno do perfil padrão. O nome pode ser adaptado ao negócio do cliente
   /// (por exemplo, "Porteiro"), sem perder a ligação com manager/agent.
-  systemRole  Role?
+  systemRole     Role?
   /// perfil padrão que o cliente editou. Enquanto for falso, as permissões acompanham o
   /// catálogo — senão um perfil criado hoje não ganharia as funcionalidades de amanhã.
-  customized  Boolean  @default(false)
+  customized     Boolean  @default(false)
   /// acesso padrão do perfil (docs/18-perfis-de-acesso.md#acesso-padrão-do-perfil): números, número
   /// padrão, recebe auto. e departamentos copiados para a pessoa ao criar, ao trocar de perfil (na tela)
   /// ou ao reaplicar em massa. Formato `AccessTemplate` (tenants/access-template.ts); null = sem padrão
   accessTemplate Json?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   users  User[]
@@ -564,16 +565,16 @@ model AuthToken {
 }
 
 model RefreshToken {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   userId    String
-  tokenHash String   @unique
+  tokenHash String    @unique
   expiresAt DateTime
   revokedAt DateTime?
   userAgent String?
   ip        String?
   /// sessão de login (registro de acessos) que este token continua; null = token anterior ao registro
   sessionId String?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -609,111 +610,111 @@ model UserSession {
 
 /// Configurações gerais do cliente. Fuso vive aqui (é do negócio, não de um módulo).
 model TenantSettings {
-  tenantId String @id
-  timezone String @default("America/Sao_Paulo")
+  tenantId                      String    @id
+  timezone                      String    @default("America/Sao_Paulo")
   /// desliga o atendimento inteiro sem precisar mexer em horário (feriado, férias): vale a faixa Fechado
-  attendanceActive Boolean @default(true)
+  attendanceActive              Boolean   @default(true)
   /// quando `attendanceActive` mudou pela última vez — cada desligamento é um período próprio da faixa Fechado
-  attendanceChangedAt DateTime?
+  attendanceChangedAt           DateTime?
   // ---- boas-vindas (docs/horarios.md) ----
   /// liga/desliga as mensagens de boas-vindas sem apagá-las (nasce desligado para quem já tinha fluxo de boas-vindas ativo)
-  welcomeEnabled  Boolean @default(true)
+  welcomeEnabled                Boolean   @default(true)
   /// WelcomeMessage[] (packages/shared/schedule.ts): mensagens enviadas ao começar um atendimento
-  welcomeMessages Json @default("[]")
+  welcomeMessages               Json      @default("[]")
   /// liga/desliga por unidade: { [companyId]: boolean }; unidade ausente segue `welcomeEnabled`
   /// (docs/horarios.md#boas-vindas-por-unidade)
-  welcomeByCompany Json?
+  welcomeByCompany              Json?
   /// random | sequential
-  welcomeMode     String @default("random")
+  welcomeMode                   String    @default("random")
   /// próxima da vez no modo sequencial (incrementa a cada envio)
-  welcomeCursor   Int    @default(0)
+  welcomeCursor                 Int       @default(0)
   // ---- fluxos padrão do cliente (configurados uma vez, valem para todos os números) ----
   /// primeira mensagem de um contato novo
-  welcomeFlowId String?
+  welcomeFlowId                 String?
   /// contato escreve de novo depois de o atendimento ter sido encerrado
-  closedFlowId String?
+  closedFlowId                  String?
   /// disparado automaticamente QUANDO o atendente encerra (pesquisa de satisfação, pós-venda).
   /// Diferente de `closedFlowId`, que reage ao contato voltar a escrever depois do encerramento.
-  onCloseFlowId String?
+  onCloseFlowId                 String?
   /// fluxo padrão por desfecho do encerramento — vem pré-selecionado no modal; sem ele vale `onCloseFlowId`
-  wonFlowId  String?
-  lostFlowId String?
+  wonFlowId                     String?
+  lostFlowId                    String?
   /// Encerramento com venda (valor, itens, observação, orçamento). Desligado = empresa de
   /// atendimento (condomínio, suporte, órgão público): o encerramento só tem resultado, motivo e
   /// tags — nada vira venda nem faturamento (docs/06-modelo-de-dados.md#encerramento-sem-venda)
-  salesEnabled Boolean @default(true)
+  salesEnabled                  Boolean   @default(true)
   /// Separar por empresa também a equipe (lista, escalas, registro de acessos), a planilha de
   /// contatos e as transmissões de quem é vinculado a empresas (docs/empresas.md#separar-por-empresa).
   /// Desligado (padrão) = como sempre foi: o recorte por empresa vale só para conversas e relatórios.
   /// Só o admin da conta muda
-  companyIsolation Boolean @default(false)
+  companyIsolation              Boolean   @default(false)
   /// assinatura do atendente (`*Nome:*` na 1ª linha) obrigatória: a API acrescenta quando falta
-  requireSignature Boolean @default(false)
+  requireSignature              Boolean   @default(false)
   /// orçamento por mensagem (docs/orcamentos.md#itens-sensíveis): `link` (padrão) = itens nunca no
   /// texto (só número, total e link); `protect` = itens sensíveis só no link; `always` = sempre no texto
-  budgetQuoteItems String @default("link")
+  budgetQuoteItems              String    @default("link")
   /// "Enviar orçamento" (por texto, com aprovação) liberado. Desligado (padrão) = orçamento só por
   /// link; `budgetQuoteItems` só vale com isto ligado (docs/orcamentos.md#orçamento-por-mensagem)
-  budgetQuoteEnabled Boolean @default(false)
+  budgetQuoteEnabled            Boolean   @default(false)
   /// "Comprou" exige valor (> 0). Desligado: dá para encerrar como Comprou sem valor — conta na
   /// conversão, não soma faturamento (sem linha em `sales`)
-  requireSaleValue Boolean @default(true)
+  requireSaleValue              Boolean   @default(true)
   /// exigir motivo de encerramento em "Comprou" / "Não comprou" (quando há motivo cadastrado para o
   /// resultado). Cada um independente — desligado, o motivo fica opcional naquele resultado
-  requireReasonOnWon  Boolean @default(true)
-  requireReasonOnLost Boolean @default(true)
+  requireReasonOnWon            Boolean   @default(true)
+  requireReasonOnLost           Boolean   @default(true)
   /// pesos da pontuação do ranking (`RankingWeights` no shared). Nulo = padrão
   /// (`RANKING_WEIGHTS_DEFAULT`) — ver docs/metas.md › Ranking
-  rankingWeights Json?
+  rankingWeights                Json?
   /// nome dos dois resultados do encerramento na empresa ("Fechou venda", "Matriculado"…). Só o
   /// rótulo muda: por baixo continuam `won`/`lost` (relatórios, vendas, fluxos e filtros)
-  wonLabel  String @default("Comprou")
-  lostLabel String @default("Não comprou")
+  wonLabel                      String    @default("Comprou")
+  lostLabel                     String    @default("Não comprou")
   /// Frase da foto protegida (docs/foto-protegida.md) com {{link}}, {{validade}} e {{primeiro_nome}}.
   /// Null = a padrão (`SECURE_MEDIA_TEXT_DEFAULT`)
-  secureMediaText String?
+  secureMediaText               String?
   /// Logo da empresa nas páginas públicas (foto protegida e orçamento), chave no storage.
   /// Null = a marca do painel (VogoChat)
-  publicLogoKey String?
+  publicLogoKey                 String?
   /// qualquer mensagem que não casou com palavra-chave, após o período de inatividade
-  defaultFlowId String?
-  defaultFlowInactivityHours Int @default(24)
+  defaultFlowId                 String?
+  defaultFlowInactivityHours    Int       @default(24)
   /// mensagem automática ao cliente quando o atendimento é transferido (conversations/transfer-message.ts)
-  transferMessageEnabled Boolean @default(false)
+  transferMessageEnabled        Boolean   @default(false)
   /// texto da transferência para uma pessoa, com {{atendente}}; null = o padrão
-  transferMessageText String?
+  transferMessageText           String?
   /// texto da transferência para um departamento, com {{departamento}}; null = o padrão
   departmentTransferMessageText String?
   /// mensagem automática ao cliente quando o atendente encerra (conversations/close-message.ts)
-  closeMessageEnabled Boolean @default(false)
+  closeMessageEnabled           Boolean   @default(false)
   /// texto do aviso de encerramento, com {{atendente}}; null = o padrão
-  closeMessageText String?
+  closeMessageText              String?
   // ---- redistribuição automática de conversas órfãs (docs/redistribuicao-automatica.md) ----
   /// na fila (Aguardando) sem dono e o contato sem resposta há X min → vai para alguém online
-  autoReassignWaiting  Boolean @default(false)
+  autoReassignWaiting           Boolean   @default(false)
   /// com atendente, mas o contato sem resposta há X min → passa para outra pessoa online
-  autoReassignAssigned Boolean @default(false)
+  autoReassignAssigned          Boolean   @default(false)
   /// tempo com demanda normal (até 1 contato esperando por atendente online)
-  autoReassignBaseMinutes Int @default(15)
+  autoReassignBaseMinutes       Int       @default(15)
   /// teto: na alta demanda o tempo cresce até aqui, nunca além
-  autoReassignMaxMinutes  Int @default(30)
+  autoReassignMaxMinutes        Int       @default(30)
   /// quantas vezes a MESMA espera pode ser redistribuída (evita a conversa rodar a equipe inteira)
-  autoReassignMaxTimes    Int @default(2)
+  autoReassignMaxTimes          Int       @default(2)
   /// Devolver para a fila os atendimentos de quem saiu (fim do plantão, painel fechado) — docs/redistribuicao-automatica.md#saiu-do-plantão
-  releaseAwayEnabled      Boolean @default(false)
+  releaseAwayEnabled            Boolean   @default(false)
   /// minutos fora (painel fechado ou fora do turno, sem pausa) até devolver (5–240)
-  releaseAwayMinutes      Int @default(30)
+  releaseAwayMinutes            Int       @default(30)
   // ---- fila de atendimento com distribuição automática (docs/fila-de-atendimento.md) ----
   /// a fila entrega sozinha os contatos em Aguardando para quem está disponível, até o limite
-  autoDistribute          Boolean @default(false)
+  autoDistribute                Boolean   @default(false)
   /// atendimentos abertos por pessoa: quem chegou no limite só recebe depois de encerrar
-  autoDistributeMax       Int     @default(4)
+  autoDistributeMax             Int       @default(4)
   /// com a fila ligada, atendente não puxa contato da fila (só a distribuição e quem pode transferir)
-  autoDistributeLockClaim Boolean @default(true)
+  autoDistributeLockClaim       Boolean   @default(true)
   /// Feedback de atendimento (docs/feedback-de-atendimento.md): por tipo, se exige ciência, prazo em
   /// horas ONLINE do atendente e se trava assumir novo atendimento. null = padrão (`REVIEW_SETTINGS_DEFAULT`)
-  reviewSettings Json?
-  updatedAt DateTime @updatedAt
+  reviewSettings                Json?
+  updatedAt                     DateTime  @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -783,86 +784,86 @@ enum NumberStatus {
 }
 
 model WhatsAppNumber {
-  id       String           @id @default(uuid())
-  tenantId String
-  phone    String // E.164
+  id                    String               @id @default(uuid())
+  tenantId              String
+  phone                 String // E.164
   /// @lid do próprio número no WhatsApp (aprendido em mensagem digitada no celular num grupo): é como as menções em grupo chegam (docs/grupos.md#menções)
-  waLid    String?
-  label    String
+  waLid                 String?
+  label                 String
   /// Cor do canal: diferencia de relance, na lista e no chat, por qual número a conversa entrou
-  color    String @default("#64748b")
+  color                 String               @default("#64748b")
   /// A troca Meta <-> QR é somente este campo.
-  provider WhatsAppProvider @default(evolution)
+  provider              WhatsAppProvider     @default(evolution)
   /// Identificador do número dentro do provider: phone_number_id (Meta) ou instanceName (Evolution)
-  externalId     String
+  externalId            String
   /// desligado junto com o cliente (docs/desativar-cliente.md): instância QR excluída; reativar o
   /// cliente devolve o número (desconectado, para ler o QR de novo). Nulo = não foi o cliente
-  suspendedAt    DateTime?
+  suspendedAt           DateTime?
   /// Credenciais do provider ativo, criptografadas (AES-256-GCM) pelo CryptoService
-  providerConfig String
-  status         NumberStatus @default(disconnected)
+  providerConfig        String
+  status                NumberStatus         @default(disconnected)
   /// Rateio de infra por mês, usado só no relatório de margem (Evolution)
-  infraCostMonth Decimal      @default(0) @db.Decimal(10, 2)
+  infraCostMonth        Decimal              @default(0) @db.Decimal(10, 2)
   // ---- proteção contra bloqueio/banimento (só faz sentido no QR) ----
   /// intervalo entre envios deste número; `instant` só para a API oficial
-  sendDelay      SendDelayProfile @default(moderate)
+  sendDelay             SendDelayProfile     @default(moderate)
   /// teto de envios PROATIVOS por dia (resposta dentro de 24h não conta). 0 = sem teto (padrão)
-  sendDailyLimit Int          @default(0)
+  sendDailyLimit        Int                  @default(0)
   /// teto de mensagens de TRANSMISSÃO por 24h neste número (só pesa no QR Code; a Meta tem o tier dela). Dono do sistema ajusta
-  campaignDailyLimit Int      @default(200)
+  campaignDailyLimit    Int                  @default(200)
   /// Reservado (docs/18-perfis-de-acesso.md#número-reservado): só quem tem o número marcado em Equipe
   /// (e o admin) enxerga. Quem "opera todos" passa a operar todos os NÃO reservados
-  reserved       Boolean      @default(false)
+  reserved              Boolean              @default(false)
   /// modo de atendimento do número (docs/contatos-isentos.md#modo-do-número)
-  attendanceMode NumberAttendanceMode @default(normal)
+  attendanceMode        NumberAttendanceMode @default(normal)
   /// Departamento em que as conversas deste número nascem (docs/departamentos.md#departamento-do-número).
   /// Só preenche conversa SEM departamento; transferir para outro continua valendo. null = nenhum
-  defaultDepartmentId String?
-  defaultDepartment   Department? @relation("numberDefaultDepartment", fields: [defaultDepartmentId], references: [id], onDelete: SetNull)
+  defaultDepartmentId   String?
+  defaultDepartment     Department?          @relation("numberDefaultDepartment", fields: [defaultDepartmentId], references: [id], onDelete: SetNull)
   /// quando o número conectou pela primeira vez — número novo sobe o volume aos poucos
-  warmupStartedAt DateTime?
+  warmupStartedAt       DateTime?
   /// Limites da fila de envio (`Partial<SendLimits>` do shared); o que faltar = padrão do provider
-  sendLimits     Json?
+  sendLimits            Json?
   /// última vez que o WhatsApp derrubou a conexão (401 device_removed) — docs/04-providers-whatsapp.md
-  waRemovedAt    DateTime?
+  waRemovedAt           DateTime?
   /// quedas seguidas (zera quando a anterior foi há mais de 24h)
-  waRemovedCount Int          @default(0)
+  waRemovedCount        Int                  @default(0)
   /// reconectar antes disto pede confirmação: reconectar em cima da queda é o que agrava a restrição
   reconnectBlockedUntil DateTime?
   /// QR lido (sessão nova): base do aquecimento por hora das primeiras 72h (whatsapp/number-warmup.ts)
-  sessionStartedAt DateTime?
+  sessionStartedAt      DateTime?
   /// conectado, mas parou de receber: envia e nada volta (nem confirmação de entrega) — chaves de
   /// recebimento corrompidas na Evolution. Marcado/limpo pelo health check (whatsapp/receive-stall.ts)
-  receiveStalledAt DateTime?
+  receiveStalledAt      DateTime?
   /// reconectou agora (QR lido, sessão voltou): o WhatsApp entrega as mensagens de quando estava
   /// fora em lotes, e isso demora. O painel mostra "sincronizando" por alguns minutos (docs/04-providers-whatsapp.md#sincronização)
-  syncStartedAt  DateTime?
-  isActive       Boolean      @default(true)
+  syncStartedAt         DateTime?
+  isActive              Boolean              @default(true)
   /// Excluído pelo cliente. O registro fica (e com ele conversas, mensagens e agenda): recadastrar
   /// o MESMO telefone na MESMA conta revive este número com o histórico. `externalId` vira
   /// `removed:<id>` para liberar o instanceName/phone_number_id.
-  deletedAt      DateTime?
+  deletedAt             DateTime?
   /// quadro de horários próprio; nulo = o padrão do cliente
-  scheduleId     String?
+  scheduleId            String?
   /// empresa/unidade dona do número; nulo = sem empresa (só quem não é restrito a empresa vê)
-  companyId      String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  companyId             String?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
 
-  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  company       Company?       @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  schedule      BusinessSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
-  conversations Conversation[]
-  channelConversations Conversation[] @relation("conversationChannel")
-  messages      Message[]
-  usage         MessageUsage[]
-  metaCosts     MetaCostDaily[]
-  users         UserNumber[]
+  tenant               Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  company              Company?          @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  schedule             BusinessSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  conversations        Conversation[]
+  channelConversations Conversation[]    @relation("conversationChannel")
+  messages             Message[]
+  usage                MessageUsage[]
+  metaCosts            MetaCostDaily[]
+  users                UserNumber[]
   /// quem recebe atendimento automático deste número; vazio = todos que o enxergam (docs/distribuicao-por-numero.md)
-  receivers     NumberReceiver[]
-  campaigns     Campaign[]
-  phonebook     PhonebookEntry[]
-  groups        WhatsAppGroup[]
+  receivers            NumberReceiver[]
+  campaigns            Campaign[]
+  phonebook            PhonebookEntry[]
+  groups               WhatsAppGroup[]
 
   @@unique([provider, externalId])
   @@unique([tenantId, phone])
@@ -877,29 +878,29 @@ model WhatsAppNumber {
 // ============================================================
 
 model Contact {
-  id        String   @id @default(uuid())
-  tenantId  String
-  phone     String // E.164; grupo: o jid inteiro (`1203630...@g.us`)
-  name      String?
+  id              String            @id @default(uuid())
+  tenantId        String
+  phone           String // E.164; grupo: o jid inteiro (`1203630...@g.us`)
+  name            String?
   /// grupo do WhatsApp mostrado nas conversas (docs/grupos.md#grupos-nas-conversas): fica fora
   /// de contatos, transmissões e isenções — é a "ficha" do grupo, não de uma pessoa
-  isGroup   Boolean  @default(false)
+  isGroup         Boolean           @default(false)
   /// de onde veio o `name` — decide quem pode trocá-lo (ver docs/04-providers-whatsapp.md)
-  nameSource ContactNameSource @default(whatsapp)
+  nameSource      ContactNameSource @default(whatsapp)
   /// chave da foto de perfil no NOSSO storage (a URL da CDN do WhatsApp expira)
-  avatarUrl String?
+  avatarUrl       String?
   /// última tentativa de buscar a foto — evita uma chamada ao provider por mensagem
   avatarCheckedAt DateTime?
   // ---- ficha do cliente, preenchida pelo atendente ----
-  email     String?
+  email           String?
   /// CPF (11) ou CNPJ (14), só dígitos — usado na cobrança do Pix automático (docs/orcamentos.md#pix-automático)
-  document  String?
-  address   String?
+  document        String?
+  address         String?
   /// observações livres; a 2ª existe porque o documento de funções pediu duas
-  note1     String?
-  note2     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  note1           String?
+  note2           String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
   tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   conversations Conversation[]
@@ -910,7 +911,7 @@ model Contact {
   /// pediu para não receber ("sair", "parar"…): bloqueia campanha, fluxo, boas-vindas, lembrete e
   /// qualquer envio automático. O atendente humano continua respondendo — o contato pode voltar
   /// a escrever e precisa ser atendido (docs/envio.md#descadastro).
-  optOutAt  DateTime?
+  optOutAt    DateTime?
   /// o provider disse que este telefone não tem WhatsApp (checagem antes do 1º envio)
   waInvalidAt DateTime?
 
@@ -946,16 +947,16 @@ enum ContactNameSource {
 /// Evolution. NÃO é contato: a agenda tem milhares de pessoas e não aparece no painel. Serve
 /// para o contato já nascer com o nome da agenda quando a pessoa conversar pela primeira vez.
 model PhonebookEntry {
-  id        String   @id @default(uuid())
-  tenantId  String
-  numberId  String
+  id           String   @id @default(uuid())
+  tenantId     String
+  numberId     String
   /// telefone do contato, só dígitos (mesmo formato de contacts.phone)
-  phone     String
-  name      String
+  phone        String
+  name         String
   /// nome antes da última troca. Se a troca era o nome de perfil do WhatsApp (e não a agenda),
   /// a próxima mensagem com esse pushName volta para ele — ver `agendaParaRestaurar`
   previousName String?
-  updatedAt DateTime @updatedAt
+  updatedAt    DateTime @updatedAt
 
   number WhatsAppNumber @relation(fields: [numberId], references: [id], onDelete: Cascade)
 
@@ -1016,21 +1017,21 @@ model GlobalVariable {
 /// Motivo de encerramento (lista da empresa), separado das tags. Obrigatório ao encerrar quando
 /// há motivo ativo para o resultado escolhido. Excluir = desativar: o histórico guarda o id e o nome.
 model CloseReason {
-  id        String   @id @default(uuid())
-  tenantId  String
-  name      String
-  color     String   @default("#94a3b8")
+  id              String   @id @default(uuid())
+  tenantId        String
+  name            String
+  color           String   @default("#94a3b8")
   /// em qual resultado aparece: won | lost | both (ignorado quando `ignoreInReports`)
-  outcome   String   @default("both")
+  outcome         String   @default("both")
   /// motivo de atendimento interno (diretoria, teste, erro de envio): só aparece no encerramento
   /// "Atendimento interno" (permissão `conversations.close_internal`) e o atendimento sai dos
   /// relatórios. Ver docs/06-modelo-de-dados.md#encerramento-interno
-  ignoreInReports Boolean @default(false)
+  ignoreInReports Boolean  @default(false)
   /// exige pelo menos uma tag no atendimento (da conversa ou escolhida no encerramento)
-  requiresTag     Boolean @default(false)
-  position  Int      @default(0)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  requiresTag     Boolean  @default(false)
+  position        Int      @default(0)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
 
   tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   conversations Conversation[]
@@ -1151,19 +1152,19 @@ model SurveyResponse {
 
 /// Chave Pix da empresa: o atendente envia pelo painel do chat como cartão com "Copiar chave Pix"
 model PixKey {
-  id        String   @id @default(uuid())
-  tenantId  String
+  id         String   @id @default(uuid())
+  tenantId   String
   /// como a equipe reconhece a chave ("Pix Matriz - CNPJ")
-  title     String
+  title      String
   /// cpf | cnpj | email | phone | random (`PIX_KEY_TYPES` no shared)
-  keyType   String
-  key       String
+  keyType    String
+  key        String
   /// nome do recebedor que aparece no cartão do WhatsApp
   holderName String
-  position  Int      @default(0)
+  position   Int      @default(0)
   /// unidade dona da chave (docs/empresas.md#o-que-é-de-cada-unidade); null = todas
-  companyId String?
-  createdAt DateTime @default(now())
+  companyId  String?
+  createdAt  DateTime @default(now())
 
   tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
@@ -1210,105 +1211,105 @@ enum ConversationOrigin {
 }
 
 model Conversation {
-  id         String             @id @default(uuid())
-  tenantId   String
-  numberId   String
-  contactId  String
-  status     ConversationStatus @default(waiting)
-  assigneeId String?
+  id                   String               @id @default(uuid())
+  tenantId             String
+  numberId             String
+  contactId            String
+  status               ConversationStatus   @default(waiting)
+  assigneeId           String?
   /// departamento da conversa; nulo = sem departamento (todo mundo que opera o número vê)
-  departmentId String?
+  departmentId         String?
   /// De onde o lead veio. `ad` = anúncio (referral do provider). Base do relatório "leads por campanha".
-  origin     ConversationOrigin @default(organic)
+  origin               ConversationOrigin   @default(organic)
   /// LeadReferral (packages/shared): id/título do anúncio, ctwa_clid, url
-  originData Json?
+  originData           Json?
   /// Última mensagem recebida do contato — define a janela de 24h da Meta (enquanto a conversa
   /// nunca trocou de número; depois disso vale `channelLastInboundAt`)
-  lastInboundAt  DateTime?
+  lastInboundAt        DateTime?
   // ---- troca do número de envio (docs/troca-de-numero.md) — só API oficial ----
   /// número por onde a conversa envia agora; nulo = o da conversa (`numberId`). Nunca igual a `numberId`
   channelNumberId      String?
   /// todos os números (além do `numberId`) que já foram canal desta conversa: mensagem do
   /// contato por qualquer um deles cai AQUI, não numa conversa nova
-  channelHistory       String[]  @default([])
+  channelHistory       String[]             @default([])
   /// preenchido = a conversa já trocou de número ao menos uma vez; a janela de 24h passa a vir
   /// de `channelLastInboundAt` (a janela da Meta é por número)
   channelChangedAt     DateTime?
   /// última mensagem do contato pelo número de envio atual
   channelLastInboundAt DateTime?
-  lastMessageAt  DateTime?
+  lastMessageAt        DateTime?
   /// Desde quando o contato espera resposta: marcado na mensagem recebida, limpo quando a
   /// equipe responde. Guarda o momento da PRIMEIRA mensagem sem resposta — se a pessoa manda
   /// cinco seguidas, a espera dela começou na primeira, não na última.
   /// Coluna própria porque "quem está esperando há mais tempo" precisa ser ordenável no banco,
   /// e comparar `lastInboundAt` com `lastMessageAt` é comparação entre colunas: dá para ler,
   /// não dá para ordenar nem filtrar.
-  awaitingSince  DateTime?
+  awaitingSince        DateTime?
   /// Última resposta mandada pelo CELULAR (fora do painel) enquanto a conversa estava sem dono.
   /// O celular não diz quem escreveu: a conversa vai para Aguardando com o selo "Respondida pelo
   /// celular" para alguém assumir. Limpa quando o contato volta a escrever ou o status muda.
-  deviceReplyAt  DateTime?
-  lastMessagePreview String?
+  deviceReplyAt        DateTime?
+  lastMessagePreview   String?
   /// Direção da última mensagem da prévia (`out` = a equipe, o robô ou o celular respondeu por último).
   /// Eventos de sistema (entrou/saiu do grupo) não mexem. Nulo = conversa anterior ao campo.
   lastMessageDirection MessageDirection?
-  unreadCount    Int       @default(0)
-  closedAt       DateTime?
+  unreadCount          Int                  @default(0)
+  closedAt             DateTime?
   // ---- resultado do atendimento (registrado ao encerrar) ----
-  outcome        ConversationOutcome @default(none)
+  outcome              ConversationOutcome  @default(none)
   /// valor da venda quando `won`
-  outcomeValue   Decimal?  @db.Decimal(12, 2)
+  outcomeValue         Decimal?             @db.Decimal(12, 2)
   /// nomes das tags escolhidas no encerramento (texto congelado, para exibição)
-  outcomeReason  String?
-  outcomeAt      DateTime?
-  outcomeById    String?
+  outcomeReason        String?
+  outcomeAt            DateTime?
+  outcomeById          String?
   // ---- último encerramento: sobrevive à reabertura (mostrado no topo da conversa, na aba
   // Encerrado e usado como filtro em todas as abas — docs/06-modelo-de-dados.md) ----
-  lastClosedAt      DateTime?
-  lastCloseOutcome  ConversationOutcome?
-  lastCloseReasonId String?
-  lastCloseReason   CloseReason? @relation(fields: [lastCloseReasonId], references: [id], onDelete: SetNull)
+  lastClosedAt         DateTime?
+  lastCloseOutcome     ConversationOutcome?
+  lastCloseReasonId    String?
+  lastCloseReason      CloseReason?         @relation(fields: [lastCloseReasonId], references: [id], onDelete: SetNull)
   // ---- cache do resumo por IA ----
   /// Último resumo gerado. Vale enquanto `summaryLastMessageId` for a última mensagem da
   /// conversa — pedir de novo sem mensagem nova devolve isto sem chamar (nem cobrar) a IA.
   summaryCache         String?
   summaryLastMessageId String?
   summaryUpdatedAt     DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
 
-  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  number   WhatsAppNumber    @relation(fields: [numberId], references: [id], onDelete: Cascade)
-  channelNumber WhatsAppNumber? @relation("conversationChannel", fields: [channelNumberId], references: [id], onDelete: SetNull)
-  contact  Contact           @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  assignee User?             @relation("assignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  department Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  messages Message[]
-  tags     ConversationTag[]
-  flowRuns FlowRun[]
-  events   ConversationEvent[]
-  sales    Sale[]
+  tenant            Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  number            WhatsAppNumber           @relation(fields: [numberId], references: [id], onDelete: Cascade)
+  channelNumber     WhatsAppNumber?          @relation("conversationChannel", fields: [channelNumberId], references: [id], onDelete: SetNull)
+  contact           Contact                  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  assignee          User?                    @relation("assignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  department        Department?              @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  messages          Message[]
+  tags              ConversationTag[]
+  flowRuns          FlowRun[]
+  events            ConversationEvent[]
+  sales             Sale[]
   /// IA de vendas (docs/ia-vendas.md): classificação atual e conferências do "comprou"
-  salesSignal ConversationSalesSignal?
-  saleChecks  SaleCheck[]
+  salesSignal       ConversationSalesSignal?
+  saleChecks        SaleCheck[]
   /// execução de fluxo ativa (para marcar "em automação" na lista)
-  activeFlowRunId String?
+  activeFlowRunId   String?
   // ---- robô pausado SÓ nesta conversa (docs/fluxos.md → Pausar o robô) ----
   /// preenchido = pausado: mensagens não iniciam nem avançam fluxos e jobs do fluxo não disparam
-  botPausedAt    DateTime?
-  botPausedById  String?
+  botPausedAt       DateTime?
+  botPausedById     String?
   /// fim automático da pausa; nulo com `botPausedAt` preenchido = até retomar manualmente
-  botPausedUntil DateTime?
-  botPausedBy    User?     @relation("botPausedBy", fields: [botPausedById], references: [id], onDelete: SetNull)
+  botPausedUntil    DateTime?
+  botPausedBy       User?                    @relation("botPausedBy", fields: [botPausedById], references: [id], onDelete: SetNull)
   /// período da faixa de horário cuja resposta já foi enviada (`<faixa>@<início>`, ver docs/horarios.md):
   /// a resposta de Fechado/faixa especial sai uma vez por conversa a cada período
   scheduleNoticeKey String?
   /// Contato na lista de isentos (docs/contatos-isentos.md): chat livre, sem ticket. Não entra na
   /// fila, não reabre atendimento, não aciona automação e fica fora de todos os relatórios.
-  ticketExempt      Boolean   @default(false)
+  ticketExempt      Boolean                  @default(false)
   /// Conversa livre de número no modo `free_reported`: continua `ticketExempt` (sem fila, sem dono,
   /// sem encerramento), mas volta a contar no volume e nas mensagens dos relatórios
-  freeReported      Boolean   @default(false)
+  freeReported      Boolean                  @default(false)
 
   /// UMA conversa por contato em cada número. O que começa e termina é o atendimento
   /// (ver `conversation_events`); a conversa é a linha do tempo com a pessoa, como no WhatsApp.
@@ -1316,6 +1317,10 @@ model Conversation {
   budgets           Budget[]
   secureMedia       SecureMedia[]
   surveyResponses   SurveyResponse[]
+  aiUsage           AiUsage[]
+  tickets           Ticket[]
+  reviews           AttendanceReview[]
+
   @@unique([numberId, contactId])
   /// um número é canal de no máximo UMA conversa do contato (nulo não conta)
   @@unique([contactId, channelNumberId])
@@ -1333,11 +1338,7 @@ model Conversation {
   /// busca por atendente (capacidade, "minhas conversas", fim de turno) e por contato sem número: sem estes, varredura da tabela inteira (docs/escalabilidade.md)
   @@index([assigneeId, status])
   @@index([contactId])
-  aiUsage   AiUsage[]
-
   @@map("conversations")
-  tickets           Ticket[]
-  reviews           AttendanceReview[]
 }
 
 enum MessageDirection {
@@ -1413,39 +1414,39 @@ enum ConversationEventType {
 /// copiado no evento de propósito: mesmo que a conversa reabra e perca o dela, o número do
 /// mês que já fechou não pode mudar depois.
 model ConversationEvent {
-  id             String                @id @default(uuid())
-  tenantId       String
-  conversationId String
-  type           ConversationEventType
+  id              String                @id @default(uuid())
+  tenantId        String
+  conversationId  String
+  type            ConversationEventType
   /// quem fez. Nulo = sistema (fluxo, automação, encerramento por inatividade)
-  actorId        String?
+  actorId         String?
   /// em transferência, quem recebeu
-  targetId       String?
-  fromStatus     ConversationStatus?
-  toStatus       ConversationStatus?
+  targetId        String?
+  fromStatus      ConversationStatus?
+  toStatus        ConversationStatus?
   /// desfecho no encerramento, congelado neste evento
-  outcome        ConversationOutcome?
-  outcomeValue   Decimal?              @db.Decimal(12, 2)
+  outcome         ConversationOutcome?
+  outcomeValue    Decimal?              @db.Decimal(12, 2)
   /// tags escolhidas no encerramento (nomes, congelados), ou nota do sistema ("encerrado em massa")
-  reason         String?
+  reason          String?
   /// tags escolhidas no encerramento (opcionais). Ficam aqui além de na conversa: o relatório
   /// "por tag" do mês fechado não pode mudar se alguém tirar a tag da conversa depois
-  tagIds         String[]              @default([])
+  tagIds          String[]              @default([])
   /// motivo do encerramento (lista `close_reasons`); o nome também fica em `reason` (texto congelado)
-  closeReasonId  String?
+  closeReasonId   String?
   /// observação livre do encerramento com resultado `lost` (nome da empresa: lostLabel; o contato não vê) — docs/06-modelo-de-dados.md#encerramento
-  closeNote      String?
+  closeNote       String?
   /// etapa do Kanban (tag principal) em que o atendimento estava ao encerrar
-  stageTagId     String?
+  stageTagId      String?
   /// TODAS as tags da conversa no encerramento (transitórias: saem da conversa ao encerrar e ficam aqui)
-  tagSnapshot    String[]              @default([])
+  tagSnapshot     String[]              @default([])
   /// encerramento interno: o atendimento (início, TMR, encerramento, conversão) sai dos relatórios.
   /// Congelado aqui — mudar o motivo depois não reescreve o mês que já fechou
-  ignoreInReports Boolean              @default(false)
+  ignoreInReports Boolean               @default(false)
   /// encerramento com resultado feito por um fluxo: nome do fluxo (congelado). O ator é o dono da
   /// conversa, que leva o crédito no ranking e nas metas; nulo = feito por uma pessoa ou sem resultado
-  viaFlow        String?
-  createdAt      DateTime              @default(now())
+  viaFlow         String?
+  createdAt       DateTime              @default(now())
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -1463,18 +1464,18 @@ model ConversationEvent {
 /// contato ficam copiados: excluir o usuário ou renomear o contato não apaga o rastro.
 /// `action`: `conversation.closed_internal` (docs/06-modelo-de-dados.md#encerramento-interno)
 model AuditLog {
-  id         String   @id @default(uuid())
-  tenantId   String
-  action     String
-  actorId    String?
-  actorName  String?
-  entityType String
-  entityId   String
-  contactId  String?
+  id          String   @id @default(uuid())
+  tenantId    String
+  action      String
+  actorId     String?
+  actorName   String?
+  entityType  String
+  entityId    String
+  contactId   String?
   contactName String?
   /// detalhes da ação (motivo, em massa…)
-  data       Json?
-  createdAt  DateTime @default(now())
+  data        Json?
+  createdAt   DateTime @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -1488,22 +1489,22 @@ model AuditLog {
 /// `ConversationEvent`: reabrir a conversa limpa o desfecho dela, mas a venda do mês que já
 /// fechou continua contando. É a base de conversão, ticket médio e faturamento por atendente.
 model Sale {
-  id             String   @id @default(uuid())
+  id             String    @id @default(uuid())
   tenantId       String
   conversationId String
   contactId      String
   /// atendente que encerrou. Nulo = super_admin/sistema
   userId         String?
-  amount         Decimal  @db.Decimal(12, 2)
+  amount         Decimal   @db.Decimal(12, 2)
   /// o que foi comprado: texto livre, ou o resumo dos itens quando a venda veio em lista
   products       String?
   /// itens da venda `[{ description, value }]`; nulo = encerrada no modo texto livre.
   /// `amount` é sempre a soma deles — é o que os relatórios leem
   items          Json?
   notes          String?
-  closedAt       DateTime @default(now())
+  closedAt       DateTime  @default(now())
   /// venda que nasceu do pagamento de um orçamento (Pix automático ou marcado como pago)
-  budgetId       String?  @unique
+  budgetId       String?   @unique
   /// estornada: sai do faturamento, do ticket e da meta (a linha fica, para auditoria)
   refundedAt     DateTime?
 
@@ -1519,71 +1520,71 @@ model Sale {
 }
 
 model Message {
-  id             String           @id @default(uuid())
-  conversationId String
+  id                 String           @id @default(uuid())
+  conversationId     String
   /// Número por onde a mensagem entrou/saiu. O worker envia por ESTE número, não pelo da
   /// conversa no momento do envio — o que foi validado na tela é o que sai. Null = nota interna
   /// ou mensagem anterior a esta coluna (o worker cai no número da conversa).
-  numberId       String?
-  direction      MessageDirection
-  type           MessageType
-  status         MessageStatus    @default(pending)
-  text           String?
-  mediaUrl       String?
-  mediaMime      String?
-  mediaName      String?
+  numberId           String?
+  direction          MessageDirection
+  type               MessageType
+  status             MessageStatus    @default(pending)
+  text               String?
+  mediaUrl           String?
+  mediaMime          String?
+  mediaName          String?
   /// id no provider — usado para idempotência do webhook e status updates. Único POR NÚMERO:
   /// quando um número nosso fala com outro (mesma conta ou outra), o WhatsApp usa o mesmo id na
   /// saída de um e na entrada do outro — as duas linhas existem
-  externalId     String?
+  externalId         String?
   /// id no provider da mensagem citada (pode apontar para algo que não temos)
-  quotedId       String?
+  quotedId           String?
   /// FK local da mensagem citada, quando ela está no nosso banco
-  quotedMessageId String?
+  quotedMessageId    String?
   /// Texto do que foi citado, quando a mensagem citada não está no nosso banco.
   /// O caso que obriga isto a existir é a resposta a **status**: o story some em 24h e não é
   /// mensagem da conversa — sem guardar aqui, sobraria "quero esse" sem ninguém saber o quê.
-  quotedPreview  String?
+  quotedPreview      String?
   /// a citação era um status/story, não uma mensagem da conversa
-  quotedFromStatus Boolean @default(false)
+  quotedFromStatus   Boolean          @default(false)
   /// Foto/vídeo do status respondido, no NOSSO storage (chave). Mesmo motivo do `quotedPreview`:
   /// o story some em 24h. Baixado pelo worker; sem a mídia inteira, fica a miniatura que veio no payload
-  quotedMediaUrl  String?
-  quotedMediaMime String?
+  quotedMediaUrl     String?
+  quotedMediaMime    String?
   /// Reações (emoji) recebidas: `MessageReaction[]`. Reação não vira mensagem — só marca esta.
-  reactions      Json?
+  reactions          Json?
   /// Estrutura que não cabe em text/media (`MessageContent` do shared): botões, lista,
   /// localização, contatos. O corpo continua em `text`.
-  content        Json?
+  content            Json?
   /// Encaminhada: pelo contato (o provider avisa) ou pelo atendente ("Encaminhar" no painel)
-  forwarded      Boolean          @default(false)
+  forwarded          Boolean          @default(false)
   /// Quantas vezes já foi encaminhada (≥ 5 = "encaminhada com frequência"), quando o provider informa
-  forwardingScore Int?
+  forwardingScore    Int?
   /// atendente que enviou (null = inbound)
-  authorId       String?
+  authorId           String?
   /// Nome do autor gravado no momento (só em nota interna): a nota continua assinada mesmo
   /// depois que o usuário é removido (`authorId` vira null pelo SetNull)
-  authorName     String?
+  authorName         String?
   /// Recebida num GRUPO: quem escreveu (pushName) e o telefone dele — a conversa é do grupo,
   /// então sem isto ninguém saberia de quem é cada mensagem (docs/grupos.md#grupos-nas-conversas)
-  senderName     String?
-  senderPhone    String?
+  senderName         String?
+  senderPhone        String?
   /// grupo: a mensagem menciona o número da conversa com @ (docs/grupos.md#menções) — botão "@" do chat
-  mentionsMe     Boolean  @default(false)
+  mentionsMe         Boolean          @default(false)
   /// Nota interna (cadeado): só a equipe vê, nunca vai ao WhatsApp nem conta no uso
-  internal       Boolean          @default(false)
+  internal           Boolean          @default(false)
   /// Veio do histórico guardado no provider, anterior à conversa existir no painel
   /// (docs/historico-de-mensagens.md). Não é tráfego: fora do uso e das métricas de atendimento.
-  imported       Boolean          @default(false)
-  error          String?
-  raw            Json?
+  imported           Boolean          @default(false)
+  error              String?
+  raw                Json?
   /// Ordem na fila de envio (docs/envio.md): numa conversa só sai a mensagem pendente de menor
   /// `queueSeq`. "Tentar novamente" passa para a frente das pendentes da conversa (requeueSeq).
-  queueSeq       BigInt           @default(autoincrement())
+  queueSeq           BigInt           @default(autoincrement())
   /// quando entrou (ou voltou) na fila de envio — base do prazo de expiração
-  queuedAt       DateTime         @default(now())
+  queuedAt           DateTime         @default(now())
   /// chave de idempotência do envio (clique duplo, reenvio do front, retry do job): repetida = mesma mensagem
-  idempotencyKey String?
+  idempotencyKey     String?
   // ---- apagada (docs/apagar-mensagens.md) ----
   /// Preenchido = apagada. A linha NUNCA sai do banco (é o ledger de uso e o registro de
   /// auditoria): o conteúdo original continua aqui, `present()` o esconde de todo mundo e só
@@ -1593,21 +1594,21 @@ model Message {
   deletedById        String?
   deletedByName      String?
   /// true = o provider apagou também no celular do contato ("apagar para todos")
-  deletedForEveryone Boolean   @default(false)
+  deletedForEveryone Boolean          @default(false)
   /// texto editado depois do envio (pelo atendente no painel ou no celular); o anterior fica no evento `message_edited`
   editedAt           DateTime?
   /// Áudio transcrito a pedido do atendente (botão "Transcrever", docs/transcricao-de-audio.md).
   /// null = nunca pedido; '' = transcrito sem fala reconhecida (não cobra de novo)
   transcript         String?
-  createdAt      DateTime         @default(now())
+  createdAt          DateTime         @default(now())
 
-  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  author       User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  number       WhatsAppNumber? @relation(fields: [numberId], references: [id], onDelete: SetNull)
-  usage        MessageUsage?
+  conversation  Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author        User?           @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  number        WhatsAppNumber? @relation(fields: [numberId], references: [id], onDelete: SetNull)
+  usage         MessageUsage?
   /// Apagar a citada não pode apagar as respostas a ela — por isso SetNull.
-  quotedMessage Message?    @relation("MessageQuote", fields: [quotedMessageId], references: [id], onDelete: SetNull)
-  quotes        Message[]   @relation("MessageQuote")
+  quotedMessage Message?        @relation("MessageQuote", fields: [quotedMessageId], references: [id], onDelete: SetNull)
+  quotes        Message[]       @relation("MessageQuote")
   noteReceipts  NoteReceipt[]
 
   @@unique([numberId, externalId])
@@ -1632,22 +1633,22 @@ enum TagKind {
 }
 
 model Tag {
-  id        String   @id @default(uuid())
-  tenantId  String
-  name      String
-  color     String   @default("#6366f1")
+  id         String   @id @default(uuid())
+  tenantId   String
+  name       String
+  color      String   @default("#6366f1")
   /// só `transition` vai no atendimento (caixa "Conversa", Kanban, encerramento); só `permanent`
   /// vai no contato (📌). Vínculos antigos do outro tipo são mantidos, só não se criam novos.
-  kind      TagKind  @default(transition)
+  kind       TagKind  @default(transition)
   /// vira coluna no Kanban (tag principal do atendimento = etapa do funil)
-  isKanban  Boolean  @default(true)
+  isKanban   Boolean  @default(true)
   /// ordem da coluna no Kanban
-  position  Int      @default(0)
+  position   Int      @default(0)
   /// aparece para escolha ao encerrar como "Comprou"
-  showOnWon  Boolean @default(false)
+  showOnWon  Boolean  @default(false)
   /// aparece para escolha ao encerrar como "Não comprou" (os antigos motivos de perda)
-  showOnLost Boolean @default(false)
-  createdAt DateTime @default(now())
+  showOnLost Boolean  @default(false)
+  createdAt  DateTime @default(now())
 
   tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   conversations ConversationTag[]
@@ -1718,23 +1719,23 @@ model QuickReplyFolder {
 }
 
 model QuickReply {
-  id       String  @id @default(uuid())
-  folderId String
-  title    String
+  id        String  @id @default(uuid())
+  folderId  String
+  title     String
   /// suporta variáveis: {{contact.name}}, {{agent.name}}. Com mídia, vira a legenda.
-  body     String
+  body      String
   // ---- anexo opcional (áudio gravado, foto, catálogo em PDF…) ----
   /// chave no storage; a URL assinada é gerada na hora de usar
   mediaKey  String?
   mediaType String?
   mediaName String?
   mediaMime String?
-  position Int     @default(0)
+  position  Int     @default(0)
   /// campos para preencher na hora do envio (`ReplyField[]` de @atendo/shared); vazio/null = resposta comum.
   /// docs/respostas-rapidas.md#campos-para-preencher
-  fields   Json?
+  fields    Json?
   /// pede foto/arquivo na hora do envio (no lugar de um anexo fixo)
-  askMedia Boolean @default(false)
+  askMedia  Boolean @default(false)
 
   folder QuickReplyFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
   uses   QuickReplyUse[]
@@ -1775,31 +1776,31 @@ model QuickReplyUse {
 // ============================================================
 
 model Flow {
-  id          String   @id @default(uuid())
-  tenantId    String
-  name        String
-  description String?
-  isActive    Boolean  @default(true)
+  id            String   @id @default(uuid())
+  tenantId      String
+  name          String
+  description   String?
+  isActive      Boolean  @default(true)
   /// controle de concorrência (optimistic locking): toda escrita incrementa; o editor salva
   /// mandando a versão que carregou e recebe 409 se outra pessoa ou o sistema salvou antes
-  version     Int      @default(1)
+  version       Int      @default(1)
   /// aparece como atalho na aba Fluxos do chat. Fluxo que roda sozinho (nova conversa,
   /// palavra-chave) não precisa estar lá — vira ruído para quem atende.
-  showInChat  Boolean  @default(true)
+  showInChat    Boolean  @default(true)
   /// aparece na lista de fluxos do modal de encerramento (docs/fluxos.md#fluxos-de-encerramento).
   /// O fluxo padrão de encerramento (`onCloseFlowId`/`wonFlowId`/`lostFlowId`) aparece sempre.
-  showOnClosing Boolean @default(false)
+  showOnClosing Boolean  @default(false)
   /// ordem na lista de Fluxos (e nos atalhos do chat), definida arrastando
-  position    Int      @default(0)
+  position      Int      @default(0)
   /// FlowTrigger (packages/shared)
-  trigger     Json
+  trigger       Json
   /// FlowDefinition (packages/shared): nós + arestas
-  definition  Json
+  definition    Json
   /// Unidade dona do fluxo (docs/empresas.md#o-que-é-de-cada-unidade): na conversa só aparecem os
   /// fluxos da unidade do número + os gerais (null), e não inicia em conversa de outra unidade.
-  companyId   String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  companyId     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   tenant  Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   company Company?  @relation(fields: [companyId], references: [id], onDelete: SetNull)
@@ -1822,22 +1823,22 @@ enum FlowRunStatus {
 
 /// Uma execução de fluxo numa conversa. No máximo uma ativa (running/waiting) por conversa.
 model FlowRun {
-  id             String        @id @default(uuid())
+  id             String         @id @default(uuid())
   tenantId       String
   flowId         String
   conversationId String
-  status         FlowRunStatus @default(running)
+  status         FlowRunStatus  @default(running)
   currentNodeId  String?
   /// variáveis coletadas (Perguntar) e contexto
-  vars           Json          @default("{}")
+  vars           Json           @default("{}")
   /// tentativas inválidas no nó atual (menu/pergunta)
-  retries        Int           @default(0)
+  retries        Int            @default(0)
   waitUntil      DateTime?
   /// status antes da pausa (running/waiting): "continuar" volta exatamente para ele
   pausedFrom     FlowRunStatus?
   startedById    String?
   error          String?
-  startedAt      DateTime      @default(now())
+  startedAt      DateTime       @default(now())
   endedAt        DateTime?
 
   flow         Flow         @relation(fields: [flowId], references: [id], onDelete: Cascade)
@@ -1854,22 +1855,22 @@ model FlowRun {
 
 /// Preferências de agenda do tenant (uma linha por tenant, criada sob demanda)
 model SchedulingSettings {
-  tenantId String @id
+  tenantId              String  @id
   /// granularidade dos horários oferecidos (min)
-  slotMinutes Int @default(30)
+  slotMinutes           Int     @default(30)
   /// lembretes ao cliente, em minutos antes (ex.: [1440, 60] = véspera e 1 h antes)
-  clientReminderMinutes Json @default("[1440, 60]")
+  clientReminderMinutes Json    @default("[1440, 60]")
   /// aviso ao profissional, minutos antes
-  proReminderMinutes Int @default(15)
+  proReminderMinutes    Int     @default(15)
   /// número do WhatsApp que envia lembretes (null = primeiro conectado)
-  numberId String?
+  numberId              String?
   /// quantos dias à frente o robô oferece horários
-  daysAhead Int @default(7)
+  daysAhead             Int     @default(7)
   /// template aprovado (Meta) para lembrete fora da janela de 24h:
   /// `{ name, language, header?: {"1": "…"}, body?: {"1": "{{contact.first_name}}", "2": "{{data}}"} }`.
   /// Identificado por nome + idioma (é como a Cloud API envia). Null = sem template: lembrete
   /// em número oficial para quem não escreveu nas últimas 24h é recusado (fica no log)
-  reminderTemplate Json?
+  reminderTemplate      Json?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -1878,15 +1879,15 @@ model SchedulingSettings {
 
 /// Profissional que atende (barbeiro). Recebe o aviso do próximo cliente no WhatsApp dele.
 model Professional {
-  id       String  @id @default(uuid())
-  tenantId String
-  name     String
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String
   /// WhatsApp do profissional (E.164), para o aviso "próximo cliente"
-  phone    String?
+  phone     String?
   /// usuário do Atendo correspondente (opcional)
-  userId   String?
-  color    String  @default("#2f5bea")
-  isActive Boolean @default(true)
+  userId    String?
+  color     String   @default("#2f5bea")
+  isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
   tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1943,25 +1944,25 @@ enum AppointmentSource {
 }
 
 model Appointment {
-  id             String            @id @default(uuid())
-  tenantId       String
-  professionalId String
-  serviceId      String
-  contactId      String
-  conversationId String?
-  startAt        DateTime
-  endAt          DateTime
-  status         AppointmentStatus @default(scheduled)
-  source         AppointmentSource @default(panel)
-  notes          String?
+  id                  String            @id @default(uuid())
+  tenantId            String
+  professionalId      String
+  serviceId           String
+  contactId           String
+  conversationId      String?
+  startAt             DateTime
+  endAt               DateTime
+  status              AppointmentStatus @default(scheduled)
+  source              AppointmentSource @default(panel)
+  notes               String?
   /// lembretes já enviados (minutos-antes que já dispararam), ex.: [1440]
-  clientRemindersSent Json      @default("[]")
+  clientRemindersSent Json              @default("[]")
   proReminderSentAt   DateTime?
   /// cliente respondeu "2 – remarcar" ao lembrete
-  rescheduleRequested Boolean   @default(false)
-  createdById    String?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  rescheduleRequested Boolean           @default(false)
+  createdById         String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
@@ -1993,41 +1994,41 @@ enum BillingCycle {
 }
 
 model Plan {
-  id           String       @id @default(uuid())
-  name         String       @unique
+  id                       String       @id @default(uuid())
+  name                     String       @unique
   /// Mensalidade. Em plano anual é o EQUIVALENTE mensal (priceYear / 12) — é o que MRR,
   /// margem e reajuste comparam, para não misturar anual com mensal nas contas.
-  priceMonth   Decimal      @db.Decimal(10, 2)
+  priceMonth               Decimal      @db.Decimal(10, 2)
   /// Valor cobrado por ano quando `billingCycle = yearly` (vira o price anual no Stripe).
-  priceYear    Decimal?     @db.Decimal(10, 2)
+  priceYear                Decimal?     @db.Decimal(10, 2)
   /// Plano 100% gratuito: sem gateway, sem fatura, assinatura nasce `active`.
   /// Sempre igual a `billingCycle = free` (a API mantém os dois em sincronia).
-  isFree       Boolean      @default(false)
-  billingCycle BillingCycle @default(monthly)
+  isFree                   Boolean      @default(false)
+  billingCycle             BillingCycle @default(monthly)
   /// Dias de gratuidade (período de teste). Null em plano gratuito = gratuito permanente.
-  durationDays Int?
+  durationDays             Int?
   /// Quanto custa SERVIR um cliente deste plano por mês (suporte, infra rateada, licenças).
   /// É estimativa do dono, não medição: o custo medido por mensagem vem do ledger e o de
   /// linha vem de `whatsapp_numbers.infraCostMonth`. Sem este campo a margem por plano não
   /// existe, porque custo por mensagem só aparece depois que o cliente começa a usar.
-  costMonth    Decimal      @default(0) @db.Decimal(10, 2)
-  billingModel BillingModel @default(fixed)
+  costMonth                Decimal      @default(0) @db.Decimal(10, 2)
+  billingModel             BillingModel @default(fixed)
   /// PlanLimits (packages/shared) — jsonb para criar planos sem migration
-  limits       Json
+  limits                   Json
   /// Price recorrente no Stripe (price_…). Criado por `pnpm stripe:sync`.
-  stripePriceId String?     @unique
+  stripePriceId            String?      @unique
   /// Quando o preço atual passa a valer TAMBÉM para quem já assina.
   /// Null = só vale para novas assinaturas (o cliente antigo fica congelado no preço dele).
   /// É o que impede um cliente de dez anos continuar pagando o preço de dez anos atrás.
   priceAppliesToExistingAt DateTime?
-  isActive     Boolean      @default(true)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  isActive                 Boolean      @default(true)
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
 
-  subscriptions Subscription[]
+  subscriptions        Subscription[]
   companySubscriptions CompanySubscription[]
-  overrides     PlanOverride[]
-  discountGrants DiscountGrant[]
+  overrides            PlanOverride[]
+  discountGrants       DiscountGrant[]
 
   @@map("plans")
 }
@@ -2062,23 +2063,23 @@ model Subscription {
   currentPeriodStart DateTime
   currentPeriodEnd   DateTime
   /// id da assinatura no gateway (`sub_…` no Stripe, `sub_…` no Asaas) — qual deles diz `gateway`
-  externalId         String?   @unique
+  externalId         String?            @unique
   /// gateway dono do `externalId`; null = sem assinatura online (atribuída pelo dono)
   gateway            BillingGateway?
   /// Preço contratado POR ESTE cliente. Pode ser mais antigo que o do plano: no Stripe o
   /// preço de quem já assina não muda sozinho, e exibir o preço do catálogo mostraria um
   /// valor que não é o que ele paga.
-  priceMonth         Decimal?  @db.Decimal(10, 2)
+  priceMonth         Decimal?           @db.Decimal(10, 2)
   /// Quantas unidades a assinatura cobra: 1, ou as empresas ativas que herdam a assinatura
   /// quando `tenants.billingType = CONSOLIDATED_GROUP`. Valor do ciclo = priceMonth × units.
-  units              Int       @default(1)
+  units              Int                @default(1)
   /// avisa que o cliente pediu cancelamento ao fim do período
-  cancelAtPeriodEnd  Boolean   @default(false)
+  cancelAtPeriodEnd  Boolean            @default(false)
   graceUntil         DateTime?
   canceledAt         DateTime?
   /// cobrança de ativação (instalação + 1ª mensalidade) em aberto: configura tudo, mas não envia
   /// até pagar (docs/05-planos-e-cobranca.md#cobrança-de-ativação)
-  awaitingActivation Boolean   @default(false)
+  awaitingActivation Boolean            @default(false)
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
@@ -2092,27 +2093,27 @@ model Subscription {
 /// instalação, 1ª mensalidade e o que mais o dono lançar, num Pix avulso no Asaas da plataforma.
 /// Paga → conta ativa e a mensalidade recorrente por Pix nasce no Asaas.
 model ActivationCharge {
-  id          String    @id @default(uuid())
-  tenantId    String
+  id              String    @id @default(uuid())
+  tenantId        String
   /// `{ description, value }[]` — congelado na emissão
-  items       Json
-  discount    Decimal   @default(0) @db.Decimal(12, 2)
-  totalValue  Decimal   @db.Decimal(12, 2)
+  items           Json
+  discount        Decimal   @default(0) @db.Decimal(12, 2)
+  totalValue      Decimal   @db.Decimal(12, 2)
   /// quanto dos itens é a 1ª mensalidade (a recorrente começa um ciclo depois do pagamento)
-  firstMonthValue Decimal @default(0) @db.Decimal(12, 2)
-  dueDate     DateTime
+  firstMonthValue Decimal   @default(0) @db.Decimal(12, 2)
+  dueDate         DateTime
   /// pending | paid | canceled
-  status      String    @default("pending")
+  status          String    @default("pending")
   /// cobrança no Asaas (`pay_…`); o webhook acha a ativação por ela
-  externalId  String?   @unique
-  invoiceUrl  String?
-  paidAt      DateTime?
+  externalId      String?   @unique
+  invoiceUrl      String?
+  paidAt          DateTime?
   /// asaas (webhook/consulta) | manual (dono marcou: pagou por fora)
-  paidVia     String?
-  canceledAt  DateTime?
-  createdById String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  paidVia         String?
+  canceledAt      DateTime?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -2125,24 +2126,24 @@ model ActivationCharge {
 /// `planId` em que foi feita — trocar de plano desliga a personalização (os números negociados
 /// eram para aquele plano). `expiresAt` null = vale enquanto durar a assinatura nesse plano.
 model PlanOverride {
-  id         String    @id @default(uuid())
-  tenantId   String    @unique
+  id          String    @id @default(uuid())
+  tenantId    String    @unique
   /// plano base que esta personalização ajusta
-  planId     String
+  planId      String
   /// mensalidade negociada (equivalente mensal em plano anual). Null = segue o preço do plano
-  priceMonth Decimal?  @db.Decimal(10, 2)
+  priceMonth  Decimal?  @db.Decimal(10, 2)
   /// PlanLimitsOverride (packages/shared): só as chaves presentes sobrescrevem; `null` = ilimitado
-  limits     Json      @default("{}")
+  limits      Json      @default("{}")
   /// fim da vigência (exclusivo). Null = sem data
-  expiresAt  DateTime?
+  expiresAt   DateTime?
   /// quando o job diário devolveu o valor do plano à assinatura, depois de `expiresAt`
-  endedAt    DateTime?
+  endedAt     DateTime?
   /// motivo/acordo — só o dono vê
-  notes      String?
+  notes       String?
   /// nasceu de uma promoção (quem já aproveitou não aproveita de novo); null = negociada à mão
   promotionId String?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   plan      Plan       @relation(fields: [planId], references: [id], onDelete: Cascade)
@@ -2313,7 +2314,7 @@ model AiAgent {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   docs   AiKnowledgeDoc[]
 
   @@index([tenantId])
@@ -2497,24 +2498,24 @@ model ConversationUsage {
   /// início da janela de 24h
   startedAt DateTime @default(now())
 
-  @@index([tenantId, startedAt])
   @@unique([numberId, contactId, startedAt])
+  @@index([tenantId, startedAt])
   @@map("conversation_usage")
 }
 
 /// Agregado mensal reconciliado a partir do ledger (Redis é só cache disto).
 model UsageCounter {
-  id             String   @id @default(uuid())
-  tenantId       String
-  period         String // YYYY-MM
-  messagesSent   Int      @default(0)
-  messagesIn     Int      @default(0)
-  templatesSent  Int      @default(0)
+  id            String   @id @default(uuid())
+  tenantId      String
+  period        String // YYYY-MM
+  messagesSent  Int      @default(0)
+  messagesIn    Int      @default(0)
+  templatesSent Int      @default(0)
   /// janelas de 24h com contatos distintos — a outra unidade cobrável
-  conversations  Int      @default(0)
-  providerCost   Decimal  @default(0) @db.Decimal(12, 5)
-  overageAmount  Decimal  @default(0) @db.Decimal(12, 2)
-  reconciledAt   DateTime @default(now())
+  conversations Int      @default(0)
+  providerCost  Decimal  @default(0) @db.Decimal(12, 5)
+  overageAmount Decimal  @default(0) @db.Decimal(12, 2)
+  reconciledAt  DateTime @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -2570,28 +2571,28 @@ enum InvoiceStatus {
 }
 
 model Invoice {
-  id            String        @id @default(uuid())
-  tenantId      String
-  period        String
-  baseAmount    Decimal       @db.Decimal(12, 2)
-  overageAmount Decimal       @default(0) @db.Decimal(12, 2)
-  totalAmount   Decimal       @db.Decimal(12, 2)
-  currency      String        @default("BRL")
-  status        InvoiceStatus @default(draft)
+  id             String        @id @default(uuid())
+  tenantId       String
+  period         String
+  baseAmount     Decimal       @db.Decimal(12, 2)
+  overageAmount  Decimal       @default(0) @db.Decimal(12, 2)
+  totalAmount    Decimal       @db.Decimal(12, 2)
+  currency       String        @default("BRL")
+  status         InvoiceStatus @default(draft)
   /// id da Invoice no Stripe (in_…)
-  externalId    String?       @unique
+  externalId     String?       @unique
   /// link da fatura hospedada no Stripe (para o cliente pagar/baixar)
-  hostedUrl     String?
-  dueAt         DateTime?
-  paidAt        DateTime?
+  hostedUrl      String?
+  dueAt          DateTime?
+  paidAt         DateTime?
   /// lembretes da mensalidade (e-mail com o Pix + aviso no painel) já enviados: "vence em breve"
   /// e "vence hoje" — um de cada por cobrança (docs/05-planos-e-cobranca.md#lembretes-da-mensalidade)
   remindedSoonAt DateTime?
   remindedDueAt  DateTime?
   /// Cobrança consolidada do painel de vencimentos: o que ela quita (grupo e/ou empresas),
   /// congelado na emissão. Formato `ConsolidatedItem[]` (billing/dues.service.ts). Null = fatura comum.
-  items         Json?
-  createdAt     DateTime      @default(now())
+  items          Json?
+  createdAt      DateTime      @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -2607,13 +2608,13 @@ model Invoice {
 // ============================================================
 
 model SavedReport {
-  id        String   @id @default(uuid())
-  tenantId  String
-  name      String
+  id         String   @id @default(uuid())
+  tenantId   String
+  name       String
   /// ReportDefinition: métrica, dimensões, filtros (tags, status, número, período), tipo de gráfico
   definition Json
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([tenantId])
   @@map("saved_reports")
@@ -2636,25 +2637,25 @@ enum CampaignStatus {
 /// (docs/grupos.md). Opt-in estrito: grupo fora desta lista (ou com `authorized = false`) não
 /// existe para o sistema. Nenhum grupo abre conversa — o webhook descarta toda mensagem `@g.us`.
 model WhatsAppGroup {
-  id         String   @id @default(uuid())
-  tenantId   String
-  numberId   String
+  id             String    @id @default(uuid())
+  tenantId       String
+  numberId       String
   /// id do grupo no WhatsApp, com o sufixo (`1203630...@g.us`)
-  jid        String
-  name       String
+  jid            String
+  name           String
   /// participantes na última listagem (só informativo)
-  size       Int      @default(0)
+  size           Int       @default(0)
   /// marcado pelo admin: pode receber transmissão
-  authorized Boolean  @default(false)
+  authorized     Boolean   @default(false)
   authorizedAt   DateTime?
   authorizedById String?
   /// marcado pelo admin: as mensagens do grupo aparecem nas conversas, como chat livre
   /// (recurso `groups_inbox`). Independente de `authorized`
-  inbox      Boolean  @default(false)
-  inboxAt    DateTime?
-  inboxById  String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  inbox          Boolean   @default(false)
+  inboxAt        DateTime?
+  inboxById      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   tenant  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   number  WhatsAppNumber        @relation(fields: [numberId], references: [id], onDelete: Cascade)
@@ -2698,38 +2699,38 @@ enum CampaignTargetStatus {
 /// Disparo para uma lista. NÃO envia por conta própria: cria mensagens e as entrega à fila
 /// de saída, herdando intervalo entre envios, teto diário e aquecimento do número.
 model Campaign {
-  id         String         @id @default(uuid())
-  tenantId   String
-  numberId   String
-  name       String
+  id                String         @id @default(uuid())
+  tenantId          String
+  numberId          String
+  name              String
   /// texto da mensagem (QR); aceita {{contact.first_name}}, {{saudacao}} e as variáveis da empresa
-  text       String
-  mediaKey   String?
-  mediaType  String?
-  mediaName  String?
+  text              String
+  mediaKey          String?
+  mediaType         String?
+  mediaName         String?
   /// template aprovado (Meta) — obrigatório para falar com quem está fora da janela de 24h
-  template   Json?
-  status     CampaignStatus @default(draft)
+  template          Json?
+  status            CampaignStatus @default(draft)
   /// quando começar; null = assim que iniciar
-  startAt    DateTime?
+  startAt           DateTime?
   /// só dispara dentro do horário de funcionamento do cliente
-  businessHoursOnly Boolean @default(true)
+  businessHoursOnly Boolean        @default(true)
   /// filtros que montaram o público (só para mostrar; a lista em si está em `targets`)
-  audience   Json?
+  audience          Json?
   /// QR Code: quem aceitou o aviso de risco de bloqueio, e quando (obrigatório para iniciar)
-  riskAcceptedAt   DateTime?
-  riskAcceptedById String?
+  riskAcceptedAt    DateTime?
+  riskAcceptedById  String?
   /// por que parou sozinha (3 falhas seguidas, número caiu…); limpa ao retomar
-  pauseReason String?
-  createdById String?
-  startedAt  DateTime?
-  finishedAt DateTime?
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
+  pauseReason       String?
+  createdById       String?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
-  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  number  WhatsAppNumber   @relation(fields: [numberId], references: [id], onDelete: Cascade)
-  targets CampaignTarget[]
+  tenant       Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  number       WhatsAppNumber        @relation(fields: [numberId], references: [id], onDelete: Cascade)
+  targets      CampaignTarget[]
   groupTargets CampaignGroupTarget[]
 
   @@index([tenantId, status])
@@ -2813,18 +2814,18 @@ enum SystemNoticeType {
 /// Configurações da plataforma inteira (não de um cliente) — uma linha só, `id = 'default'`.
 /// Mudadas pelo dono do sistema na tela (sem mexer no .env nem reiniciar)
 model PlatformSettings {
-  id        String   @id @default("default")
+  id                   String   @id @default("default")
   /// Cobrança por Pix (Asaas) visível para os clientes: aviso para informar o CPF/CNPJ, "Assinar"
   /// pelo Asaas e a migração automática diária. Desligado: nada disso aparece — só quem já foi
   /// migrado pelo dono continua com a mensalidade e os lembretes (docs/05#liberar-para-os-clientes)
-  asaasClientBilling Boolean @default(false)
+  asaasClientBilling   Boolean  @default(false)
   /// margem sobre o custo real da IA no saldo de IA do cliente, em % (100 = cobra o dobro do custo)
-  aiCreditMarkupPct Int @default(100)
+  aiCreditMarkupPct    Int      @default(100)
   /// Avisos de cobrança pausados (docs/05#pausar-avisos-de-cobrança): sem faixa de mensalidade, sem
   /// e-mail de lembrete/atraso/suspensão e sem marcar atraso ou suspender sozinho. Ligado por padrão
   /// desde 05/12/2026, quando a baixa manual não tirava o aviso de quem já tinha pago.
-  billingNoticesPaused Boolean @default(true)
-  updatedAt DateTime @updatedAt
+  billingNoticesPaused Boolean  @default(true)
+  updatedAt            DateTime @updatedAt
 
   @@map("platform_settings")
 }
@@ -2833,11 +2834,11 @@ model PlatformSettings {
 /// a cada resposta da IA da plataforma que passou do incluído no plano (ou quando o grátis da
 /// chave própria acabou no dia).
 model AiCreditWallet {
-  tenantId   String   @id
-  balanceBrl Decimal  @default(0) @db.Decimal(12, 4)
+  tenantId           String   @id
+  balanceBrl         Decimal  @default(0) @db.Decimal(12, 4)
   /// chave própria no limite do dia: continua respondendo pela IA da plataforma, com o saldo
-  autoUseOnFreeLimit Boolean @default(true)
-  updatedAt  DateTime @updatedAt
+  autoUseOnFreeLimit Boolean  @default(true)
+  updatedAt          DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -2893,75 +2894,75 @@ enum BudgetStatus {
 /// No WhatsApp vai só um texto genérico com o link: itens, valores e chave Pix ficam fora da
 /// conversa, e o comprovante sobe direto para o storage pela página.
 model Budget {
-  id             String       @id @default(uuid())
-  tenantId       String
-  conversationId String
-  contactId      String
+  id                 String       @id @default(uuid())
+  tenantId           String
+  conversationId     String
+  contactId          String
   /// atendente que gerou
-  userId         String
+  userId             String
   /// token do link público (/o/:hash) — 128 bits aleatórios, é o que autoriza a leitura
-  hash           String       @unique
+  hash               String       @unique
   /// BudgetItem[] (packages/shared): nome, dosagem, quantidade, valor unitário
-  items          Json
-  totalValue     Decimal      @db.Decimal(12, 2)
+  items              Json
+  totalValue         Decimal      @db.Decimal(12, 2)
   /// desconto em R$ sobre a soma dos itens; `totalValue` já vem com ele descontado
-  discountValue  Decimal      @default(0) @db.Decimal(12, 2)
+  discountValue      Decimal      @default(0) @db.Decimal(12, 2)
   /// desconto dado em %: guardado para mostrar "Desconto (10%)"; o valor em R$ é `discountValue`
-  discountPercent Decimal?    @db.Decimal(5, 2)
+  discountPercent    Decimal?     @db.Decimal(5, 2)
   /// cópia da chave Pix no momento da geração — editar/apagar a chave depois não muda o orçamento
-  pixKey         String?
-  pixKeyType     String?
-  pixHolderName  String?
+  pixKey             String?
+  pixKeyType         String?
+  pixHolderName      String?
   /// link de pagamento externo (gateway, maquininha)
-  paymentUrl     String?
-  note           String?
-  status         BudgetStatus @default(PENDING)
-  expiresAt      DateTime
+  paymentUrl         String?
+  note               String?
+  status             BudgetStatus @default(PENDING)
+  expiresAt          DateTime
   /// comprovante enviado pela página pública: chave no storage (nunca URL)
-  receiptKey     String?
-  receiptMime    String?
-  receiptName    String?
-  receiptAt      DateTime?
-  paidAt         DateTime?
-  paidById       String?
+  receiptKey         String?
+  receiptMime        String?
+  receiptName        String?
+  receiptAt          DateTime?
+  paidAt             DateTime?
+  paidById           String?
   /// manual (atendente marcou) | asaas (webhook)
-  paidVia        String?
-  refundedAt     DateTime?
+  paidVia            String?
+  refundedAt         DateTime?
   /// encerramento "Comprou" que absorveu este pagamento (`conversation_events.id`). Nulo = pago e
   /// ainda sem encerramento: conta sozinho como venda do atendente (docs/orcamentos.md#venda)
-  closeEventId   String?
+  closeEventId       String?
   /// Pix automático: a cobrança é gerada no gateway da empresa quando o cliente pede na página
-  autoPix          Boolean   @default(false)
+  autoPix            Boolean      @default(false)
   /// id da cobrança no gateway (Asaas `pay_…`) — é por ele que o webhook acha o orçamento
-  gatewayPaymentId String?   @unique
+  gatewayPaymentId   String?      @unique
   /// cobrança cancelada no Asaas (vencimento + tolerância) — o QR antigo deixa de valer
   gatewayCancelledAt DateTime?
   /// Pix copia e cola e QR (PNG em base64) da cobrança
-  pixPayload       String?
-  pixQrImage       String?
+  pixPayload         String?
+  pixQrImage         String?
   /// número sequencial por empresa ("Orçamento Nº 42") — é o que o cliente cita ao aprovar.
   /// Nulo nos orçamentos anteriores a ele (docs/orcamentos.md#orçamento-com-aprovação)
-  number           Int?
+  number             Int?
   /// enviado como orçamento por texto, esperando a aprovação do cliente — sem link até `approvedAt`
-  quotedAt         DateTime?
+  quotedAt           DateTime?
   /// cliente aprovou e o atendente enviou o link (aí a validade recomeça e o Pix automático é gerado)
-  approvedAt       DateTime?
-  approvedById     String?
+  approvedAt         DateTime?
+  approvedById       String?
   /// validade escolhida (`BUDGET_VALIDITY`) — reaplicada na aprovação
-  validity         String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  validity           String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   contact      Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, number])
   @@index([conversationId, createdAt])
   @@index([conversationId, status])
   @@index([tenantId, status])
   @@index([autoPix, status, expiresAt])
-  @@unique([tenantId, number])
   @@map("budgets")
 }
 
@@ -2993,7 +2994,7 @@ model PaymentGateway {
 /// e pelo WhatsApp vai só um texto genérico com o link — foto de remédio/receita não trafega
 /// como mídia na conversa.
 model SecureMedia {
-  id             String       @id @default(uuid())
+  id             String    @id @default(uuid())
   tenantId       String
   conversationId String
   contactId      String
@@ -3001,7 +3002,7 @@ model SecureMedia {
   userId         String
   userName       String
   /// 128 bits aleatórios em base64url — é a credencial da página pública
-  hash           String       @unique
+  hash           String    @unique
   mediaKey       String
   mediaMime      String
   mediaName      String?
@@ -3012,8 +3013,8 @@ model SecureMedia {
   revokedAt      DateTime?
   revokedById    String?
   firstViewedAt  DateTime?
-  viewCount      Int          @default(0)
-  createdAt      DateTime     @default(now())
+  viewCount      Int       @default(0)
+  createdAt      DateTime  @default(now())
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -3065,9 +3066,9 @@ model InternalChat {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  tenant   Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  members  InternalChatMember[]
-  messages InternalMessage[]
+  tenant         Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  members        InternalChatMember[]
+  messages       InternalMessage[]
   supportTickets SupportTicket[]
 
   @@unique([tenantId, directKey])
@@ -3091,20 +3092,20 @@ model InternalChatMember {
 }
 
 model InternalMessage {
-  id         String   @id @default(uuid())
-  tenantId   String
-  chatId     String
-  authorId   String?
+  id          String   @id @default(uuid())
+  tenantId    String
+  chatId      String
+  authorId    String?
   /// nome gravado no envio: a auditoria continua legível depois que o usuário sai
-  authorName String
-  text       String
+  authorName  String
+  text        String
   /// resposta a outra mensagem da mesma conversa (citação, como no WhatsApp)
-  replyToId  String?
+  replyToId   String?
   /// aviso do sistema no histórico ("Ana adicionou Bruno"): registro de quem mexeu no grupo
-  system     Boolean  @default(false)
+  system      Boolean  @default(false)
   /// escrita pelo suporte do sistema (dono), no canal de suporte do cliente
-  fromSupport Boolean @default(false)
-  createdAt  DateTime @default(now())
+  fromSupport Boolean  @default(false)
+  createdAt   DateTime @default(now())
 
   chat    InternalChat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
   author  User?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
@@ -3210,23 +3211,23 @@ model SupportTicket {
 /// saída (servidor, Meta, folha, pró-labore, imposto…). O que vem do Asaas/Stripe NÃO entra aqui:
 /// sai de `invoices` pagas.
 model FinanceEntry {
-  id          String    @id @default(uuid())
+  id               String    @id @default(uuid())
   /// income | expense
-  kind        String
+  kind             String
   /// `FINANCE_CATEGORIES` (packages/shared/src/finance.ts)
-  category    String
-  description String
-  amount      Decimal   @db.Decimal(12, 2)
+  category         String
+  description      String
+  amount           Decimal   @db.Decimal(12, 2)
   /// dia em que o dinheiro entrou/saiu
-  date        DateTime
+  date             DateTime
   /// mês do lançamento (`AAAA-MM`, Brasília) — é por ele que o fechamento soma
-  period      String
+  period           String
   /// recebimento de um cliente (mensalidade por fora): a assinatura anda um ciclo
-  tenantId    String?
+  tenantId         String?
   /// gerado de um custo fixo/folha (`finance_recurring`) — um por mês
-  recurringId String?
+  recurringId      String?
   /// fixo que não houve neste mês: fica riscado, fora das somas
-  skipped     Boolean   @default(false)
+  skipped          Boolean   @default(false)
   /// pago/recebido em; null = em aberto (conta a pagar). O caixa anda por esta data, o fechamento pelo `period`
   paidAt           DateTime?
   /// `FINANCE_PAYMENT_METHODS`
@@ -3245,9 +3246,9 @@ model FinanceEntry {
   amountLocked     Boolean   @default(false)
   /// pagamento a VogoPartner que gerou esta saída (docs/37-vogopartners.md) — um por pagamento
   partnerPayoutId  String?   @unique
-  createdById String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   tenant    Tenant?           @relation(fields: [tenantId], references: [id], onDelete: SetNull)
   recurring FinanceRecurring? @relation(fields: [recurringId], references: [id], onDelete: SetNull)
@@ -3264,17 +3265,17 @@ model FinanceEntry {
 
 /// Custo fixo ou pessoa da folha: vira um lançamento por mês, sozinho, ao abrir o mês.
 model FinanceRecurring {
-  id          String   @id @default(uuid())
+  id            String   @id @default(uuid())
   /// income | expense (folha e pró-labore são expense com a categoria própria)
-  kind        String   @default("expense")
-  category    String
-  description String
-  amount      Decimal  @db.Decimal(12, 2)
+  kind          String   @default("expense")
+  category      String
+  description   String
+  amount        Decimal  @db.Decimal(12, 2)
   /// dia do mês em que costuma ser pago (1–28)
-  dayOfMonth  Int      @default(5)
-  isActive    Boolean  @default(true)
+  dayOfMonth    Int      @default(5)
+  isActive      Boolean  @default(true)
   /// primeiro mês em que vale (`AAAA-MM`)
-  startPeriod String
+  startPeriod   String
   /// último mês (`AAAA-MM`); null = sem fim
   endPeriod     String?
   /// `FINANCE_FREQUENCIES`: monthly | quarterly | semiannual | yearly (conta a partir do `startPeriod`)
@@ -3284,8 +3285,8 @@ model FinanceRecurring {
   paymentMethod String?
   supplierId    String?
   notes         String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   entries  FinanceEntry[]
   supplier FinanceSupplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
@@ -3544,24 +3545,24 @@ model TicketHoldReason {
 
 /// Parceiro que cadastra e cuida de clientes; recebe % da mensalidade e da instalação deles.
 model Partner {
-  id        String   @id @default(uuid())
-  name      String
+  id              String    @id @default(uuid())
+  name            String
   /// CPF ou CNPJ, só dígitos
-  document  String?
-  email     String?
-  phone     String?
+  document        String?
+  email           String?
+  phone           String?
   /// chave Pix para receber + tipo do Asaas (CPF | CNPJ | EMAIL | PHONE | EVP)
-  pixKey     String?
-  pixKeyType String?
+  pixKey          String?
+  pixKeyType      String?
   /// última troca da chave: pagamento só sai depois da carência (`partner_settings.pixKeyCooldownHours`)
   pixKeyChangedAt DateTime?
   /// % sobre a instalação só deste parceiro; null = padrão do programa
-  setupRate Decimal? @db.Decimal(5, 2)
+  setupRate       Decimal?  @db.Decimal(5, 2)
   /// active | suspended (não entra, pagamentos retidos) | ended (para de gerar comissão)
-  status    String   @default("active")
-  notes     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  status          String    @default("active")
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   users       User[]
   tenants     Tenant[]
@@ -3610,27 +3611,27 @@ model PartnerSettings {
 /// Uma comissão: um pagamento de cliente (fatura, recebido por fora, ativação) × tipo.
 /// Gerada a partir do que foi PAGO; rodar de novo nunca duplica (`@@unique`).
 model PartnerCommission {
-  id          String    @id @default(uuid())
-  partnerId   String
-  tenantId    String
+  id         String   @id @default(uuid())
+  partnerId  String
+  tenantId   String
   /// recurring (mensalidade, paga por mês) | setup (instalação, paga por semana)
-  kind        String
+  kind       String
   /// invoice | finance_entry | activation | reversal (estorno de outra linha: `sourceId` = linha estornada)
-  sourceType  String
-  sourceId    String
+  sourceType String
+  sourceId   String
   /// ciclo de pagamento: `AAAA-MM` (recurring) ou `AAAA-Wss` (setup, semana ISO) — Brasília
-  period      String
+  period     String
   /// dia em que o cliente pagou
-  paidAt      DateTime
+  paidAt     DateTime
   /// valor pago pelo cliente que entra na conta (negativo no estorno)
-  baseAmount  Decimal   @db.Decimal(12, 2)
+  baseAmount Decimal  @db.Decimal(12, 2)
   /// % aplicado — setup: na geração; recurring: ao apurar o mês (depende da faixa)
-  rate        Decimal?  @db.Decimal(5, 2)
-  amount      Decimal?  @db.Decimal(12, 2)
+  rate       Decimal? @db.Decimal(5, 2)
+  amount     Decimal? @db.Decimal(12, 2)
   /// pending | reversed (pagamento estornado antes de a comissão sair)
-  status      String    @default("pending")
-  payoutId    String?
-  createdAt   DateTime  @default(now())
+  status     String   @default("pending")
+  payoutId   String?
+  createdAt  DateTime @default(now())
 
   partner Partner        @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -3644,33 +3645,33 @@ model PartnerCommission {
 
 /// Pagamento a um parceiro num ciclo (mês da mensalidade ou semana da instalação).
 model PartnerPayout {
-  id            String    @id @default(uuid())
-  partnerId     String
-  kind          String
-  period        String
+  id             String    @id @default(uuid())
+  partnerId      String
+  kind           String
+  period         String
   /// clientes ativos na apuração e % da faixa (só recurring)
-  activeClients Int?
-  rate          Decimal?  @db.Decimal(5, 2)
-  baseTotal     Decimal   @db.Decimal(12, 2)
-  amount        Decimal   @db.Decimal(12, 2)
+  activeClients  Int?
+  rate           Decimal?  @db.Decimal(5, 2)
+  baseTotal      Decimal   @db.Decimal(12, 2)
+  amount         Decimal   @db.Decimal(12, 2)
   /// draft | awaiting_second | approved | processing | paid | failed
-  status        String    @default("draft")
+  status         String    @default("draft")
   /// `{ userId, name, at }[]` — quem autorizou (com o código do autenticador)
-  approvals     Json      @default("[]")
+  approvals      Json      @default("[]")
   /// chave congelada na autorização: trocar a chave do parceiro depois devolve para `draft`
-  pixKey        String?
-  pixKeyType    String?
+  pixKey         String?
+  pixKeyType     String?
   /// transferência no Asaas (`tra_…`)
-  transferId    String?   @unique
+  transferId     String?   @unique
   transferStatus String?
-  failureReason String?
-  sentAt        DateTime?
-  paidAt        DateTime?
+  failureReason  String?
+  sentAt         DateTime?
+  paidAt         DateTime?
   /// asaas | manual
-  paidVia       String?
-  createdById   String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  paidVia        String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   partner     Partner             @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   commissions PartnerCommission[]
@@ -3722,32 +3723,32 @@ model NoteReceipt {
 /// O prazo de ciência conta só o tempo em que o atendente esteve ONLINE (`onlineMinutes`), para
 /// folga, escala e ausência não estourarem o prazo.
 model AttendanceReview {
-  id             String    @id @default(uuid())
-  tenantId       String
-  conversationId String
-  closeEventId   String?
-  windowStart    DateTime?
-  windowEnd      DateTime?
-  agentId        String?
-  agentName      String
-  reviewerId     String?
-  reviewerName   String
+  id              String    @id @default(uuid())
+  tenantId        String
+  conversationId  String
+  closeEventId    String?
+  windowStart     DateTime?
+  windowEnd       DateTime?
+  agentId         String?
+  agentName       String
+  reviewerId      String?
+  reviewerName    String
   /// correction | opportunity | guidance | praise
-  kind           String
-  text           String
+  kind            String
+  text            String
   /// mensagens marcadas pelo gestor (o trecho do problema)
-  messageIds     String[]  @default([])
+  messageIds      String[]  @default([])
   /// cópia da configuração no momento do apontamento
-  requiresAck    Boolean   @default(true)
-  blocksClaim    Boolean   @default(false)
+  requiresAck     Boolean   @default(true)
+  blocksClaim     Boolean   @default(false)
   deadlineMinutes Int?
-  onlineMinutes  Int       @default(0)
-  seenAt         DateTime?
-  acknowledgedAt DateTime?
-  agentReply     String?
-  repliedAt      DateTime?
-  overdueAt      DateTime?
-  createdAt      DateTime  @default(now())
+  onlineMinutes   Int       @default(0)
+  seenAt          DateTime?
+  acknowledgedAt  DateTime?
+  agentReply      String?
+  repliedAt       DateTime?
+  overdueAt       DateTime?
+  createdAt       DateTime  @default(now())
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -3763,24 +3764,34 @@ model AttendanceReview {
 /// porque a conversa vai inteira pelo socket para a empresa toda, e a classificação é só do vendedor
 /// dono e de quem está acima dele.
 model ConversationSalesSignal {
-  conversationId String   @id
-  tenantId       String
+  conversationId  String   @id
+  tenantId        String
   /// browsing | comparing | ready | post_sale | complaint | other (SALES_INTENTS no shared)
-  intent         String
+  intent          String
   /// hot | warm | cooling | cold
-  temperature    String
+  temperature     String
   /// price | deadline | trust | thinking | other; nulo = nenhuma
-  objection      String?
+  objection       String?
   /// price | hurry | technical | undecided; nulo = ainda não dá para dizer
-  profile        String?
+  profile         String?
   /// por que a IA classificou assim, em uma frase
-  reason         String
+  reason          String
   /// a próxima ação sugerida ao vendedor (uma frase); nulo = nada a sugerir
-  tip            String?
+  tip             String?
+  /// etapa da venda (SALES_STAGES no shared, docs/ia-vendas.md#metodologia); nulo nas antigas
+  stage           String?
+  /// avaliação do vendedor (só mensagens de pessoa): cordial | neutral | rude; nulo = ninguém respondeu
+  sellerTone      String?
+  /// too_little | balanced | too_much
+  sellerTalk      String?
+  /// o que melhorar, citando a fala do vendedor
+  sellerNote      String?
+  /// maior espera do cliente por resposta de pessoa neste atendimento (min), contada sem IA
+  slowestReplyMin Int?
   /// última mensagem lida: sem mensagem nova, não classifica de novo (nem cobra)
-  lastMessageId  String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  lastMessageId   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 

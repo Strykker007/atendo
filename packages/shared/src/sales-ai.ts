@@ -41,6 +41,39 @@ export const SALES_PROFILE_LABEL: Record<SalesProfile, string> = {
   undecided: 'Indeciso',
 };
 
+/**
+ * Metodologia: as etapas da venda no varejo (docs/ia-vendas.md#metodologia). A IA diz em que etapa a
+ * conversa está e o que o vendedor pulou; a dica e a ajuda puxam para a próxima etapa.
+ */
+export const SALES_STAGES = ['approach', 'discovery', 'presentation', 'objection', 'closing', 'after_sale'] as const;
+export type SalesStage = (typeof SALES_STAGES)[number];
+export const SALES_STAGE_LABEL: Record<SalesStage, string> = {
+  approach: 'Abordagem',
+  discovery: 'Sondagem',
+  presentation: 'Apresentação',
+  objection: 'Objeção',
+  closing: 'Fechamento',
+  after_sale: 'Pós-venda',
+};
+
+/** Como o vendedor está tratando o cliente (só mensagens escritas por uma pessoa, não as automáticas). */
+export const SELLER_TONES = ['cordial', 'neutral', 'rude'] as const;
+export type SellerTone = (typeof SELLER_TONES)[number];
+export const SELLER_TONE_LABEL: Record<SellerTone, string> = {
+  cordial: 'Cordial',
+  neutral: 'Seco',
+  rude: 'Grosseiro',
+};
+
+/** Termômetro de quanto o vendedor fala: respostas secas que não conduzem, na medida, ou textão. */
+export const SELLER_TALK = ['too_little', 'balanced', 'too_much'] as const;
+export type SellerTalk = (typeof SELLER_TALK)[number];
+export const SELLER_TALK_LABEL: Record<SellerTalk, string> = {
+  too_little: 'Fala de menos',
+  balanced: 'Na medida',
+  too_much: 'Fala demais',
+};
+
 export interface SalesSignal {
   conversationId: string;
   intent: SalesIntent;
@@ -49,7 +82,22 @@ export interface SalesSignal {
   profile: SalesProfile | null;
   reason: string;
   tip: string | null;
+  /** etapa da venda em que a conversa está (null nas classificações antigas) */
+  stage: SalesStage | null;
+  /** avaliação do vendedor: null enquanto nenhuma pessoa respondeu */
+  sellerTone: SellerTone | null;
+  sellerTalk: SellerTalk | null;
+  /** o que melhorar, citando a fala do vendedor */
+  sellerNote: string | null;
+  /** maior espera do cliente por uma resposta da loja neste atendimento, em minutos */
+  slowestReplyMin: number | null;
   updatedAt: string;
+}
+
+/** "Pedir ajuda à IA" (docs/ia-vendas.md#pedir-ajuda): o que fazer e a mensagem pronta para revisar. */
+export interface SalesHelp {
+  advice: string;
+  message: string;
 }
 
 /** Veredito da conferência do "comprou" (docs/ia-vendas.md#conferência-do-comprou). */

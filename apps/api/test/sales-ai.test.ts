@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { canSeeSalesSignal } from '@atendo/shared';
-import { parseCheck, parseSignal, salesContext, salesTranscript } from '../src/modules/sales-ai/sales-ai';
+import { parseCheck, parseHelp, parseSignal, replyStats, salesContext, salesTranscript } from '../src/modules/sales-ai/sales-ai';
 import { SalesAiService } from '../src/modules/sales-ai/sales-ai.service';
 
 /** IA de vendas (docs/ia-vendas.md). */
@@ -10,7 +10,18 @@ const t = (h: number, m: number) => new Date(Date.UTC(2026, 11, 7, h + 3, m));
 describe('leitura da resposta da IA', () => {
   it('classificação válida, com texto em volta', () => {
     const s = parseSignal('Claro! {"intent":"ready","temperature":"hot","objection":"price","profile":null,"reason":"Pediu o total e a chave Pix","tip":"Mande o total e a chave Pix agora."} ok');
-    expect(s).toEqual({ intent: 'ready', temperature: 'hot', objection: 'price', profile: null, reason: 'Pediu o total e a chave Pix', tip: 'Mande o total e a chave Pix agora.' });
+    expect(s).toEqual({ intent: 'ready', temperature: 'hot', objection: 'price', profile: null, stage: null, reason: 'Pediu o total e a chave Pix', tip: 'Mande o total e a chave Pix agora.', sellerTone: null, sellerTalk: null, sellerNote: null });
+  });
+
+  it('etapa e avaliação do vendedor', () => {
+    const s = parseSignal('{"intent":"browsing","temperature":"cooling","stage":"discovery","reason":"x","seller_tone":"rude","seller_talk":"too_little","seller_note":"Você escreveu \\"me diz logo\\": soa impaciente.","tip":"y"}');
+    expect(s).toMatchObject({ stage: 'discovery', sellerTone: 'rude', sellerTalk: 'too_little', sellerNote: 'Você escreveu "me diz logo": soa impaciente.' });
+    expect(parseSignal('{"intent":"browsing","temperature":"warm","stage":"vender","reason":"x","seller_tone":"bravo","seller_talk":null,"seller_note":null}')).toMatchObject({ stage: null, sellerTone: null, sellerTalk: null, sellerNote: null });
+  });
+
+  it('pedir ajuda: conselho e mensagem; faltando um dos dois, recusa', () => {
+    expect(parseHelp('{"advice":"Sondagem: pergunte antes do preço.","message":"É para você?\\nJá usa alguma marca?"}')).toEqual({ advice: 'Sondagem: pergunte antes do preço.', message: 'É para você?\nJá usa alguma marca?' });
+    expect(parseHelp('{"advice":"x"}')).toBeNull();
   });
 
   it('valor fora da lista é recusado (intent) ou vira nulo (objeção, perfil)', () => {
@@ -33,14 +44,30 @@ describe('texto que a IA lê', () => {
       { direction: 'in', type: 'audio', text: null, transcript: 'quanto fica com entrega', createdAt: t(14, 4) },
       { direction: 'in', type: 'audio', text: null, createdAt: t(14, 5) },
       { direction: 'out', type: 'image', text: null, createdAt: t(14, 6) },
+      { direction: 'out', type: 'text', text: 'temos sim', authorId: 'u1', createdAt: t(14, 7) },
     ], 30);
-    expect(txt).toBe('[14:02] CLIENTE: tem dipirona?\n[14:04] CLIENTE: (áudio) quanto fica com entrega\n[14:05] CLIENTE: [áudio sem transcrição]\n[14:06] LOJA: [imagem]');
+    expect(txt).toBe('[14:02] CLIENTE: tem dipirona?\n[14:04] CLIENTE: (áudio) quanto fica com entrega\n[14:05] CLIENTE: [áudio sem transcrição]\n[14:06] LOJA (automática): [imagem]\n[14:07] VENDEDOR: temos sim');
   });
 
   it('contexto: espera do cliente e orçamentos', () => {
     const c = salesContext({ awaitingSince: t(14, 0), now: t(14, 12), budgets: [{ status: 'PENDING', totalValue: 89.9, createdAt: t(13, 50) }] });
     expect(c).toContain('esperando resposta da loja há 12 min');
     expect(c).toContain('R$ 89,90 (aguardando pagamento)');
+  });
+
+  it('tempos de resposta e quanto cada lado fala: só resposta de pessoa conta', () => {
+    const st = replyStats([
+      { direction: 'in', type: 'text', text: 'oi, tudo bem?', createdAt: t(19, 29) },
+      { direction: 'out', type: 'text', text: 'Olá! Já te atendo', createdAt: t(19, 29) }, // automática: não conta
+      { direction: 'out', type: 'text', text: 'opa, tudo mais ou menos', authorId: 'u1', createdAt: t(20, 48) },
+      { direction: 'in', type: 'text', text: 'tem remedio ai?', createdAt: t(20, 59) },
+      { direction: 'out', type: 'text', text: 'tenho, vai querer o que?', authorId: 'u1', createdAt: t(20, 59) },
+      { direction: 'in', type: 'text', text: 'dipirona', createdAt: t(21, 0) },
+    ], t(21, 10));
+    expect(st).toEqual({ firstReplyMin: 79, slowestReplyMin: 79, sellerMsgs: 2, sellerWords: 10, sellerQuestions: 1, clientMsgs: 3, clientWords: 7 });
+    const c = salesContext({ awaitingSince: t(21, 0), now: t(21, 10), budgets: [], stats: st });
+    expect(c).toContain('Primeira resposta do vendedor: 79 min');
+    expect(c).toContain('Vendedor: 2 mensagens, 10 palavras, 1 perguntas');
   });
 });
 

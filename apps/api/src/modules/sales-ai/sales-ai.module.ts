@@ -25,12 +25,14 @@ class SalesAiProcessor extends TrackedWorkerHost {
   }
 }
 
-/** Inscreve a IA de vendas nos ganchos do módulo de conversas (mensagem do cliente e "comprou"). */
+/** Inscreve a IA de vendas nos ganchos do módulo de conversas (mensagem do cliente, do vendedor e "comprou"). */
 @Injectable()
 class SalesAiHooksRegistrar implements OnModuleInit {
   constructor(private readonly hooks: ConversationHooks, private readonly sales: SalesAiService) {}
   onModuleInit() {
     this.hooks.onInbound((tenantId, conversationId) => this.sales.queueSignal(tenantId, conversationId));
+    // o vendedor respondeu: reavalia (o tom e a demora dele contam, e a etapa muda)
+    this.hooks.onOutbound((tenantId, conversationId) => this.sales.queueSignal(tenantId, conversationId));
     this.hooks.onWon((tenantId, conversationId) => this.sales.queueCheck(tenantId, conversationId));
   }
 }

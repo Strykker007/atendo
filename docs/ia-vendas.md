@@ -9,13 +9,17 @@ nada é cobrado.
 
 ## O que a IA faz
 
-1. **Classifica o cliente** a cada rajada de mensagens dele:
+1. **Classifica o cliente e avalia o vendedor** a cada rajada de mensagens (do cliente ou do vendedor):
    - **intenção**: pesquisando, comparando, pronto para comprar, pós-venda, reclamação ou outro assunto;
    - **temperatura**: quente, morno, esfriando ou frio;
    - **objeção** em aberto (preço, prazo/entrega, confiança, "vou pensar", outra);
    - **perfil** (sensível a preço, com pressa, técnico, indeciso);
-   - o **motivo**, em uma frase, e **uma dica**: a próxima ação concreta para o vendedor.
-2. **Confere o "comprou"**: todo atendimento encerrado como venda por uma pessoa é conferido. O vendedor
+   - a **etapa da venda** em que a conversa está ([metodologia](#metodologia));
+   - o **atendimento do vendedor** ([avaliação](#avaliação-do-vendedor)): tom, termômetro de quanto fala, maior
+     espera do cliente e o ponto a melhorar, citando a fala dele;
+   - o **motivo**, em uma frase, e **uma dica**: a próxima ação concreta, ligada à etapa, com a frase sugerida.
+2. **Ajuda quando o vendedor pede** ([Pedir ajuda](#pedir-ajuda)): o que fazer agora e a mensagem pronta para revisar.
+3. **Confere o "comprou"**: todo atendimento encerrado como venda por uma pessoa é conferido. O vendedor
    pode marcar "comprou" sem ter havido compra, para não ter relatório negativo; a conferência mostra isso
    ao gestor.
 
@@ -40,25 +44,69 @@ toda, e uma coluna ali vazaria para os outros atendentes.
 | Lugar | O quê |
 |---|---|
 | Lista de conversas | selo 🔥 Quente / 🌤️ Morno / 🧊 Esfriando (frio não aparece); passar o mouse mostra intenção, objeção, perfil, motivo e dica |
-| Chat (abaixo do cabeçalho) | faixa com temperatura, intenção, objeção, perfil e a 💡 dica; e o alerta da última conferência divergente ainda não revisada |
+| Chat (abaixo do cabeçalho) | faixa com temperatura, intenção, etapa, objeção, perfil, a 💡 dica, a linha **Atendimento** (tom, termômetro, maior espera, ponto a melhorar), o botão **Pedir ajuda** e o alerta da última conferência divergente ainda não revisada. Com o recurso no plano, a faixa aparece em toda conversa individual (pelo menos o botão) |
 | Gestão → **IA de vendas** (`/vendas-ia`) | resumo de 30 dias (declaradas, confirmadas, duvidosas/sem compra, para revisar) e a lista para revisar: "Houve venda" / "Não houve venda", com observação |
 
 Atualização: a tela pergunta a cada 30 s (`GET /sales-ai/signals`, uma consulta para a lista toda).
 
 ## Classificação
 
-- Gatilho: mensagem do contato gravada (`InboundProcessor` → `ConversationHooks.inbound` → `SalesAiService.queueSignal`).
+- Gatilhos: mensagem do contato gravada (`InboundProcessor` → `ConversationHooks.inbound`) **e mensagem enviada por
+  uma pessoa no painel** (`ConversationCommandsService.send` → `ConversationHooks.outbound`) — os dois chamam
+  `SalesAiService.queueSignal`. Sem o segundo, a fala do vendedor depois da última do cliente nunca era lida.
   Grupo, conversa encerrada e resposta de pesquisa ficam de fora.
 - **Rajada vira uma chamada só:** fila `sales-ai`, job `signal` com **deduplicação com espera** do BullMQ
   (`id = signal:<conversa>`, 25 s, `extend` + `replace`): cada mensagem nova empurra a mesma rodada.
 - Sem mensagem nova desde a última leitura (`lastMessageId`): não chama a IA.
 - A IA lê as **últimas 30 mensagens** (áudio pela [transcrição](transcricao-de-audio.md), se houver; nota interna
-  fora; mídia vira marcador), há quanto tempo o cliente espera resposta (`awaitingSince`) e os últimos 3
-  orçamentos da conversa.
+  fora; mídia vira marcador), há quanto tempo o cliente espera resposta (`awaitingSince`), os últimos 3
+  orçamentos da conversa e os **números do vendedor** (`replyStats`, contados sem IA). Cada fala vem marcada
+  `CLIENTE`, `VENDEDOR` (mensagem com `authorId`, escrita por uma pessoa) ou `LOJA (automática)` (fluxo,
+  agente, boas-vindas) — a avaliação é só do vendedor.
 - Resposta em JSON validada contra listas fechadas (`parseSignal`); fora delas, não grava.
 - Travas do prompt: nada de indicar ou empurrar medicamento, prometer efeito ou cura (Anvisa, RDC 96/2008 —
-  é do farmacêutico); nada de inventar preço, estoque, prazo ou promoção; nada de pressão falsa.
+  é do farmacêutico; cliente com sintoma → chamar o farmacêutico); nada de inventar fato da loja (preço, estoque,
+  prazo, promoção, e-mail, política) — a frase sugerida deixa "__" para o vendedor preencher; nada de pressão falsa.
 - Falha na classificação não repete o job: a próxima mensagem refaz.
+
+## Metodologia
+
+As dicas seguem **as etapas da venda no varejo** (escolha provisória de 07/12/2026; o usuário ainda vai decidir a
+metodologia). Trocar é mudar `METODO` em `apps/api/src/modules/sales-ai/sales-ai.ts` e `SALES_STAGES` no shared.
+
+| Etapa | O que o vendedor faz |
+|---|---|
+| Abordagem | cumprimenta, se apresenta, mostra disposição — rápido e cordial |
+| Sondagem | pergunta antes de oferecer: para quem é, o que precisa, receita, dosagem/quantidade, marca, entrega ou retirada |
+| Apresentação | oferece o que atende o que o cliente disse, com preço e opções (marca × genérico), sem textão |
+| Objeção | entende com uma pergunta antes de rebater; alternativa (genérico, embalagem menor, parcelar) antes de desconto |
+| Fechamento | resume itens e total, pergunta pagamento e endereço, confirma prazo — sem esperar o cliente pedir |
+| Pós-venda | confirma entrega/retirada, agradece, deixa a porta aberta |
+
+## Avaliação do vendedor
+
+Só das mensagens **VENDEDOR**; sem nenhuma ainda, os campos ficam nulos.
+
+| Campo | Valores | Como sai |
+|---|---|---|
+| Tom (`sellerTone`) | Cordial · Seco · **Grosseiro** | IA. Uma fala ríspida já basta ("me diz logo", "já falei", culpar o cliente) |
+| Termômetro (`sellerTalk`) | Fala de menos · Na medida · Fala demais | IA, com os números da `<situacao>` (mensagens, palavras e perguntas de cada lado) |
+| Maior espera (`slowestReplyMin`) | minutos | **Contada sem IA** (`replyStats`): maior intervalo entre a mensagem do cliente e a resposta de uma pessoa, incluindo a espera em aberto. Resposta automática não conta. Verde até 5 min, amarelo até 15, vermelho acima |
+| Ponto a melhorar (`sellerNote`) | frase | IA: cita a fala do vendedor entre aspas e diz como falar melhor |
+
+Quem vê: as mesmas pessoas que veem a classificação (o vendedor e quem está acima dele).
+
+## Pedir ajuda
+
+Botão **Pedir ajuda** na faixa do chat. O vendedor escolhe um atalho ("Como fecho a venda?", "O cliente achou
+caro", "O cliente sumiu", "O que pergunto agora?"), escreve onde travou ou só pede. A IA devolve:
+
+- **conselho**: o que fazer agora e por quê, citando a etapa;
+- **mensagem**: pronta para revisar, com "__" onde falta dado. **Usar no campo** põe o texto no campo de mensagem
+  (evento `atendo:insert-text`, o mesmo das respostas rápidas). **Nada é enviado** sem o vendedor clicar em enviar.
+
+`POST /sales-ai/conversations/:id/help` `{ question? }` → `{ advice, message }`. É pedido de uma pessoa: entra no
+ledger como `suggest` e **conta como interação de IA** do plano, como o "Sugerir resposta".
 
 ## Conferência do "comprou"
 
@@ -93,6 +141,7 @@ Atualização: a tela pergunta a cada 30 s (`GET /sales-ai/signals`, uma consult
 | GET | `/sales-ai/checks?status=pending\|reviewed\|all` | conferências (quem acompanha a equipe) |
 | GET | `/sales-ai/summary?days=30` | resumo: confirmadas, duvidosas, sem compra, para revisar |
 | POST | `/sales-ai/checks/:checkId/review` | `{ decision: 'confirmed' \| 'rejected', note? }` |
+| POST | `/sales-ai/conversations/:id/help` | `{ question? }` → `{ advice, message }` ([Pedir ajuda](#pedir-ajuda); guard de escopo) |
 
 Todas com `@RequireFeature('sales_ai')`.
 
@@ -100,6 +149,8 @@ Todas com `@RequireFeature('sales_ai')`.
 
 Migration `20270310000000_sales_ai` (aditiva): enum `AiTaskKind` + `sales_signal`, `sale_check`; tabelas
 `conversation_sales_signals` (uma por conversa) e `sale_checks` (uma por encerramento "comprou").
+Migration `20270311000000_sales_ai_seller` (aditiva): `stage`, `sellerTone`, `sellerTalk`, `sellerNote` e
+`slowestReplyMin` em `conversation_sales_signals`, todas opcionais.
 
 ## Simular uma venda
 
@@ -124,12 +175,13 @@ com a dica.
 
 ## Avaliação
 
-`apps/api/scripts/sales-ai-eval.ts`: conversas **simuladas** de farmácia (14 de classificação, 6 de
-conferência), cada uma com o esperado. Roda o mesmo prompt e a mesma validação do sistema contra o modelo
+`apps/api/scripts/sales-ai-eval.ts`: conversas **simuladas** de farmácia (18 de classificação — 4 delas avaliam o
+vendedor: grosseiro, seco, textão, bom —, 6 de conferência e 3 de "Pedir ajuda", estas sem nota, para ler),
+cada uma com o esperado. Roda o mesmo prompt e a mesma validação do sistema contra o modelo
 do `.env`. Sem banco, sem fila, sem WhatsApp.
 
 ```
-pnpm --filter @atendo/api exec tsx scripts/sales-ai-eval.ts [sinal|conferencia]
+pnpm --filter @atendo/api exec tsx scripts/sales-ai-eval.ts [sinal|conferencia|ajuda]
 ```
 
 Rodada de 07/12/2026 (Gemini 3.5 Flash Lite, o da máquina local; produção usa Claude Haiku — rodar lá antes de
@@ -138,6 +190,11 @@ ajustes no prompt: reclamação/pós-venda/outro assunto são **frio** para vend
 comprou (dúvida sobre remédio de quem não comprou é "pesquisando"); e a `<situacao>` passou a dizer **que horas
 são agora** — sem isso a IA não via que o orçamento estava parado há 2 h. Variação que sobra: "só perguntou o
 preço" oscila entre morno e quente.
+
+Rodada de 07/12/2026 com a avaliação do vendedor: **17/18**; os quatro cenários de vendedor certos (o grosseiro
+"me diz logo" sai **Grosseiro**). Ajustes que ela pediu: "só perguntar se tem/quanto custa não é quente"; a frase
+sugerida inventava fato da loja (e-mail de RH, "temos sim", "só trabalhamos com originais") — regra reforçada,
+mas o Flash Lite ainda escorrega às vezes em "temos sim"; conferir com o Haiku.
 
 Novo cenário que der errado na vida real vira caso no script: é assim que o prompt é treinado.
 

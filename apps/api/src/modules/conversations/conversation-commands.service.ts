@@ -85,6 +85,13 @@ export class ConversationCommandsService {
 
 
   async send(u: AuthUser, id: string, dto: SendDto) {
+    const r = await this.enviar(u, id, dto);
+    // resposta de uma pessoa: a IA de vendas reavalia (nunca atrasa nem derruba o envio)
+    await this.hooks.outbound(u.tenantId, id);
+    return r;
+  }
+
+  private async enviar(u: AuthUser, id: string, dto: SendDto) {
     // mediaKey só pode apontar para o storage do próprio tenant
     if (dto.mediaKey && !dto.mediaKey.startsWith(`media/${u.tenantId}/`)) throw new BadRequestException('mediaKey inválida');
     if (dto.template) {

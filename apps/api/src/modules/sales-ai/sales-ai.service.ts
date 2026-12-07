@@ -1,21 +1,21 @@
-import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { Prisma } from '@prisma/client';
-import { canSeeSalesSignal, type SaleCheckView, type SalesSignal } from '@atendo/shared';
+import { canSeeSalesSignal, type SaleCheckView, type SalesHelp, type SalesSignal } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
 import { UsageService } from '../billing/usage.service';
 import { numberFilter } from '../auth/number-scope';
 import { departmentWhere } from '../auth/department-scope';
 import type { AuthUser } from '../auth/current-user.decorator';
-import { CHECK_HISTORY, SIGNAL_HISTORY, checkSystemPrompt, parseCheck, parseSignal, salesContext, salesTranscript, signalSystemPrompt } from './sales-ai';
+import { CHECK_HISTORY, SIGNAL_HISTORY, checkSystemPrompt, helpSystemPrompt, parseCheck, parseHelp, parseSignal, replyStats, salesContext, salesTranscript, signalSystemPrompt } from './sales-ai';
 
 export const QUEUE_SALES_AI = 'sales-ai';
-/** espera depois da última mensagem do cliente: uma rajada ("oi" / "tem dipirona?" / "quanto?") vira uma classificação só */
+/** espera depois da última mensagem (do cliente ou do vendedor): uma rajada ("oi" / "tem dipirona?" / "quanto?") vira uma classificação só */
 export const SIGNAL_DEBOUNCE_MS = 25_000;
 
-const MSG_SELECT = { id: true, direction: true, text: true, type: true, transcript: true, internal: true, createdAt: true } as const;
+const MSG_SELECT = { id: true, direction: true, text: true, type: true, transcript: true, internal: true, authorId: true, createdAt: true } as const;
 
 /**
  * IA de vendas no Atendo (docs/ia-vendas.md): classifica o cliente a cada rajada de mensagens e
@@ -43,7 +43,7 @@ export class SalesAiService {
     return on;
   }
 
-  /** Mensagem do cliente: (re)agenda a classificação. Mensagens seguidas empurram a mesma rodada. */
+  /** Mensagem do cliente ou do vendedor: (re)agenda a classificação. Mensagens seguidas empurram a mesma rodada. */
   async queueSignal(tenantId: string, conversationId: string) {
     if (!(await this.enabledFor(tenantId))) return;
     await this.queue.add('signal', { conversationId }, {
@@ -84,14 +84,16 @@ export class SalesAiService {
     if (!transcript) return;
     if (!(await this.enabledFor(conv.tenantId))) return;
 
-    const contexto = salesContext({ awaitingSince: conv.awaitingSince, now: new Date(), budgets: conv.budgets.map((b) => ({ status: b.status, totalValue: Number(b.totalValue), createdAt: b.createdAt })) });
+    const agora = new Date();
+    const stats = replyStats(msgs.map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })), agora);
+    const contexto = salesContext({ awaitingSince: conv.awaitingSince, now: agora, stats, budgets: conv.budgets.map((b) => ({ status: b.status, totalValue: Number(b.totalValue), createdAt: b.createdAt })) });
     const out = await this.ai.run({
       tenantId: conv.tenantId,
       kind: 'sales_signal',
       conversationId,
       system: signalSystemPrompt(conv.tenant.name),
-      messages: [{ role: 'user', content: `<situacao>\n${contexto}\n</situacao>\n\n<conversa>\n${transcript}\n</conversa>\n\nClassifique o cliente agora.` }],
-      maxTokens: 300,
+      messages: [{ role: 'user', content: `<situacao>\n${contexto}\n</situacao>\n\n<conversa>\n${transcript}\n</conversa>\n\nClassifique o cliente, avalie o vendedor e diga a próxima ação.` }],
+      maxTokens: 500,
       temperature: 0,
     }, { background: true });
     const s = parseSignal(out);
@@ -101,9 +103,48 @@ export class SalesAiService {
     }
     await this.prisma.conversationSalesSignal.upsert({
       where: { conversationId },
-      create: { conversationId, tenantId: conv.tenantId, ...s, lastMessageId: ultima.id },
-      update: { ...s, lastMessageId: ultima.id },
+      create: { conversationId, tenantId: conv.tenantId, ...s, slowestReplyMin: stats.slowestReplyMin, lastMessageId: ultima.id },
+      update: { ...s, slowestReplyMin: stats.slowestReplyMin, lastMessageId: ultima.id },
     });
+  }
+
+  /**
+   * "Pedir ajuda à IA" (docs/ia-vendas.md#pedir-ajuda): o vendedor travou e pede o que fazer agora.
+   * Pedido da pessoa: conta como interação de IA (como o "Sugerir resposta").
+   */
+  async help(u: AuthUser, conversationId: string, question?: string): Promise<SalesHelp> {
+    const conv = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, tenantId: u.tenantId },
+      select: {
+        awaitingSince: true,
+        tenant: { select: { name: true } },
+        salesSignal: true,
+        messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: SIGNAL_HISTORY, select: MSG_SELECT },
+        budgets: { orderBy: { createdAt: 'desc' }, take: 3, select: { status: true, totalValue: true, createdAt: true } },
+      },
+    });
+    if (!conv) throw new NotFoundException('Conversa não encontrada');
+    const msgs = [...conv.messages].reverse().map((m) => ({ ...m, direction: m.direction as 'in' | 'out' }));
+    const transcript = salesTranscript(msgs, SIGNAL_HISTORY);
+    if (!transcript) throw new BadRequestException('A conversa ainda não tem mensagens para a IA ler.');
+    const agora = new Date();
+    const contexto = salesContext({ awaitingSince: conv.awaitingSince, now: agora, stats: replyStats(msgs, agora), budgets: conv.budgets.map((b) => ({ status: b.status, totalValue: Number(b.totalValue), createdAt: b.createdAt })) });
+    const sig = conv.salesSignal;
+    const leitura = sig ? `\nLeitura atual do cliente: ${sig.temperature}, ${sig.intent}${sig.stage ? `, etapa ${sig.stage}` : ''}${sig.objection ? `, objeção ${sig.objection}` : ''}${sig.profile ? `, perfil ${sig.profile}` : ''}.` : '';
+    const pedido = question?.trim() ? `\n\n<pedido_do_vendedor>\n${question.trim().slice(0, 300)}\n</pedido_do_vendedor>` : '';
+    const out = await this.ai.run({
+      tenantId: u.tenantId,
+      kind: 'suggest',
+      conversationId,
+      userId: u.id,
+      system: helpSystemPrompt(conv.tenant.name, u.name),
+      messages: [{ role: 'user', content: `<situacao>\n${contexto}${leitura}\n</situacao>\n\n<conversa>\n${transcript}\n</conversa>${pedido}\n\nO que o vendedor faz agora?` }],
+      maxTokens: 600,
+      temperature: 0.3,
+    });
+    const h = parseHelp(out);
+    if (!h) throw new BadRequestException('A IA não conseguiu responder agora. Tente de novo.');
+    return h;
   }
 
   /**
@@ -283,7 +324,9 @@ export class SalesAiService {
   }
 }
 
-function view(r: { conversationId: string; intent: string; temperature: string; objection: string | null; profile: string | null; reason: string; tip: string | null; updatedAt: Date }): SalesSignal {
+type SignalRow = Prisma.ConversationSalesSignalGetPayload<object>;
+
+function view(r: SignalRow): SalesSignal {
   return {
     conversationId: r.conversationId,
     intent: r.intent as SalesSignal['intent'],
@@ -292,6 +335,11 @@ function view(r: { conversationId: string; intent: string; temperature: string; 
     profile: r.profile as SalesSignal['profile'],
     reason: r.reason,
     tip: r.tip,
+    stage: r.stage as SalesSignal['stage'],
+    sellerTone: r.sellerTone as SalesSignal['sellerTone'],
+    sellerTalk: r.sellerTalk as SalesSignal['sellerTalk'],
+    sellerNote: r.sellerNote,
+    slowestReplyMin: r.slowestReplyMin,
     updatedAt: r.updatedAt.toISOString(),
   };
 }
