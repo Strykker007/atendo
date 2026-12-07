@@ -87,6 +87,8 @@ export interface SalesSignal {
   /** avaliação do vendedor: null enquanto nenhuma pessoa respondeu */
   sellerTone: SellerTone | null;
   sellerTalk: SellerTalk | null;
+  /** por que o termômetro deu isso (régua objetiva): "3 mensagens seguidas sem o cliente responder" */
+  sellerTalkWhy: string | null;
   /** o que melhorar, citando a fala do vendedor */
   sellerNote: string | null;
   /** próxima mensagem pronta para o vendedor revisar ("Usar no campo"); null = nada a mandar agora */

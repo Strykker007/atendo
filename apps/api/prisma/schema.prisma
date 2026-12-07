@@ -3786,6 +3786,8 @@ model ConversationSalesSignal {
   sellerTone      String?
   /// too_little | balanced | too_much
   sellerTalk      String?
+  /// por que o termômetro deu isso (régua objetiva, sem IA)
+  sellerTalkWhy   String?
   /// o que melhorar, citando a fala do vendedor
   sellerNote      String?
   /// próxima mensagem pronta para o vendedor revisar e mandar ("Usar no campo")

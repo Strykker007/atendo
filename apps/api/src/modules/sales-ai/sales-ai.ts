@@ -1,5 +1,5 @@
 import {
-  SALES_INTENTS, SALES_OBJECTIONS, SALES_PROFILES, SALES_STAGES, SALES_TEMPERATURES, SALE_VERDICTS, SELLER_TALK, SELLER_TONES,
+  SALES_INTENTS, SALES_OBJECTIONS, SALES_PROFILES, SALES_STAGES, SALES_TEMPERATURES, SALE_VERDICTS, SELLER_TONES,
   type SalesHelp, type SalesHelpTurn, type SalesIntent, type SalesObjection, type SalesProfile, type SalesStage, type SalesTemperature, type SaleVerdict,
   type SellerTalk, type SellerTone,
 } from '@atendo/shared';
@@ -82,6 +82,17 @@ const REGRAS_FARMACIA = [
   '- Nada de pressão falsa (escassez ou prazo que não existe).',
 ].join('\n');
 
+/**
+ * Como a mensagem pronta tem que soar: gente de balcão no WhatsApp, não robô
+ * (docs/ia-vendas.md#mensagem-pronta). Vale para a análise e para o "Perguntar à IA".
+ */
+const ESTILO = [
+  'Estilo da mensagem pronta (escreva como um atendente de balcão no WhatsApp, não como robô):',
+  '- Desculpas SÓ quando a loja errou: demorou a responder, errou o pedido, a entrega ou a cobrança. Problema do cliente (sintoma, queda de cabelo, pele, dor) não é culpa de ninguém: use empatia simples ("Entendi!", "Poxa, chato isso"), nunca "desculpe" ou "lamentamos".',
+  '- Proibido clichê de robô: "pelo transtorno", "excelentes opções", "fico à disposição", "será um prazer", "estamos aqui para ajudar", "compreendo perfeitamente".',
+  '- Curta (1 a 3 frases), tom de conversa, pode usar "você" e emoji com moderação. Uma pergunta por vez.',
+].join('\n');
+
 /** Classificação do cliente, avaliação do vendedor e a próxima ação (docs/ia-vendas.md). */
 export function signalSystemPrompt(businessName: string) {
   return [
@@ -100,20 +111,21 @@ export function signalSystemPrompt(businessName: string) {
     '- stage: a etapa da metodologia em que a conversa está (approach | discovery | presentation | objection | closing | after_sale).',
     '- reason: uma frase curta (até 140 caracteres) dizendo o que na conversa levou à classificação.',
     '',
-    'Vendedor (só as mensagens VENDEDOR; se ainda não há nenhuma, os três campos são null):',
-    '- seller_tone: cordial (educado, acolhedor) | neutral (seco, frio, sem cumprimentar, mas sem ofender) | rude (grosseiro: impaciente, ríspido, apressa ou culpa o cliente, ironia, "me diz logo", "já falei"). Uma única fala grosseira já é rude.',
-    '- seller_talk: too_little (respostas curtas que não conduzem: não pergunta nada, não oferece, só responde "tem"/"não tem") | balanced | too_much (textão, várias mensagens seguidas sem dar espaço, informação que o cliente não pediu). Compare com os números da <situacao>.',
-    '- seller_note: o ponto mais importante a melhorar, citando a fala do vendedor entre aspas e dizendo como falar melhor (até 220 caracteres). Ex.: \'Você escreveu "me diz logo": soa impaciente. Tente: "Claro! Qual remédio você procura?"\'. Se a demora for o principal problema (veja a <situacao>), fale dela. null se o atendimento está bom.',
+    'Vendedor — avalie o MOMENTO, não a conversa inteira: só as falas em <falas_recentes_do_vendedor> (se não há, os campos são null). O vendedor que melhorou tem que ver a melhora.',
+    '- seller_tone: o tom das falas recentes: cordial (educado, acolhedor) | neutral (seco, frio, sem cumprimentar, mas sem ofender) | rude (grosseiro: impaciente, ríspido, palavrão, apressa ou culpa o cliente, ironia, "me diz logo", "já falei"). Uma fala recente grosseira já é rude; grosseria antiga que o vendedor já corrigiu NÃO conta no tom de agora.',
+    '- seller_note: o ponto mais importante a melhorar AGORA, citando a fala recente do vendedor entre aspas e dizendo como falar melhor (até 220 caracteres). Ex.: \'Você escreveu "me diz logo": soa impaciente. Tente: "Claro! Qual remédio você procura?"\'. Se o vendedor corrigiu um erro anterior, reconheça em poucas palavras ("Boa recuperação depois do \'responde logo\': siga perguntando assim."). Se a demora for o principal problema (veja a <situacao>), fale dela. null se as falas recentes estão boas.',
     '',
     'Próxima ação:',
-    '- reply: a próxima mensagem pronta para o VENDEDOR mandar ao cliente agora (WhatsApp, curta, natural, sem assinatura; "__" onde faltar dado da loja), seguindo a dica. null se a vez é do cliente e não há nada a mandar.',
-    '- tip: UMA ação concreta para o vendedor fazer AGORA, ligada à etapa da metodologia e ao que o cliente disse (até 200 caracteres). Inclua a frase sugerida entre aspas quando couber. Nada genérico como "confirme a disponibilidade" ou "seja cordial". Ex.: \'Sondagem: antes do preço, pergunte "É para você? Já usa alguma marca ou pode ser genérico?"\' ou \'Ele está pronto: mande o total e pergunte "Prefere Pix ou cartão na entrega?"\'. null se não houver nada a fazer.',
+    '- reply: a próxima mensagem pronta para o VENDEDOR mandar ao cliente agora (WhatsApp, curta, natural, sem assinatura; "__" onde faltar dado da loja), seguindo a dica. Não repita o que o vendedor já disse nem desculpas por algo que ele já corrigiu. null se a vez é do cliente e não há nada a mandar.',
+    '- tip: UMA ação concreta para o vendedor fazer AGORA e o porquê, ligada à etapa e ao que o cliente disse (até 140 caracteres). SEM a frase pronta (ela vai no reply; não repita). Nada genérico como "confirme a disponibilidade" ou "seja cordial". Ex.: \'Apresentação: ele disse cabelo seco e com queda — ofereça 2 opções de hidratação com preço.\' ou \'Ele está pronto: feche com total e forma de pagamento.\'. null se não houver nada a fazer.',
+    '',
+    ESTILO,
     '',
     'Regras:',
     REGRAS_FARMACIA,
     '',
     GUARDA,
-    'Formato: {"intent":"…","temperature":"…","objection":null,"profile":null,"stage":"…","reason":"…","seller_tone":"…","seller_talk":"…","seller_note":"…","tip":"…","reply":"…"}',
+    'Formato: {"intent":"…","temperature":"…","objection":null,"profile":null,"stage":"…","reason":"…","seller_tone":"…","seller_note":"…","tip":"…","reply":"…"}',
   ].join('\n');
 }
 
@@ -127,6 +139,8 @@ export function helpSystemPrompt(businessName: string, sellerName: string) {
     'Leia a conversa, o que já conversaram (<conversa_com_vendedor>, se houver: continue de onde parou, sem repetir) e o pedido do vendedor (se houver). Responda:',
     '- advice: o que fazer agora e por quê, em 1 a 3 frases curtas, citando a etapa da metodologia (até 320 caracteres). Fale direto com o vendedor ("você").',
     '- message: a próxima mensagem para o vendedor mandar ao CLIENTE, pronta para revisar: natural, de WhatsApp, curta, em português do Brasil, sem saudação repetida se a conversa já começou, sem assinatura. Se faltar um dado (preço, estoque, prazo), deixe o espaço "__" para o vendedor preencher.',
+    '',
+    ESTILO,
     '',
     'Regras:',
     REGRAS_FARMACIA,
@@ -199,7 +213,8 @@ export function parseSignal(texto: string): ParsedSignal | null {
     stage: umDe(SALES_STAGES, v.stage),
     tip: frase(v.tip, 280),
     sellerTone: umDe(SELLER_TONES, v.seller_tone),
-    sellerTalk: umDe(SELLER_TALK, v.seller_talk),
+    // o termômetro de quanto fala sai da régua (talkRule), não da IA
+    sellerTalk: null,
     sellerNote: frase(v.seller_note, 300),
     suggestedReply: typeof v.reply === 'string' && v.reply.trim() && v.reply.trim().toLowerCase() !== 'null' ? v.reply.trim().slice(0, 1000) : null,
   };
@@ -303,4 +318,48 @@ export function helpUserMessage(input: { contexto: string; transcript: string; h
     input.question?.trim() && `<pedido_do_vendedor>\n${input.question.trim().slice(0, 300)}\n</pedido_do_vendedor>`,
     'O que o vendedor faz agora?',
   ].filter(Boolean).join('\n\n');
+}
+
+/** quantas falas recentes do vendedor contam para o tom e o termômetro (o "agora") */
+export const RECENT_SELLER = 2;
+
+/** As últimas falas do VENDEDOR (pessoa), em ordem — o que a IA avalia no tom e no ponto a melhorar. */
+export function recentSellerLines(msgs: SalesMessage[], n = RECENT_SELLER) {
+  return msgs
+    .filter((m) => !m.internal && m.direction === 'out' && m.authorId)
+    .map((m) => ({ m, c: conteudo(m) }))
+    .filter((x) => x.c)
+    .slice(-n)
+    .map(({ m, c }) => `[${hhmm(m.createdAt)}] VENDEDOR: ${c!.slice(0, MAX_CHARS)}`)
+    .join('\n');
+}
+
+/**
+ * Régua objetiva de quanto o vendedor fala (docs/ia-vendas.md#avaliação-do-vendedor), sem IA, sobre o
+ * MOMENTO: o último bloco de falas seguidas do vendedor e o que o cliente escreveu antes dele.
+ * - fala demais: alguma das últimas falas com mais de 60 palavras; 3+ mensagens seguidas sem o cliente
+ *   responder; ou o bloco com mais de 40 palavras e mais de 4× o que o cliente escreveu;
+ * - fala de menos: bloco de até 5 palavras, sem pergunta;
+ * - na medida: o resto.
+ */
+export function talkRule(msgs: SalesMessage[]): { talk: SellerTalk; why: string } | null {
+  const vis = msgs.filter((m) => !m.internal && (m.direction === 'in' || m.authorId));
+  const vend = vis.filter((m) => m.direction === 'out');
+  if (!vend.length) return null;
+  // último bloco do vendedor: as falas seguidas dele mais recentes
+  let fim = vis.length - 1;
+  while (fim >= 0 && vis[fim].direction === 'in') fim--;
+  let ini = fim;
+  while (ini > 0 && vis[ini - 1].direction === 'out') ini--;
+  const bloco = vis.slice(ini, fim + 1);
+  let clientWords = 0;
+  for (let c = ini - 1; c >= 0 && vis[c].direction === 'in'; c--) clientWords += palavras(vis[c].text ?? vis[c].transcript);
+  const blocoWords = bloco.reduce((t, m) => t + palavras(m.text ?? m.transcript), 0);
+  const perguntas = bloco.filter((m) => m.text?.includes('?')).length;
+  const maior = Math.max(...vend.slice(-RECENT_SELLER).map((m) => palavras(m.text ?? m.transcript)));
+  if (maior > 60) return { talk: 'too_much', why: `mensagem de ${maior} palavras` };
+  if (bloco.length >= 3) return { talk: 'too_much', why: `${bloco.length} mensagens seguidas sem o cliente responder` };
+  if (blocoWords > 40 && blocoWords > 4 * Math.max(clientWords, 1)) return { talk: 'too_much', why: `${blocoWords} palavras para ${clientWords} do cliente` };
+  if (blocoWords <= 5 && !perguntas) return { talk: 'too_little', why: `resposta de ${blocoWords} palavra${blocoWords === 1 ? '' : 's'}, sem pergunta` };
+  return { talk: 'balanced', why: `${blocoWords} palavras, ${perguntas} pergunta${perguntas === 1 ? '' : 's'}` };
 }

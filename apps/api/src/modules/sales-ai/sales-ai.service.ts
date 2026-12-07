@@ -11,7 +11,7 @@ import { UsageService } from '../billing/usage.service';
 import { numberFilter } from '../auth/number-scope';
 import { departmentWhere } from '../auth/department-scope';
 import type { AuthUser } from '../auth/current-user.decorator';
-import { CHECK_HISTORY, SIGNAL_HISTORY, checkSystemPrompt, helpSystemPrompt, helpUserMessage, parseCheck, parseHelp, parseSignal, replyStats, salesContext, salesTranscript, signalSystemPrompt } from './sales-ai';
+import { CHECK_HISTORY, SIGNAL_HISTORY, checkSystemPrompt, helpSystemPrompt, helpUserMessage, parseCheck, parseHelp, parseSignal, recentSellerLines, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule } from './sales-ai';
 
 export const QUEUE_SALES_AI = 'sales-ai';
 /** espera depois da última mensagem (do cliente ou do vendedor): uma rajada ("oi" / "tem dipirona?" / "quanto?") vira uma classificação só */
@@ -96,14 +96,18 @@ export class SalesAiService {
     if (!(await this.enabledFor(conv.tenantId))) return;
 
     const agora = new Date();
-    const stats = replyStats(msgs.map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })), agora);
+    const lidas = msgs.map((m) => ({ ...m, direction: m.direction as 'in' | 'out' }));
+    const stats = replyStats(lidas, agora);
+    // o "agora" do vendedor: tom pela IA nas últimas falas, termômetro pela régua (sem IA)
+    const recentes = recentSellerLines(lidas);
+    const regua = talkRule(lidas);
     const contexto = salesContext({ awaitingSince: conv.awaitingSince, now: agora, stats, budgets: conv.budgets.map((b) => ({ status: b.status, totalValue: Number(b.totalValue), createdAt: b.createdAt })) });
     const out = await this.ai.run({
       tenantId: conv.tenantId,
       kind: 'sales_signal',
       conversationId,
       system: signalSystemPrompt(conv.tenant.name),
-      messages: [{ role: 'user', content: `<situacao>\n${contexto}\n</situacao>\n\n<conversa>\n${transcript}\n</conversa>\n\nClassifique o cliente, avalie o vendedor e diga a próxima ação.` }],
+      messages: [{ role: 'user', content: `<situacao>\n${contexto}\n</situacao>\n\n<conversa>\n${transcript}\n</conversa>${recentes ? `\n\n<falas_recentes_do_vendedor>\n${recentes}\n</falas_recentes_do_vendedor>` : ''}\n\nClassifique o cliente, avalie o vendedor e diga a próxima ação.` }],
       maxTokens: 500,
       temperature: 0,
     }, { background: true });
@@ -112,10 +116,15 @@ export class SalesAiService {
       this.log.warn(`classificação inválida da IA (conversa ${conversationId}): ${out.slice(0, 200)}`);
       return;
     }
+    const medidas = {
+      slowestReplyMin: stats.slowestReplyMin, sellerTalk: regua?.talk ?? null, sellerTalkWhy: regua?.why ?? null,
+      // vendedor ainda não falou: não há o que avaliar (a IA às vezes inventa nota mesmo assim)
+      ...(!recentes && { sellerTone: null, sellerNote: null }),
+    };
     await this.prisma.conversationSalesSignal.upsert({
       where: { conversationId },
-      create: { conversationId, tenantId: conv.tenantId, ...s, slowestReplyMin: stats.slowestReplyMin, lastMessageId: ultima.id },
-      update: { ...s, slowestReplyMin: stats.slowestReplyMin, lastMessageId: ultima.id },
+      create: { conversationId, tenantId: conv.tenantId, ...s, ...medidas, lastMessageId: ultima.id },
+      update: { ...s, ...medidas, lastMessageId: ultima.id },
     });
   }
 
@@ -373,6 +382,7 @@ function view(r: SignalRow): SalesSignal {
     sellerTone: r.sellerTone as SalesSignal['sellerTone'],
     sellerTalk: r.sellerTalk as SalesSignal['sellerTalk'],
     sellerNote: r.sellerNote,
+    sellerTalkWhy: r.sellerTalkWhy,
     suggestedReply: r.suggestedReply,
     slowestReplyMin: r.slowestReplyMin,
     updatedAt: r.updatedAt.toISOString(),

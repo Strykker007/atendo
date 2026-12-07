@@ -60,13 +60,15 @@ export function SeloVenda({ conversationId }: { conversationId: string }) {
 function Termometro({ s }: { s: SalesSignal }) {
   if (!s.sellerTalk) return null;
   return (
-    <span className="inline-flex items-center gap-1 shrink-0" title={SELLER_TALK_LABEL[s.sellerTalk]}>
+    <span className="inline-flex items-center gap-1 shrink-0" title={`${SELLER_TALK_LABEL[s.sellerTalk]}${s.sellerTalkWhy ? `: ${s.sellerTalkWhy}` : ''} — medido nas suas últimas falas`}>
       <span className="inline-flex rounded overflow-hidden border border-line">
         {SELLER_TALK.map((k) => (
           <span key={k} className={cn('w-3.5 h-2', k === s.sellerTalk ? (k === 'balanced' ? 'bg-ok' : 'bg-warn') : 'bg-field')} />
         ))}
       </span>
-      <span className={cn(s.sellerTalk === 'balanced' ? 'text-muted' : 'text-warn-ink')}>{SELLER_TALK_LABEL[s.sellerTalk]}</span>
+      <span className={cn(s.sellerTalk === 'balanced' ? 'text-muted' : 'text-warn-ink')}>
+        {SELLER_TALK_LABEL[s.sellerTalk]}{s.sellerTalkWhy && <span className="text-muted"> ({s.sellerTalkWhy})</span>}
+      </span>
     </span>
   );
 }
@@ -76,7 +78,7 @@ function Atendimento({ s }: { s: SalesSignal }) {
   if (!s.sellerTone && !s.sellerTalk && s.slowestReplyMin === null) return null;
   return (
     <div className="basis-full flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="text-muted shrink-0">Atendimento:</span>
+      <span className="text-muted shrink-0" title="Avaliado nas suas últimas falas: melhorou, a avaliação muda">Seu atendimento agora:</span>
       {s.sellerTone && <span className={cn('font-semibold rounded-md px-1.5 py-0.5 shrink-0', TOM[s.sellerTone])}>{SELLER_TONE_LABEL[s.sellerTone]}</span>}
       <Termometro s={s} />
       {s.slowestReplyMin !== null && (
@@ -281,7 +283,8 @@ export function FaixaVenda({ conversationId }: { conversationId: string }) {
         {/* próximo passo resumido: ocupa o que sobra da linha, o texto inteiro fica em "Detalhes" */}
         <button type="button" onClick={temDetalhe ? alternarDetalhes : undefined}
           className={cn('flex-1 min-w-0 flex items-center gap-1 text-accent-ink text-left', !temDetalhe && 'cursor-default')} title={s?.tip ?? undefined}>
-          {s?.tip && <><Lightbulb size={12} className="shrink-0" /><span className="truncate hidden sm:inline">{s.tip}</span></>}
+          {/* aberto, a dica aparece inteira em Detalhes: aqui some para não repetir */}
+          {s?.tip && !detalhes && <><Lightbulb size={12} className="shrink-0" /><span className="truncate hidden sm:inline">{s.tip}</span></>}
         </button>
         {temDetalhe && (
           <button type="button" onClick={alternarDetalhes} className="shrink-0 inline-flex items-center gap-0.5 text-muted hover:text-ink" aria-expanded={detalhes}>

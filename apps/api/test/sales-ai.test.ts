@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { canSeeSalesSignal } from '@atendo/shared';
-import { helpUserMessage, parseCheck, parseHelp, parseSignal, replyStats, salesContext, salesTranscript } from '../src/modules/sales-ai/sales-ai';
+import { helpUserMessage, parseCheck, parseHelp, parseSignal, recentSellerLines, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule } from '../src/modules/sales-ai/sales-ai';
 import { SalesAiService } from '../src/modules/sales-ai/sales-ai.service';
 
 /** IA de vendas (docs/ia-vendas.md). */
@@ -16,7 +16,8 @@ describe('leitura da resposta da IA', () => {
 
   it('etapa e avaliação do vendedor', () => {
     const s = parseSignal('{"intent":"browsing","temperature":"cooling","stage":"discovery","reason":"x","seller_tone":"rude","seller_talk":"too_little","seller_note":"Você escreveu \\"me diz logo\\": soa impaciente.","tip":"y"}');
-    expect(s).toMatchObject({ stage: 'discovery', sellerTone: 'rude', sellerTalk: 'too_little', sellerNote: 'Você escreveu "me diz logo": soa impaciente.' });
+    // o termômetro vem da régua (talkRule), não da IA: o que ela mandar em seller_talk é ignorado
+    expect(s).toMatchObject({ stage: 'discovery', sellerTone: 'rude', sellerTalk: null, sellerNote: 'Você escreveu "me diz logo": soa impaciente.' });
     expect(parseSignal('{"intent":"browsing","temperature":"warm","stage":"vender","reason":"x","seller_tone":"bravo","seller_talk":null,"seller_note":null}')).toMatchObject({ stage: null, sellerTone: null, sellerTalk: null, sellerNote: null });
   });
 
@@ -177,5 +178,43 @@ describe('tempo real e consumo', () => {
     expect(vendedor).toEqual({ period: expect.any(String), interactions: { used: 12, included: 100, overageAllowed: false } });
     const gestor = await svc.usageOf({ id: 'g', tenantId: 't1', role: 'tenant_admin', permissions: [] } as any);
     expect(gestor).toMatchObject({ costBrl: 3.5, costCapBrl: 50, sales: { signal: { count: 40, tokens: 68000, costBrl: 0.8 }, help: { count: 0 } } });
+  });
+});
+
+describe('avaliação do vendedor no MOMENTO (docs/ia-vendas.md#avaliação-do-vendedor)', () => {
+  const v = (min: number, text: string) => ({ direction: 'out' as const, type: 'text', text, authorId: 'u1', createdAt: t(0, min) });
+  const c = (min: number, text: string) => ({ direction: 'in' as const, type: 'text', text, createdAt: t(0, min) });
+  // a conversa do teste de 08/12: grosseria no meio, recuperação depois
+  const shampoo = [
+    c(44, 'bom dia'), c(44, 'tem shampoo?'),
+    v(44, 'ola, tem sim'), v(48, 'tem preferencia de marca?'), v(49, 'que merda cara, responde logo'),
+    v(49, 'Para qual tipo de cabelo ou necessidade você procura? Temos algumas opções por aqui'),
+    c(50, 'eu nao tenho marca, inclusive estou procurando indicacoes'),
+    v(51, 'Para te indicar o ideal, me conta: seu cabelo é mais oleoso, seco, com química ou tem alguma queixa?'),
+    c(53, 'algo para a hidratacao seria interessante, estou realmente com cabelo seco e em queda constante'),
+  ];
+
+  it('falas recentes: só as últimas 2 do vendedor — a grosseria antiga sai quando ele se corrige', () => {
+    // duas falas boas depois do palavrão: ele sai da janela e o tom de agora reflete a melhora
+    const r = recentSellerLines(shampoo);
+    expect(r.split('\n')).toHaveLength(2);
+    expect(r).not.toContain('que merda');
+    expect(recentSellerLines(shampoo.slice(0, 6))).toContain('que merda');
+  });
+
+  it('régua: o termômetro olha o último bloco do vendedor, não a conversa inteira', () => {
+    expect(talkRule(shampoo)).toEqual({ talk: 'balanced', why: '19 palavras, 1 pergunta' });
+    expect(talkRule([c(0, 'tem protetor?'), v(1, 'tem')])).toEqual({ talk: 'too_little', why: 'resposta de 1 palavra, sem pergunta' });
+    expect(talkRule([c(0, 'tem?'), v(1, 'sim'), v(1, 'temos várias'), v(2, 'e promoção também')])?.talk).toBe('too_much');
+    expect(talkRule([c(0, 'tem dipirona?'), v(1, 'Temos sim, de várias marcas, a de referência, o genérico de dois laboratórios diferentes, o similar e também em comprimido, solução e efervescente, além de promoção de vitaminas, protetor solar, fraldas e dermocosméticos nesta semana, com entrega grátis para toda a cidade hoje')])).toEqual({ talk: 'too_much', why: '43 palavras para 2 do cliente' });
+    expect(talkRule([c(0, 'oi')])).toBeNull();
+  });
+
+  it('prompt: desculpas só quando a loja errou, sem clichê de robô; dica sem a frase pronta', () => {
+    const p = signalSystemPrompt('Farmácia X');
+    expect(p).toContain('Desculpas SÓ quando a loja errou');
+    expect(p).toContain('"pelo transtorno"');
+    expect(p).toContain('SEM a frase pronta');
+    expect(p).not.toContain('Uma única fala grosseira já é rude');
   });
 });

@@ -94,16 +94,28 @@ metodologia). Trocar é mudar `METODO` em `apps/api/src/modules/sales-ai/sales-a
 
 ## Avaliação do vendedor
 
-Só das mensagens **VENDEDOR**; sem nenhuma ainda, os campos ficam nulos.
+Avalia o **momento**, não a conversa inteira: só as **2 últimas falas do VENDEDOR** (`recentSellerLines`, vão à IA
+em `<falas_recentes_do_vendedor>`). O vendedor que se corrige vê a avaliação mudar — antes (até 08/12/2026) era a
+conversa toda com a regra "uma fala grosseira já é Grosseiro", e nada tirava o rótulo depois do primeiro erro.
+Grosseria corrigida aparece no ponto a melhorar como "boa recuperação". Sem nenhuma fala do vendedor, os campos
+ficam nulos (forçado no código: a IA inventava nota).
 
 | Campo | Valores | Como sai |
 |---|---|---|
-| Tom (`sellerTone`) | Cordial · Seco · **Grosseiro** | IA. Uma fala ríspida já basta ("me diz logo", "já falei", culpar o cliente) |
-| Termômetro (`sellerTalk`) | Fala de menos · Na medida · Fala demais | IA, com os números da `<situacao>` (mensagens, palavras e perguntas de cada lado) |
+| Tom (`sellerTone`) | Cordial · Seco · **Grosseiro** | IA, nas falas recentes. Uma fala recente ríspida já basta ("me diz logo", palavrão, culpar o cliente) |
+| Termômetro (`sellerTalk`, `sellerTalkWhy`) | Fala de menos · Na medida · Fala demais | **Régua, sem IA** (`talkRule`), no último bloco de falas seguidas do vendedor: **demais** = alguma das 2 últimas falas com mais de 60 palavras, ou 3+ mensagens seguidas sem o cliente responder, ou o bloco com mais de 40 palavras e mais de 4× o que o cliente escreveu antes; **de menos** = bloco de até 5 palavras sem pergunta; o resto, **na medida**. O motivo aparece na tela ("3 mensagens seguidas sem o cliente responder") |
 | Maior espera (`slowestReplyMin`) | minutos | **Contada sem IA** (`replyStats`): maior intervalo entre a mensagem do cliente e a resposta de uma pessoa, incluindo a espera em aberto. Resposta automática não conta. Verde até 5 min, amarelo até 15, vermelho acima |
 | Ponto a melhorar (`sellerNote`) | frase | IA: cita a fala do vendedor entre aspas e diz como falar melhor |
 
 Quem vê: as mesmas pessoas que veem a classificação (o vendedor e quem está acima dele).
+
+## Mensagem pronta
+
+A dica (`tip`) diz **o que fazer e por quê**, sem a frase; a frase vai só na mensagem pronta (`suggestedReply`) —
+antes as duas repetiam o mesmo texto. Estilo (`ESTILO` no prompt, vale também para o "Perguntar à IA"): atendente de
+balcão no WhatsApp, curto; **desculpas só quando a loja errou** (demora, pedido, entrega, cobrança) — problema do
+cliente (sintoma, queda de cabelo) leva empatia simples, nunca "desculpe"; nada de clichê de robô ("pelo transtorno",
+"excelentes opções", "fico à disposição").
 
 ## Pedir ajuda
 
@@ -181,7 +193,8 @@ Todas com `@RequireFeature('sales_ai')`.
 Migration `20270310000000_sales_ai` (aditiva): enum `AiTaskKind` + `sales_signal`, `sale_check`; tabelas
 `conversation_sales_signals` (uma por conversa) e `sale_checks` (uma por encerramento "comprou").
 Migration `20270311000000_sales_ai_seller` (aditiva): `stage`, `sellerTone`, `sellerTalk`, `sellerNote` e
-`slowestReplyMin` em `conversation_sales_signals`, todas opcionais. Migration `20270312000000_sales_ai_help`
+`slowestReplyMin` em `conversation_sales_signals`, todas opcionais. Migration `20270313000000_sales_ai_talk_rule`
+(aditiva): `sellerTalkWhy`. Migration `20270312000000_sales_ai_help`
 (aditiva): `suggestedReply` e o valor `sales_help` no enum `AiTaskKind`.
 
 ## Simular uma venda
@@ -227,6 +240,9 @@ Rodada de 07/12/2026 com a avaliação do vendedor: **17/18**; os quatro cenári
 "me diz logo" sai **Grosseiro**). Ajustes que ela pediu: "só perguntar se tem/quanto custa não é quente"; a frase
 sugerida inventava fato da loja (e-mail de RH, "temos sim", "só trabalhamos com originais") — regra reforçada,
 mas o Flash Lite ainda escorrega às vezes em "temos sim"; conferir com o Haiku.
+
+Rodada de 08/12/2026 com o método do **momento** (2 últimas falas, régua sem IA, estilo): **18/19**; "grosseria
+corrigida" (a conversa do shampoo) sai Cordial · Na medida; o grosseiro sem correção continua Grosseiro.
 
 Novo cenário que der errado na vida real vira caso no script: é assim que o prompt é treinado.
 
