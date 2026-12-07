@@ -16,10 +16,11 @@ class SalesAiProcessor extends TrackedWorkerHost {
   constructor(private readonly sales: SalesAiService) {
     super(QUEUE_SALES_AI);
   }
-  protected async handle(job: Job<{ conversationId: string }>) {
+  protected async handle(job: Job<{ conversationId: string; tenantId?: string }>) {
     if (job.name === 'signal') {
       // classificação perdida não faz falta: a próxima mensagem refaz. Não repete o job
       await this.sales.signal(job.data.conversationId).catch((err) => this.log.warn(`classificação ${job.data.conversationId}: ${err instanceof Error ? err.message : err}`));
+      if (job.data.tenantId) this.sales.signalDone(job.data.tenantId, job.data.conversationId);
     }
     if (job.name === 'check') await this.sales.check(job.data.conversationId);
   }

@@ -185,6 +185,7 @@ async function rodarSinais(p: AiProvider) {
     console.log(`   motivo: ${s.reason}`);
     console.log(`   nota:   ${s.sellerNote ?? '—'}`);
     console.log(`   dica:   ${s.tip ?? '—'}`);
+    console.log(`   pronta: ${s.suggestedReply?.replace(/\n/g, ' / ') ?? '—'}`);
   }
   console.log(`\nClassificação: ${acertos}/${SINAIS.length} dentro do esperado · ${tokens} tokens`);
 }

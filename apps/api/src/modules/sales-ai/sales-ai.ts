@@ -1,6 +1,6 @@
 import {
   SALES_INTENTS, SALES_OBJECTIONS, SALES_PROFILES, SALES_STAGES, SALES_TEMPERATURES, SALE_VERDICTS, SELLER_TALK, SELLER_TONES,
-  type SalesHelp, type SalesIntent, type SalesObjection, type SalesProfile, type SalesStage, type SalesTemperature, type SaleVerdict,
+  type SalesHelp, type SalesHelpTurn, type SalesIntent, type SalesObjection, type SalesProfile, type SalesStage, type SalesTemperature, type SaleVerdict,
   type SellerTalk, type SellerTone,
 } from '@atendo/shared';
 
@@ -106,13 +106,14 @@ export function signalSystemPrompt(businessName: string) {
     '- seller_note: o ponto mais importante a melhorar, citando a fala do vendedor entre aspas e dizendo como falar melhor (até 220 caracteres). Ex.: \'Você escreveu "me diz logo": soa impaciente. Tente: "Claro! Qual remédio você procura?"\'. Se a demora for o principal problema (veja a <situacao>), fale dela. null se o atendimento está bom.',
     '',
     'Próxima ação:',
+    '- reply: a próxima mensagem pronta para o VENDEDOR mandar ao cliente agora (WhatsApp, curta, natural, sem assinatura; "__" onde faltar dado da loja), seguindo a dica. null se a vez é do cliente e não há nada a mandar.',
     '- tip: UMA ação concreta para o vendedor fazer AGORA, ligada à etapa da metodologia e ao que o cliente disse (até 200 caracteres). Inclua a frase sugerida entre aspas quando couber. Nada genérico como "confirme a disponibilidade" ou "seja cordial". Ex.: \'Sondagem: antes do preço, pergunte "É para você? Já usa alguma marca ou pode ser genérico?"\' ou \'Ele está pronto: mande o total e pergunte "Prefere Pix ou cartão na entrega?"\'. null se não houver nada a fazer.',
     '',
     'Regras:',
     REGRAS_FARMACIA,
     '',
     GUARDA,
-    'Formato: {"intent":"…","temperature":"…","objection":null,"profile":null,"stage":"…","reason":"…","seller_tone":"…","seller_talk":"…","seller_note":"…","tip":"…"}',
+    'Formato: {"intent":"…","temperature":"…","objection":null,"profile":null,"stage":"…","reason":"…","seller_tone":"…","seller_talk":"…","seller_note":"…","tip":"…","reply":"…"}',
   ].join('\n');
 }
 
@@ -123,7 +124,7 @@ export function helpSystemPrompt(businessName: string, sellerName: string) {
     '',
     METODO,
     '',
-    'Leia a conversa e o pedido do vendedor (se houver). Responda:',
+    'Leia a conversa, o que já conversaram (<conversa_com_vendedor>, se houver: continue de onde parou, sem repetir) e o pedido do vendedor (se houver). Responda:',
     '- advice: o que fazer agora e por quê, em 1 a 3 frases curtas, citando a etapa da metodologia (até 320 caracteres). Fale direto com o vendedor ("você").',
     '- message: a próxima mensagem para o vendedor mandar ao CLIENTE, pronta para revisar: natural, de WhatsApp, curta, em português do Brasil, sem saudação repetida se a conversa já começou, sem assinatura. Se faltar um dado (preço, estoque, prazo), deixe o espaço "__" para o vendedor preencher.',
     '',
@@ -180,6 +181,7 @@ export interface ParsedSignal {
   sellerTone: SellerTone | null;
   sellerTalk: SellerTalk | null;
   sellerNote: string | null;
+  suggestedReply: string | null;
 }
 
 /** O que a IA devolveu, validado. `null` = resposta inválida (não grava nada). */
@@ -199,6 +201,7 @@ export function parseSignal(texto: string): ParsedSignal | null {
     sellerTone: umDe(SELLER_TONES, v.seller_tone),
     sellerTalk: umDe(SELLER_TALK, v.seller_talk),
     sellerNote: frase(v.seller_note, 300),
+    suggestedReply: typeof v.reply === 'string' && v.reply.trim() && v.reply.trim().toLowerCase() !== 'null' ? v.reply.trim().slice(0, 1000) : null,
   };
 }
 
@@ -288,4 +291,16 @@ export function salesContext(input: { awaitingSince: Date | null; now: Date; bud
     linhas.push(`Vendedor: ${x.sellerMsgs} mensagens, ${x.sellerWords} palavras, ${x.sellerQuestions} perguntas. Cliente: ${x.clientMsgs} mensagens, ${x.clientWords} palavras.`);
   }
   return linhas.join('\n');
+}
+
+/** Pedido do "Pedir ajuda" para a IA: situação, conversa, o que já foi conversado e a pergunta nova. */
+export function helpUserMessage(input: { contexto: string; transcript: string; history?: SalesHelpTurn[]; question?: string }) {
+  const hist = (input.history ?? []).slice(-4).map((h) => `VENDEDOR PERGUNTOU: ${h.question.slice(0, 300)}\nVOCÊ RESPONDEU: ${h.advice.slice(0, 400)}`).join('\n\n');
+  return [
+    `<situacao>\n${input.contexto}\n</situacao>`,
+    `<conversa>\n${input.transcript}\n</conversa>`,
+    hist && `<conversa_com_vendedor>\n${hist}\n</conversa_com_vendedor>`,
+    input.question?.trim() && `<pedido_do_vendedor>\n${input.question.trim().slice(0, 300)}\n</pedido_do_vendedor>`,
+    'O que o vendedor faz agora?',
+  ].filter(Boolean).join('\n\n');
 }

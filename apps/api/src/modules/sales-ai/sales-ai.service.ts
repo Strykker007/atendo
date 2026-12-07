@@ -2,18 +2,20 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { Prisma } from '@prisma/client';
-import { canSeeSalesSignal, type SaleCheckView, type SalesHelp, type SalesSignal } from '@atendo/shared';
+import { canSeeSalesSignal, type SaleCheckView, type SalesAiUsage, type SalesHelp, type SalesHelpTurn, type SalesSignal } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
+import { AiUsageService, aiPeriodOf } from '../ai/ai-usage.service';
+import { ConversationsGateway } from '../conversations/conversations.gateway';
 import { UsageService } from '../billing/usage.service';
 import { numberFilter } from '../auth/number-scope';
 import { departmentWhere } from '../auth/department-scope';
 import type { AuthUser } from '../auth/current-user.decorator';
-import { CHECK_HISTORY, SIGNAL_HISTORY, checkSystemPrompt, helpSystemPrompt, parseCheck, parseHelp, parseSignal, replyStats, salesContext, salesTranscript, signalSystemPrompt } from './sales-ai';
+import { CHECK_HISTORY, SIGNAL_HISTORY, checkSystemPrompt, helpSystemPrompt, helpUserMessage, parseCheck, parseHelp, parseSignal, replyStats, salesContext, salesTranscript, signalSystemPrompt } from './sales-ai';
 
 export const QUEUE_SALES_AI = 'sales-ai';
 /** espera depois da última mensagem (do cliente ou do vendedor): uma rajada ("oi" / "tem dipirona?" / "quanto?") vira uma classificação só */
-export const SIGNAL_DEBOUNCE_MS = 25_000;
+export const SIGNAL_DEBOUNCE_MS = 12_000;
 
 const MSG_SELECT = { id: true, direction: true, text: true, type: true, transcript: true, internal: true, authorId: true, createdAt: true } as const;
 
@@ -31,6 +33,8 @@ export class SalesAiService {
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
     private readonly usage: UsageService,
+    private readonly aiUsage: AiUsageService,
+    private readonly gateway: ConversationsGateway,
     @InjectQueue(QUEUE_SALES_AI) private readonly queue: Queue,
   ) {}
 
@@ -46,12 +50,19 @@ export class SalesAiService {
   /** Mensagem do cliente ou do vendedor: (re)agenda a classificação. Mensagens seguidas empurram a mesma rodada. */
   async queueSignal(tenantId: string, conversationId: string) {
     if (!(await this.enabledFor(tenantId))) return;
-    await this.queue.add('signal', { conversationId }, {
+    await this.queue.add('signal', { conversationId, tenantId }, {
       delay: SIGNAL_DEBOUNCE_MS,
       deduplication: { id: `signal:${conversationId}`, ttl: SIGNAL_DEBOUNCE_MS, extend: true, replace: true },
       removeOnComplete: true,
       removeOnFail: 50,
     });
+    // a faixa mostra "Analisando…" na hora: o vendedor sabe que a IA está olhando
+    this.gateway.emitSalesSignal(tenantId, conversationId, true);
+  }
+
+  /** Análise terminou (gravou, não mudou nada ou falhou): a tela busca de novo e tira o "Analisando…". */
+  signalDone(tenantId: string, conversationId: string) {
+    this.gateway.emitSalesSignal(tenantId, conversationId, false);
   }
 
   /** Encerrou como "comprou": confere em seguida (alguns segundos, para o encerramento terminar de gravar). */
@@ -112,7 +123,7 @@ export class SalesAiService {
    * "Pedir ajuda à IA" (docs/ia-vendas.md#pedir-ajuda): o vendedor travou e pede o que fazer agora.
    * Pedido da pessoa: conta como interação de IA (como o "Sugerir resposta").
    */
-  async help(u: AuthUser, conversationId: string, question?: string): Promise<SalesHelp> {
+  async help(u: AuthUser, conversationId: string, question?: string, history?: SalesHelpTurn[]): Promise<SalesHelp> {
     const conv = await this.prisma.conversation.findFirst({
       where: { id: conversationId, tenantId: u.tenantId },
       select: {
@@ -131,20 +142,43 @@ export class SalesAiService {
     const contexto = salesContext({ awaitingSince: conv.awaitingSince, now: agora, stats: replyStats(msgs, agora), budgets: conv.budgets.map((b) => ({ status: b.status, totalValue: Number(b.totalValue), createdAt: b.createdAt })) });
     const sig = conv.salesSignal;
     const leitura = sig ? `\nLeitura atual do cliente: ${sig.temperature}, ${sig.intent}${sig.stage ? `, etapa ${sig.stage}` : ''}${sig.objection ? `, objeção ${sig.objection}` : ''}${sig.profile ? `, perfil ${sig.profile}` : ''}.` : '';
-    const pedido = question?.trim() ? `\n\n<pedido_do_vendedor>\n${question.trim().slice(0, 300)}\n</pedido_do_vendedor>` : '';
     const out = await this.ai.run({
       tenantId: u.tenantId,
-      kind: 'suggest',
+      kind: 'sales_help',
       conversationId,
       userId: u.id,
       system: helpSystemPrompt(conv.tenant.name, u.name),
-      messages: [{ role: 'user', content: `<situacao>\n${contexto}${leitura}\n</situacao>\n\n<conversa>\n${transcript}\n</conversa>${pedido}\n\nO que o vendedor faz agora?` }],
+      messages: [{ role: 'user', content: helpUserMessage({ contexto: contexto + leitura, transcript, history, question }) }],
       maxTokens: 600,
       temperature: 0.3,
     });
     const h = parseHelp(out);
     if (!h) throw new BadRequestException('A IA não conseguiu responder agora. Tente de novo.');
     return h;
+  }
+
+  /**
+   * Consumo de IA do mês (docs/ia-vendas.md#consumo): interações do plano (o "Pedir ajuda" gasta
+   * delas) para todos; custo, teto e o gasto da IA de vendas por tipo só para quem acompanha a equipe.
+   */
+  async usageOf(u: AuthUser): Promise<SalesAiUsage> {
+    const period = aiPeriodOf();
+    const [plan, used] = await Promise.all([this.usage.limits(u.tenantId), this.aiUsage.current(u.tenantId, period)]);
+    const base: SalesAiUsage = {
+      period,
+      interactions: {
+        used: used.interactions,
+        included: plan?.limits.includedAiInteractionsMonth ?? 0,
+        overageAllowed: plan?.limits.overagePricePerAiInteraction != null,
+      },
+    };
+    if (!this.ehGestor(u)) return base;
+    const resumo = await this.aiUsage.summary(u.tenantId, period);
+    const tipo = (k: string) => {
+      const r = resumo.byKind.find((x) => x.kind === k);
+      return { count: r?.count ?? 0, tokens: (r?.tokensIn ?? 0) + (r?.tokensOut ?? 0), costBrl: r?.costBrl ?? 0 };
+    };
+    return { ...base, costBrl: used.costBrl, costCapBrl: plan?.limits.aiMonthlyCostCap ?? 0, sales: { signal: tipo('sales_signal'), check: tipo('sale_check'), help: tipo('sales_help') } };
   }
 
   /**
@@ -339,6 +373,7 @@ function view(r: SignalRow): SalesSignal {
     sellerTone: r.sellerTone as SalesSignal['sellerTone'],
     sellerTalk: r.sellerTalk as SalesSignal['sellerTalk'],
     sellerNote: r.sellerNote,
+    suggestedReply: r.suggestedReply,
     slowestReplyMin: r.slowestReplyMin,
     updatedAt: r.updatedAt.toISOString(),
   };

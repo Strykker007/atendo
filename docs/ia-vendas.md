@@ -17,8 +17,10 @@ nada é cobrado.
    - a **etapa da venda** em que a conversa está ([metodologia](#metodologia));
    - o **atendimento do vendedor** ([avaliação](#avaliação-do-vendedor)): tom, termômetro de quanto fala, maior
      espera do cliente e o ponto a melhorar, citando a fala dele;
-   - o **motivo**, em uma frase, e **uma dica**: a próxima ação concreta, ligada à etapa, com a frase sugerida.
-2. **Ajuda quando o vendedor pede** ([Pedir ajuda](#pedir-ajuda)): o que fazer agora e a mensagem pronta para revisar.
+   - o **motivo**, em uma frase, o **próximo passo** (ligado à etapa) e a **mensagem pronta** para o vendedor
+     usar — sem precisar pedir.
+2. **Responde quando o vendedor pergunta** ([Perguntar à IA](#pedir-ajuda)): conversa que continua, com conselho e
+   mensagem pronta a cada resposta.
 3. **Confere o "comprou"**: todo atendimento encerrado como venda por uma pessoa é conferido. O vendedor
    pode marcar "comprou" sem ter havido compra, para não ter relatório negativo; a conferência mostra isso
    ao gestor.
@@ -44,10 +46,16 @@ toda, e uma coluna ali vazaria para os outros atendentes.
 | Lugar | O quê |
 |---|---|
 | Lista de conversas | selo 🔥 Quente / 🌤️ Morno / 🧊 Esfriando (frio não aparece); passar o mouse mostra intenção, objeção, perfil, motivo e dica |
-| Chat (abaixo do cabeçalho) | faixa com temperatura, intenção, etapa, objeção, perfil, a 💡 dica, a linha **Atendimento** (tom, termômetro, maior espera, ponto a melhorar), o botão **Pedir ajuda** e o alerta da última conferência divergente ainda não revisada. Com o recurso no plano, a faixa aparece em toda conversa individual (pelo menos o botão) |
+| Chat (abaixo do cabeçalho) | faixa com temperatura, intenção, etapa, objeção, perfil, **"Analisando…" / "há 2 min"**, o 💡 **Próximo passo** com a **mensagem pronta** e o botão **Usar no campo**, a linha **Atendimento** (tom, termômetro, maior espera, ponto a melhorar), o botão **Perguntar à IA** e o alerta da última conferência divergente ainda não revisada. Com o recurso no plano, a faixa aparece em toda conversa individual (pelo menos o botão) |
 | Gestão → **IA de vendas** (`/vendas-ia`) | resumo de 30 dias (declaradas, confirmadas, duvidosas/sem compra, para revisar) e a lista para revisar: "Houve venda" / "Não houve venda", com observação |
 
-Atualização: a tela pergunta a cada 30 s (`GET /sales-ai/signals`, uma consulta para a lista toda).
+**Recurso desligado no plano: nada aparece** — nem a faixa vazia, nem o selo, nem o menu, nem o que ficou guardado
+na tela (`useHasFeature('sales_ai')` nos componentes; `@RequireFeature` na API; `queueSignal` não enfileira).
+
+**Tempo real:** ao entrar na fila, a API avisa pelo socket (`sales_signal`, `{ conversationId, pending: true }`) e a
+faixa mostra "Analisando…"; ao terminar, avisa de novo (`pending: false`) e a tela busca a análise. Só o **id** vai
+para a empresa toda; o conteúdo vem da API, que filtra quem pode ver. A consulta a cada 60 s
+(`GET /sales-ai/signals`) é só rede de segurança.
 
 ## Classificação
 
@@ -56,7 +64,8 @@ Atualização: a tela pergunta a cada 30 s (`GET /sales-ai/signals`, uma consult
   `SalesAiService.queueSignal`. Sem o segundo, a fala do vendedor depois da última do cliente nunca era lida.
   Grupo, conversa encerrada e resposta de pesquisa ficam de fora.
 - **Rajada vira uma chamada só:** fila `sales-ai`, job `signal` com **deduplicação com espera** do BullMQ
-  (`id = signal:<conversa>`, 25 s, `extend` + `replace`): cada mensagem nova empurra a mesma rodada.
+  (`id = signal:<conversa>`, **12 s**, `extend` + `replace`): cada mensagem nova empurra a mesma rodada. Era 25 s;
+  baixou em 07/12/2026 porque a faixa parecia parada (25 s de espera + até 30 s da consulta da tela).
 - Sem mensagem nova desde a última leitura (`lastMessageId`): não chama a IA.
 - A IA lê as **últimas 30 mensagens** (áudio pela [transcrição](transcricao-de-audio.md), se houver; nota interna
   fora; mídia vira marcador), há quanto tempo o cliente espera resposta (`awaitingSince`), os últimos 3
@@ -98,15 +107,32 @@ Quem vê: as mesmas pessoas que veem a classificação (o vendedor e quem está 
 
 ## Pedir ajuda
 
-Botão **Pedir ajuda** na faixa do chat. O vendedor escolhe um atalho ("Como fecho a venda?", "O cliente achou
-caro", "O cliente sumiu", "O que pergunto agora?"), escreve onde travou ou só pede. A IA devolve:
+Primeiro, **sem pedir**: cada análise já traz a **mensagem pronta** (`suggestedReply`) para o próximo passo, com
+**Usar no campo**.
+
+Quando o vendedor quer mais, o botão **Perguntar à IA** abre uma conversa: atalhos ("O que respondo agora?",
+"Como fecho a venda?", "O cliente achou caro", "O cliente sumiu") ou pergunta livre, e ele **continua** ("e se ele
+não quiser genérico?") — as últimas 4 trocas vão junto (`history`). A conversa fica guardada por atendimento
+enquanto o painel está aberto (trocar de conversa e voltar não perde); **Recomeçar** limpa. A IA devolve:
 
 - **conselho**: o que fazer agora e por quê, citando a etapa;
 - **mensagem**: pronta para revisar, com "__" onde falta dado. **Usar no campo** põe o texto no campo de mensagem
   (evento `atendo:insert-text`, o mesmo das respostas rápidas). **Nada é enviado** sem o vendedor clicar em enviar.
 
-`POST /sales-ai/conversations/:id/help` `{ question? }` → `{ advice, message }`. É pedido de uma pessoa: entra no
-ledger como `suggest` e **conta como interação de IA** do plano, como o "Sugerir resposta".
+`POST /sales-ai/conversations/:id/help` `{ question?, history? }` → `{ advice, message }`. É pedido de uma pessoa:
+entra no ledger como `sales_help` e **conta como interação de IA** do plano, como o "Sugerir resposta".
+
+## Consumo
+
+`GET /sales-ai/usage` (`SalesAiUsage`):
+
+- **Todos:** interações de IA do mês contra as incluídas no plano (o "Perguntar à IA" gasta delas) — medidor no
+  rodapé do "Perguntar à IA": "12 de 100 interações no mês · faltam 88".
+- **Quem acompanha a equipe:** também o gasto real com IA no mês contra o **teto** (`aiMonthlyCostCap`) e, na tela
+  **IA de vendas**, o cartão *Consumo da IA neste mês*: análises automáticas, conferências e perguntas — vezes,
+  tokens e custo de cada.
+
+O vendedor não vê valores em R$.
 
 ## Conferência do "comprou"
 
@@ -125,12 +151,13 @@ ledger como `suggest` e **conta como interação de IA** do plano, como o "Suger
 
 ## Custo e cobrança
 
+- `sales_help` (Perguntar à IA) **conta** como interação — é pedido de uma pessoa.
 - Tipos no ledger de IA (`ai_usage.kind`): `sales_signal` e `sale_check`. **Não contam como interação** do plano
   (`NOT_INTERACTION` em `ai-usage.service.ts`) e não gastam o saldo de IA: rodam sozinhos a cada mensagem, e o
   recurso é vendido à parte.
 - Continuam presos ao **orçamento da plataforma** e ao **teto de custo do mês** do cliente (`aiMonthlyCostCap`):
   `AiService.run(..., { background: true })`. Chave própria do cliente (`ai_own_key`), se houver, é usada.
-- Ordem de grandeza com o Haiku: ~US$ 0,001 por classificação.
+- Ordem de grandeza: ~1.900 tokens por análise (prova de 07/12, com a avaliação do vendedor e a mensagem pronta) — com o Haiku, ~US$ 0,003. Desde que a fala do vendedor também dispara, são cerca de 2 análises por ida e volta (a espera de 12 s junta as rajadas).
 
 ## API
 
@@ -141,7 +168,8 @@ ledger como `suggest` e **conta como interação de IA** do plano, como o "Suger
 | GET | `/sales-ai/checks?status=pending\|reviewed\|all` | conferências (quem acompanha a equipe) |
 | GET | `/sales-ai/summary?days=30` | resumo: confirmadas, duvidosas, sem compra, para revisar |
 | POST | `/sales-ai/checks/:checkId/review` | `{ decision: 'confirmed' \| 'rejected', note? }` |
-| POST | `/sales-ai/conversations/:id/help` | `{ question? }` → `{ advice, message }` ([Pedir ajuda](#pedir-ajuda); guard de escopo) |
+| POST | `/sales-ai/conversations/:id/help` | `{ question?, history? }` → `{ advice, message }` ([Pedir ajuda](#pedir-ajuda); guard de escopo) |
+| GET | `/sales-ai/usage` | consumo do mês ([Consumo](#consumo)) |
 
 Todas com `@RequireFeature('sales_ai')`.
 
@@ -150,7 +178,8 @@ Todas com `@RequireFeature('sales_ai')`.
 Migration `20270310000000_sales_ai` (aditiva): enum `AiTaskKind` + `sales_signal`, `sale_check`; tabelas
 `conversation_sales_signals` (uma por conversa) e `sale_checks` (uma por encerramento "comprou").
 Migration `20270311000000_sales_ai_seller` (aditiva): `stage`, `sellerTone`, `sellerTalk`, `sellerNote` e
-`slowestReplyMin` em `conversation_sales_signals`, todas opcionais.
+`slowestReplyMin` em `conversation_sales_signals`, todas opcionais. Migration `20270312000000_sales_ai_help`
+(aditiva): `suggestedReply` e o valor `sales_help` no enum `AiTaskKind`.
 
 ## Simular uma venda
 

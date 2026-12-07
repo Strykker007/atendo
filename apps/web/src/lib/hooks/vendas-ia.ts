@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { SaleCheckView, SalesHelp, SalesSignal } from '@atendo/shared';
+import type { SaleCheckView, SalesAiUsage, SalesHelp, SalesHelpTurn, SalesSignal } from '@atendo/shared';
 import { api } from '../api';
 import { useHasFeature } from './fluxos';
 
@@ -14,8 +14,8 @@ export function useSalesSignals() {
     queryKey: ['sales-signals'],
     queryFn: () => api<SalesSignal[]>('/sales-ai/signals'),
     enabled: has,
-    // a classificação sai ~25 s depois da última mensagem do cliente: 30 s de atualização basta
-    refetchInterval: 30_000,
+    // o socket avisa quando a análise termina (`sales_signal`); a consulta periódica é só a rede de segurança
+    refetchInterval: 60_000,
     staleTime: 20_000,
     select: (rows) => new Map(rows.map((r) => [r.conversationId, r])),
   });
@@ -27,7 +27,7 @@ export function useConversationSales(conversationId: string | null) {
     queryKey: ['sales-conversation', conversationId],
     queryFn: () => api<{ signal: SalesSignal | null; checks: SaleCheckView[] }>(`/sales-ai/conversations/${conversationId}`),
     enabled: has && !!conversationId,
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
     staleTime: 20_000,
   });
 }
@@ -53,8 +53,25 @@ export function useReviewSaleCheck() {
 }
 
 /** "Pedir ajuda à IA" (docs/ia-vendas.md#pedir-ajuda): conselho + mensagem pronta. Nada é enviado. */
-export const useSalesHelp = () =>
-  useMutation({
-    mutationFn: ({ conversationId, question }: { conversationId: string; question?: string }) =>
-      api<SalesHelp>(`/sales-ai/conversations/${conversationId}/help`, { method: 'POST', body: JSON.stringify({ question: question?.trim() || undefined }) }),
+export function useSalesHelp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ conversationId, question, history }: { conversationId: string; question?: string; history?: SalesHelpTurn[] }) =>
+      api<SalesHelp>(`/sales-ai/conversations/${conversationId}/help`, { method: 'POST', body: JSON.stringify({ question: question?.trim() || undefined, history: history?.length ? history : undefined }) }),
+    // gastou uma interação: o medidor atualiza
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['sales-usage'] }),
   });
+}
+
+/** Consumo de IA do mês (docs/ia-vendas.md#consumo): interações para todos; custo e teto só para o gestor. */
+export function useSalesUsage(enabled = true) {
+  const { has } = useHasFeature('sales_ai');
+  return useQuery({ queryKey: ['sales-usage'], queryFn: () => api<SalesAiUsage>('/sales-ai/usage'), enabled: has && enabled, staleTime: 60_000 });
+}
+
+/** Conversas com análise na fila agora (socket `sales_signal` com `pending`): a faixa mostra "Analisando…". */
+export const SALES_PENDING_KEY = ['sales-pending'];
+export function useSalesPending(conversationId: string) {
+  const qc = useQueryClient();
+  return useQuery({ queryKey: SALES_PENDING_KEY, queryFn: () => qc.getQueryData<string[]>(SALES_PENDING_KEY) ?? [], staleTime: Infinity, select: (l) => l.includes(conversationId) });
+}

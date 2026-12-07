@@ -89,6 +89,8 @@ export interface SalesSignal {
   sellerTalk: SellerTalk | null;
   /** o que melhorar, citando a fala do vendedor */
   sellerNote: string | null;
+  /** próxima mensagem pronta para o vendedor revisar ("Usar no campo"); null = nada a mandar agora */
+  suggestedReply: string | null;
   /** maior espera do cliente por uma resposta da loja neste atendimento, em minutos */
   slowestReplyMin: number | null;
   updatedAt: string;
@@ -98,6 +100,25 @@ export interface SalesSignal {
 export interface SalesHelp {
   advice: string;
   message: string;
+}
+
+/** Uma troca anterior da conversa com a IA — o vendedor continua de onde parou. */
+export interface SalesHelpTurn {
+  question: string;
+  advice: string;
+}
+
+/**
+ * Consumo da IA no mês (docs/ia-vendas.md#consumo). `costBrl`/`costCapBrl`/`sales` só para quem
+ * acompanha a equipe; o vendedor vê as interações (o "Pedir ajuda" gasta delas).
+ */
+export interface SalesAiUsage {
+  period: string;
+  interactions: { used: number; included: number; overageAllowed: boolean };
+  costBrl?: number;
+  /** teto de gasto do mês; 0 = sem teto */
+  costCapBrl?: number;
+  sales?: Record<'signal' | 'check' | 'help', { count: number; tokens: number; costBrl: number }>;
 }
 
 /** Veredito da conferência do "comprou" (docs/ia-vendas.md#conferência-do-comprou). */

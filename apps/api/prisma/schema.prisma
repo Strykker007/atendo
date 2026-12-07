@@ -2289,6 +2289,8 @@ enum AiTaskKind {
   sales_signal
   /// IA de vendas: conferência do "comprou" no encerramento (docs/ia-vendas.md). Não conta como interação
   sale_check
+  /// IA de vendas: "Pedir ajuda" do vendedor (docs/ia-vendas.md#pedir-ajuda). Conta como interação
+  sales_help
 }
 
 /// Agente de IA com etapas (docs/agente-ia.md): persona, regras, base e o roteiro em blocos.
@@ -3786,6 +3788,8 @@ model ConversationSalesSignal {
   sellerTalk      String?
   /// o que melhorar, citando a fala do vendedor
   sellerNote      String?
+  /// próxima mensagem pronta para o vendedor revisar e mandar ("Usar no campo")
+  suggestedReply  String?
   /// maior espera do cliente por resposta de pessoa neste atendimento (min), contada sem IA
   slowestReplyMin Int?
   /// última mensagem lida: sem mensagem nova, não classifica de novo (nem cobra)

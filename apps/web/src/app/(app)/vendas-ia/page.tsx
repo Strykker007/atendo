@@ -10,7 +10,7 @@ import { SkeletonRows } from '@/components/ui/Skeleton';
 import { toast } from '@/components/ui/Toast';
 import { useUI } from '@/lib/store';
 import { FeatureLocked } from '@/components/billing/FeatureLocked';
-import { useHasFeature, useReviewSaleCheck, useSaleChecks, useSaleSummary, type SaleCheckFilter } from '@/lib/hooks';
+import { useHasFeature, useReviewSaleCheck, useSaleChecks, useSaleSummary, useSalesUsage, type SaleCheckFilter } from '@/lib/hooks';
 
 /**
  * IA de vendas → conferência do "comprou" (docs/ia-vendas.md#conferência-do-comprou). Cada atendimento
@@ -47,6 +47,8 @@ export default function VendasIaPage() {
         <Numero label="Duvidosas ou sem compra" valor={r ? r.doubtful + r.noPurchase : undefined} cls="text-warn-ink" />
         <Numero label="Para revisar" valor={r?.pending} cls={r?.pending ? 'text-danger-ink' : undefined} />
       </div>
+
+      <ConsumoMes />
 
       <div className="flex gap-1 border-b border-line">
         {ABAS.map((a) => (
@@ -108,5 +110,58 @@ function Conferencia({ c }: { c: SaleCheckView }) {
         </div>
       )}
     </li>
+  );
+}
+
+const mil = (n: number) => (n >= 1000 ? `${(n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : String(n));
+
+/** Consumo de IA do mês (docs/ia-vendas.md#consumo): quanto a IA de vendas gastou e quanto falta do teto. */
+function ConsumoMes() {
+  const { data: u } = useSalesUsage();
+  if (!u?.sales) return null;
+  const linhas = [
+    { label: 'Análises automáticas', d: u.sales.signal, dica: 'Uma a cada rajada de mensagens. Não gastam interações do plano.' },
+    { label: 'Conferências do "comprou"', d: u.sales.check, dica: 'Uma por encerramento como venda sem orçamento pago.' },
+    { label: 'Perguntas à IA', d: u.sales.help, dica: 'Pedidas pelo vendedor. Cada uma gasta 1 interação do plano.' },
+  ];
+  const custoVendas = linhas.reduce((t, l) => t + l.d.costBrl, 0);
+  const cap = u.costCapBrl ?? 0;
+  const pct = cap ? Math.min(100, Math.round(((u.costBrl ?? 0) / cap) * 100)) : null;
+  const { used, included } = u.interactions;
+  return (
+    <div className="rounded-xl border border-line bg-panel p-3 space-y-2">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <span className="font-semibold text-ink">Consumo da IA neste mês</span>
+        <span className="text-[12px] text-muted">IA de vendas: {brl(custoVendas)} de {brl(u.costBrl ?? 0)} gastos com IA no total</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-[13px]">
+          <thead><tr className="text-left text-[11px] text-muted"><th className="font-normal py-1">Uso</th><th className="font-normal text-right">Vezes</th><th className="font-normal text-right">Tokens</th><th className="font-normal text-right">Custo</th></tr></thead>
+          <tbody>
+            {linhas.map((l) => (
+              <tr key={l.label} className="border-t border-line/60" title={l.dica}>
+                <td className="py-1 text-ink">{l.label}</td>
+                <td className="text-right tnum">{l.d.count}</td>
+                <td className="text-right tnum">{mil(l.d.tokens)}</td>
+                <td className="text-right tnum">{brl(l.d.costBrl)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="grid sm:grid-cols-2 gap-3 text-[12px]">
+        <Medidor label="Teto de gasto com IA do mês" valor={cap ? `${brl(u.costBrl ?? 0)} de ${brl(cap)}` : `${brl(u.costBrl ?? 0)} · sem teto`} pct={pct} />
+        <Medidor label="Interações do plano" valor={included ? `${used} de ${included}${used < included ? ` · faltam ${included - used}` : ''}` : `${used} · nenhuma incluída`} pct={included ? Math.min(100, Math.round((used / included) * 100)) : null} />
+      </div>
+    </div>
+  );
+}
+
+function Medidor({ label, valor, pct }: { label: string; valor: string; pct: number | null }) {
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-between gap-2"><span className="text-muted">{label}</span><span className="tnum text-ink">{valor}</span></div>
+      {pct !== null && <div className="h-1.5 rounded bg-field overflow-hidden"><div className={cn('h-full', pct >= 90 ? 'bg-danger' : pct >= 70 ? 'bg-warn' : 'bg-ok')} style={{ width: `${pct}%` }} /></div>}
+    </div>
   );
 }

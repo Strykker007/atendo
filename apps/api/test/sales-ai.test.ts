@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { canSeeSalesSignal } from '@atendo/shared';
-import { parseCheck, parseHelp, parseSignal, replyStats, salesContext, salesTranscript } from '../src/modules/sales-ai/sales-ai';
+import { helpUserMessage, parseCheck, parseHelp, parseSignal, replyStats, salesContext, salesTranscript } from '../src/modules/sales-ai/sales-ai';
 import { SalesAiService } from '../src/modules/sales-ai/sales-ai.service';
 
 /** IA de vendas (docs/ia-vendas.md). */
@@ -10,7 +10,8 @@ const t = (h: number, m: number) => new Date(Date.UTC(2026, 11, 7, h + 3, m));
 describe('leitura da resposta da IA', () => {
   it('classificação válida, com texto em volta', () => {
     const s = parseSignal('Claro! {"intent":"ready","temperature":"hot","objection":"price","profile":null,"reason":"Pediu o total e a chave Pix","tip":"Mande o total e a chave Pix agora."} ok');
-    expect(s).toEqual({ intent: 'ready', temperature: 'hot', objection: 'price', profile: null, stage: null, reason: 'Pediu o total e a chave Pix', tip: 'Mande o total e a chave Pix agora.', sellerTone: null, sellerTalk: null, sellerNote: null });
+    expect(s).toEqual({ intent: 'ready', temperature: 'hot', objection: 'price', profile: null, stage: null, reason: 'Pediu o total e a chave Pix', tip: 'Mande o total e a chave Pix agora.', sellerTone: null, sellerTalk: null, sellerNote: null, suggestedReply: null });
+    expect(parseSignal('{"intent":"ready","temperature":"hot","reason":"x","reply":"Fica R$ __ no total. Pix ou cartão?"}')?.suggestedReply).toBe('Fica R$ __ no total. Pix ou cartão?');
   });
 
   it('etapa e avaliação do vendedor', () => {
@@ -22,6 +23,15 @@ describe('leitura da resposta da IA', () => {
   it('pedir ajuda: conselho e mensagem; faltando um dos dois, recusa', () => {
     expect(parseHelp('{"advice":"Sondagem: pergunte antes do preço.","message":"É para você?\\nJá usa alguma marca?"}')).toEqual({ advice: 'Sondagem: pergunte antes do preço.', message: 'É para você?\nJá usa alguma marca?' });
     expect(parseHelp('{"advice":"x"}')).toBeNull();
+  });
+
+  it('pedir ajuda continua a conversa: as últimas trocas vão junto, a pergunta nova por último', () => {
+    const h = Array.from({ length: 6 }, (_, i) => ({ question: `p${i}`, advice: `r${i}` }));
+    const m = helpUserMessage({ contexto: 'ctx', transcript: 'CLIENTE: oi', history: h, question: 'e agora?' });
+    expect(m).not.toContain('p1');
+    expect(m).toContain('VENDEDOR PERGUNTOU: p5');
+    expect(m.indexOf('<pedido_do_vendedor>')).toBeGreaterThan(m.indexOf('<conversa_com_vendedor>'));
+    expect(helpUserMessage({ contexto: 'ctx', transcript: 't' })).not.toContain('conversa_com_vendedor');
   });
 
   it('valor fora da lista é recusado (intent) ou vira nulo (objeção, perfil)', () => {
@@ -97,7 +107,9 @@ function servico(opts: { evento?: any; pago?: any; msgs?: any[]; ia?: string; ja
   const ai: any = { available: vi.fn(async () => true), run: vi.fn(async () => opts.ia ?? '') };
   const usage: any = { limits: vi.fn(async () => ({ status: 'active', limits: { features: ['sales_ai'] } })) };
   const queue: any = { add: vi.fn() };
-  return { svc: new SalesAiService(prisma, ai, usage, queue), criados, ai, queue };
+  const aiUsage: any = { current: vi.fn(async () => ({ interactions: 12, costBrl: 3.5 })), summary: vi.fn(async () => ({ byKind: [{ kind: 'sales_signal', count: 40, costBrl: 0.8, tokensIn: 60000, tokensOut: 8000 }] })) };
+  const gateway: any = { emitSalesSignal: vi.fn() };
+  return { svc: new SalesAiService(prisma, ai, usage, aiUsage, gateway, queue), criados, ai, queue, gateway, usage };
 }
 const evento = { id: 'ev1', tenantId: 't1', actorId: 'u1', createdAt: t(15, 0), outcomeValue: 50 };
 
@@ -137,7 +149,7 @@ describe('fila da classificação', () => {
   it('rajada de mensagens: um job só, empurrado a cada mensagem (deduplicação com espera)', async () => {
     const { svc, queue } = servico({});
     await svc.queueSignal('t1', 'c1');
-    expect(queue.add).toHaveBeenCalledWith('signal', { conversationId: 'c1' }, expect.objectContaining({ deduplication: expect.objectContaining({ id: 'signal:c1', extend: true, replace: true }) }));
+    expect(queue.add).toHaveBeenCalledWith('signal', { conversationId: 'c1', tenantId: 't1' }, expect.objectContaining({ deduplication: expect.objectContaining({ id: 'signal:c1', extend: true, replace: true }) }));
   });
 
   it('sem o recurso no plano: nada entra na fila', async () => {
@@ -145,5 +157,25 @@ describe('fila da classificação', () => {
     (svc as any).usage.limits = vi.fn(async () => ({ status: 'active', limits: { features: [] } }));
     await svc.queueSignal('t2', 'c1');
     expect(queue.add).not.toHaveBeenCalled();
+  });
+});
+
+describe('tempo real e consumo', () => {
+  it('mensagem entra na fila: avisa a tela ("Analisando…"); terminou: avisa de novo', async () => {
+    const { svc, gateway, queue } = servico({});
+    await svc.queueSignal('t1', 'c1');
+    expect(queue.add).toHaveBeenCalledWith('signal', { conversationId: 'c1', tenantId: 't1' }, expect.anything());
+    expect(gateway.emitSalesSignal).toHaveBeenCalledWith('t1', 'c1', true);
+    svc.signalDone('t1', 'c1');
+    expect(gateway.emitSalesSignal).toHaveBeenLastCalledWith('t1', 'c1', false);
+  });
+
+  it('consumo: vendedor vê só as interações; gestor vê custo, teto e a IA de vendas por tipo', async () => {
+    const { svc, usage } = servico({});
+    usage.limits.mockResolvedValue({ status: 'active', limits: { features: ['sales_ai'], includedAiInteractionsMonth: 100, aiMonthlyCostCap: 50 } });
+    const vendedor = await svc.usageOf({ id: 'v', tenantId: 't1', role: 'agent', permissions: [] } as any);
+    expect(vendedor).toEqual({ period: expect.any(String), interactions: { used: 12, included: 100, overageAllowed: false } });
+    const gestor = await svc.usageOf({ id: 'g', tenantId: 't1', role: 'tenant_admin', permissions: [] } as any);
+    expect(gestor).toMatchObject({ costBrl: 3.5, costCapBrl: 50, sales: { signal: { count: 40, tokens: 68000, costBrl: 0.8 }, help: { count: 0 } } });
   });
 });
