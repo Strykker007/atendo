@@ -46,7 +46,7 @@ toda, e uma coluna ali vazaria para os outros atendentes.
 | Lugar | O quê |
 |---|---|
 | Lista de conversas | selo 🔥 Quente / 🌤️ Morno / 🧊 Esfriando (frio não aparece); passar o mouse mostra intenção, objeção, perfil, motivo e dica |
-| Chat (abaixo do cabeçalho) | faixa com temperatura, intenção, etapa, objeção, perfil, **"Analisando…" / "há 2 min"**, o 💡 **Próximo passo** com a **mensagem pronta** e o botão **Usar no campo**, a linha **Atendimento** (tom, termômetro, maior espera, ponto a melhorar), o botão **Perguntar à IA** e o alerta da última conferência divergente ainda não revisada. Com o recurso no plano, a faixa aparece em toda conversa individual (pelo menos o botão) |
+| Chat (abaixo do cabeçalho) | faixa de **uma linha** (não toma a conversa): temperatura, intenção, etapa, tom do vendedor quando não é cordial, ⚠ da conferência, "Analisando…" / "há 2 min" e o 💡 próximo passo resumido. **Detalhes / Mensagem pronta** abre (altura máxima, com rolagem; a escolha fica salva no navegador) o próximo passo inteiro, a **mensagem pronta** com **Usar no campo**, a linha **Atendimento** e a conferência. **Perguntar à IA** abre um painel **flutuante** no canto, por cima, com altura limitada — não empurra a conversa. Com o recurso no plano, a faixa aparece em toda conversa individual |
 | Gestão → **IA de vendas** (`/vendas-ia`) | resumo de 30 dias (declaradas, confirmadas, duvidosas/sem compra, para revisar) e a lista para revisar: "Houve venda" / "Não houve venda", com observação |
 
 **Recurso desligado no plano: nada aparece** — nem a faixa vazia, nem o selo, nem o menu, nem o que ficou guardado
@@ -113,7 +113,10 @@ Primeiro, **sem pedir**: cada análise já traz a **mensagem pronta** (`suggeste
 Quando o vendedor quer mais, o botão **Perguntar à IA** abre uma conversa: atalhos ("O que respondo agora?",
 "Como fecho a venda?", "O cliente achou caro", "O cliente sumiu") ou pergunta livre, e ele **continua** ("e se ele
 não quiser genérico?") — as últimas 4 trocas vão junto (`history`). A conversa fica guardada por atendimento
-enquanto o painel está aberto (trocar de conversa e voltar não perde); **Recomeçar** limpa. A IA devolve:
+enquanto o painel está aberto (trocar de conversa e voltar não perde); **Recomeçar** limpa. O painel flutua no
+canto (Esc fecha) e mostra só a **última** resposta inteira — as anteriores viram uma linha que abre ao clicar. Se
+a conversa andou depois da resposta (nova análise automática), aparece "A conversa andou depois desta resposta ·
+Atualizar". **Usar no campo** fecha o painel. A IA devolve:
 
 - **conselho**: o que fazer agora e por quê, citando a etapa;
 - **mensagem**: pronta para revisar, com "__" onde falta dado. **Usar no campo** põe o texto no campo de mensagem
