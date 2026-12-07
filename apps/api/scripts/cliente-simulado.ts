@@ -4,8 +4,8 @@
  * num número da conta de demonstração `demo-loja`. Você responde como VENDEDOR no painel
  * (localhost, login carla@demo-loja.local / demo12345). A IA de vendas classifica de verdade.
  *
- * Os números da demo-loja não têm sessão no WhatsApp: o que o vendedor responde fica gravado e
- * aparece como falha de envio, mas NÃO sai para ninguém. O cliente tem DDD 00 (número impossível).
+ * Os números da demo-loja não existem na Evolution: fora de produção a API simula o envio deles
+ * (demoSandbox em evolution.provider.ts) — a resposta aparece como enviada e NÃO sai para ninguém. O cliente tem DDD 00 (número impossível).
  *
  *   cd apps/api && npx tsx scripts/cliente-simulado.ts            # cliente novo, Loja Centro
  *   cd apps/api && npx tsx scripts/cliente-simulado.ts --loja 1   # Loja Shopping

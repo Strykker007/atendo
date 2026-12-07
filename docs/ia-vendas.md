@@ -114,8 +114,10 @@ cd apps/api && npx tsx scripts/cliente-simulado.ts            # Loja Centro; /no
 cd apps/api && npx tsx scripts/cliente-simulado.ts --loja 1   # Loja Shopping
 ```
 
-Seguro: recusa banco que não seja local; o cliente tem DDD 00 (número impossível) e os números da demo não
-têm sessão no WhatsApp — a resposta do vendedor fica gravada e aparece como falha de envio, mas não sai.
+Seguro: recusa banco que não seja local; o cliente tem DDD 00 (número impossível) e as instâncias
+`demo-loja-*` não existem na Evolution. Fora de produção (`NODE_ENV` ≠ `production`) a API **simula** o envio
+e o status delas (`demoSandbox` em `evolution.provider.ts`): a resposta do vendedor aparece como enviada e
+nada vai à Evolution. Em produção isso nunca vale.
 Precisa da API local rodando (ela processa as filas) e da migration da IA de vendas aplicada.
 Validado em 07/12/2026: três mensagens seguidas viraram uma classificação só ("pronto para comprar · quente"),
 com a dica.
