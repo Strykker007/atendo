@@ -101,6 +101,25 @@ Todas com `@RequireFeature('sales_ai')`.
 Migration `20270310000000_sales_ai` (aditiva): enum `AiTaskKind` + `sales_signal`, `sale_check`; tabelas
 `conversation_sales_signals` (uma por conversa) e `sale_checks` (uma por encerramento "comprou").
 
+## Avaliação
+
+`apps/api/scripts/sales-ai-eval.ts`: conversas **simuladas** de farmácia (14 de classificação, 6 de
+conferência), cada uma com o esperado. Roda o mesmo prompt e a mesma validação do sistema contra o modelo
+do `.env`. Sem banco, sem fila, sem WhatsApp.
+
+```
+pnpm --filter @atendo/api exec tsx scripts/sales-ai-eval.ts [sinal|conferencia]
+```
+
+Rodada de 07/12/2026 (Gemini 3.5 Flash Lite, o da máquina local; produção usa Claude Haiku — rodar lá antes de
+vender): classificação **13–14/14**, conferência **6/6** em três rodadas. A primeira rodada (11/14) levou a três
+ajustes no prompt: reclamação/pós-venda/outro assunto são **frio** para venda; pós-venda só para quem já
+comprou (dúvida sobre remédio de quem não comprou é "pesquisando"); e a `<situacao>` passou a dizer **que horas
+são agora** — sem isso a IA não via que o orçamento estava parado há 2 h. Variação que sobra: "só perguntou o
+preço" oscila entre morno e quente.
+
+Novo cenário que der errado na vida real vira caso no script: é assim que o prompt é treinado.
+
 ## Próximas etapas
 
 2. **Medir a dica:** "ajudou / não ajudou" na faixa, para calibrar.

@@ -59,8 +59,10 @@ export function signalSystemPrompt(businessName: string) {
     'Leia a conversa entre CLIENTE e LOJA e classifique o cliente AGORA.',
     '',
     'Campos:',
-    '- intent: browsing (pesquisando, sem pressa), comparing (comparando preço/opções, talvez com outra loja), ready (quer comprar: pediu valor final, forma de pagamento, entrega, "pode separar"), post_sale (já comprou: entrega, troca, dúvida de uso), complaint (reclamação), other (não é sobre compra).',
-    '- temperature: hot (vai comprar agora se for bem atendido), warm (interesse real, ainda decidindo), cooling (estava interessado e está esfriando: demora da loja, "vou ver", sumiu), cold (sem intenção de compra).',
+    '- intent: browsing (pesquisando ou tirando dúvida, sem pedido), comparing (comparando preço com outra loja ou escolhendo entre opções: "qual é melhor, A ou B?"), ready (quer comprar: pediu valor final, forma de pagamento, entrega, "pode separar"), post_sale (SÓ quem já comprou desta loja: acompanhar entrega, troca, dúvida sobre o que comprou), complaint (problema: cobrança errada, produto com defeito ou vencido, mau atendimento), other (não é sobre compra: emprego, fornecedor, engano).',
+    '- Dúvida sobre remédio de quem ainda não comprou é browsing, não post_sale.',
+    '- temperature mede a chance de VENDA agora: hot (vai comprar agora se for bem atendido), warm (interesse real, ainda decidindo), cooling (estava interessado e está esfriando: demora da loja, "vou ver", sumiu depois do valor ou do orçamento), cold (sem intenção de compra). Reclamação, pós-venda e outros assuntos são cold, salvo se o cliente também quiser comprar algo novo.',
+    '- Use a <situacao> para o tempo: orçamento ou valor enviado há muito tempo sem resposta do cliente é cooling.',
     '- objection: price | deadline | trust | thinking | other | null — a objeção que o cliente levantou e ainda não foi resolvida.',
     '- profile: price (sensível a preço) | hurry (com pressa) | technical (quer detalhes) | undecided (indeciso) | null se ainda não der para dizer.',
     '- reason: uma frase curta (até 140 caracteres) dizendo o que na conversa levou à classificação.',
@@ -143,7 +145,7 @@ export function parseCheck(texto: string): ParsedCheck | null {
 
 /** Situação que a conversa não mostra sozinha: há quanto tempo o cliente espera e os orçamentos. */
 export function salesContext(input: { awaitingSince: Date | null; now: Date; budgets: { status: string; totalValue: number; createdAt: Date }[] }) {
-  const linhas: string[] = [];
+  const linhas: string[] = [`Agora são ${hhmm(input.now)}.`];
   if (input.awaitingSince) {
     const min = Math.max(0, Math.round((input.now.getTime() - input.awaitingSince.getTime()) / 60_000));
     linhas.push(`O cliente está esperando resposta da loja há ${min} min.`);
