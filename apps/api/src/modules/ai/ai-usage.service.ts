@@ -23,7 +23,8 @@ export function costOf(model: string, tokensIn: number, tokensOut: number, ownKe
 }
 
 /** gastam (custo e teto), mas não contam como interação do plano */
-const NOT_INTERACTION: AiTaskKind[] = ['knowledge'];
+// IA de vendas roda sozinha a cada mensagem: custo no ledger, mas fora das interações do plano (docs/ia-vendas.md)
+const NOT_INTERACTION: AiTaskKind[] = ['knowledge', 'sales_signal', 'sale_check'];
 
 export const aiPeriodOf = (d = new Date()) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 const key = (tenantId: string, period: string, metric: 'count' | 'cost') => `ai:${tenantId}:${period}:${metric}`;

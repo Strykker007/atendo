@@ -16,7 +16,7 @@ import type { AiMessage, AiProvider } from './ai.types';
 import { TRANSCRIBE_MAX_BYTES, transcribeAudio, transcribeCostUsd, transcribeOn } from './providers/transcribe';
 import { env } from '../../config/env';
 
-interface RunInput {
+export interface RunInput {
   tenantId: string;
   kind: AiTaskKind;
   system: string;
@@ -58,7 +58,7 @@ export class AiService {
    * Chamada ao modelo com quota, teto de gasto e ledger. **Todo** uso de IA passa por aqui —
    * é o equivalente ao `UsageService.record` das mensagens.
    */
-  async run(input: RunInput): Promise<string> {
+  async run(input: RunInput, opts: { background?: boolean } = {}): Promise<string> {
     if (!input.messages.length) throw new BadRequestException('Não há mensagens suficientes para a IA trabalhar.');
 
     const plan = await this.usage.limits(input.tenantId);
@@ -80,7 +80,23 @@ export class AiService {
         return this.platform(input, plan);
       }
     }
-    return this.platform(input, plan);
+    return opts.background ? this.platformBackground(input, plan) : this.platform(input, plan);
+  }
+
+  /**
+   * IA de segundo plano (IA de vendas, docs/ia-vendas.md): roda sozinha a cada mensagem, então não
+   * gasta as interações do plano nem o saldo de IA — o recurso é cobrado à parte. Continua presa ao
+   * orçamento da plataforma e ao teto de custo do mês do cliente (`aiMonthlyCostCap`).
+   */
+  private async platformBackground(input: RunInput, plan: Awaited<ReturnType<UsageService['limits']>>) {
+    if (!plan) throw new ForbiddenException('Sem assinatura ativa');
+    if (plan.status === 'suspended' || plan.status === 'canceled') throw new ForbiddenException('Assinatura suspensa');
+    const [used, platformSpent] = await Promise.all([this.aiUsage.current(input.tenantId), this.aiUsage.platformCost()]);
+    if (platformBudgetStatus(platformSpent, env.AI_PLATFORM_BUDGET_BRL).blocked) throw new ServiceUnavailableException('IA temporariamente indisponível.');
+    const cap = plan.limits.aiMonthlyCostCap ?? 0;
+    if (cap > 0 && used.costBrl >= cap) throw new ForbiddenException('Teto de gasto com IA do mês atingido.');
+    const provider = this.registry.get();
+    return this.call(input, provider, env.AI_MODEL || provider.defaultModel, {});
   }
 
   /** IA da plataforma: incluído no plano → saldo de IA → excedente → bloqueia. */

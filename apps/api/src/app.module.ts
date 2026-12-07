@@ -32,6 +32,7 @@ import { FlowsModule } from './modules/flows/flows.module';
 import { HealthController } from './modules/health.controller';
 import { SchedulingModule } from './modules/scheduling/scheduling.module';
 import { AiModule } from './modules/ai/ai.module';
+import { SalesAiModule } from './modules/sales-ai/sales-ai.module';
 import { env } from './config/env';
 import { CampaignsModule } from './modules/campaigns/campaigns.module';
 import { KanbanModule } from './modules/kanban/kanban.module';
@@ -90,6 +91,7 @@ import { WorkSchedulesModule } from './modules/work-schedules/work-schedules.mod
     AttendanceQueueModule,
     ClientCostsModule,
     AiModule,
+    SalesAiModule,
     NoticesModule,
     MonitorModule,
     IgnoredContactsModule,

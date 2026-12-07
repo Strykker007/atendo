@@ -146,6 +146,8 @@ export class ConversationCommandsService {
     // escolher na hora é o mesmo que não existir.
     // O padrão do desfecho (Comprou/Não comprou) ganha do geral. `null` explícito
     // é "Nenhum" escolhido no modal — não cai no padrão.
+    // "comprou" dito por uma pessoa: a IA de vendas confere se houve compra (docs/ia-vendas.md); só enfileira
+    if (dto.status === 'closed' && dto.outcome === 'won' && !interno && !isento) await this.hooks.won(u.tenantId, id);
     if (dto.status === 'closed') {
       let fluxo = dto.flowId;
       // interno não tem resultado nem pesquisa padrão: só dispara o fluxo escolhido explicitamente

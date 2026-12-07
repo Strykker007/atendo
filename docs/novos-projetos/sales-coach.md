@@ -3,6 +3,8 @@
 > **Status:** esboço de 02/12/2026, nada implementado. Produto **separado** do VogoChat (banco e
 > VM próprios), que se conecta a ele (e depois a outras fontes) para ler as conversas de venda.
 > As [decisões em aberto](#11-decisões-em-aberto) vêm antes da Fase 1.
+> O Atendo ganhou em 07/12/2026 a sua versão, voltada a farmácia e varejo: [IA de vendas](../ia-vendas.md).
+> O Sales Coach continua sendo o produto genérico.
 
 ## 1. O que é
 

@@ -57,6 +57,7 @@
 | [Quem recebe automaticamente](distribuicao-por-numero.md) | Dev / Cliente | Por número: só os marcados recebem da fila, Distribuidor e redistribuição; o resto vê e assume na mão |
 | [Agente de IA com etapas](agente-ia.md) | Dev / Cliente | Tela Agentes de IA: persona, roteiro em etapas, ferramentas do sistema (transferir, etiquetar, ficha, encerrar), simulador e o bloco IA modo Agente |
 | [22 — Agente de IA](22-agente-ia.md) | Dev / Produto | Plano: agente que atende e negocia com ferramentas e limites, e onde mais a IA entra no produto |
+| [IA de vendas](ia-vendas.md) | Produto / Dev / Cliente | Classifica o cliente (quente, esfriando, objeção, perfil) com dica ao vendedor e confere o "comprou" do encerramento; quem vê, custo, API |
 | [IA de negociação](ia-negociacao.md) | Produto / Dev | Plano: a IA continua as negociações depois do orçamento, aprende com o melhor vendedor da loja e usa psicologia de venda com travas |
 | [Novo projeto: CRM para clínica](novos-projetos/crm-clinica.md) | Produto / Dev | Briefing para outro agente: CRM de clínica médica com as regras e lições do Atendo (escopo, dados, LGPD, fases, CLAUDE.md inicial) |
 | [Novo projeto: Sales Coach](novos-projetos/sales-coach.md) | Produto / Dev | Produto separado: intenção de venda em tempo real no WhatsApp (alertas ao vendedor), raio-X, cartão semanal e treino; repo `sales-coach` |

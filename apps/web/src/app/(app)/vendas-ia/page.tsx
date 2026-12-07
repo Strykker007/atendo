@@ -1,0 +1,112 @@
+'use client';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { CheckCircle2, MessageSquare, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
+import { SALE_VERDICT_LABEL, type SaleCheckView, type SaleVerdict } from '@atendo/shared';
+import { cn } from '@/lib/utils';
+import { PageHeader, PageShell, Empty } from '@/components/ui/Page';
+import { Button } from '@/components/ui/Button';
+import { SkeletonRows } from '@/components/ui/Skeleton';
+import { toast } from '@/components/ui/Toast';
+import { useUI } from '@/lib/store';
+import { FeatureLocked } from '@/components/billing/FeatureLocked';
+import { useHasFeature, useReviewSaleCheck, useSaleChecks, useSaleSummary, type SaleCheckFilter } from '@/lib/hooks';
+
+/**
+ * IA de vendas → conferência do "comprou" (docs/ia-vendas.md#conferência-do-comprou). Cada atendimento
+ * encerrado como venda é conferido: orçamento pago confirma; sem ele, a IA lê a conversa. Aqui o gestor
+ * revisa o que não bateu.
+ */
+const VERDICT: Record<SaleVerdict, { cls: string; icon: React.ReactNode }> = {
+  confirmed: { cls: 'bg-ok-soft text-ok', icon: <ShieldCheck size={12} /> },
+  doubtful: { cls: 'bg-warn-soft text-warn-ink', icon: <ShieldAlert size={12} /> },
+  no_purchase: { cls: 'bg-danger-soft text-danger-ink', icon: <XCircle size={12} /> },
+};
+const ABAS: { key: SaleCheckFilter; label: string }[] = [
+  { key: 'pending', label: 'Para revisar' },
+  { key: 'reviewed', label: 'Revisadas' },
+  { key: 'all', label: 'Todas' },
+];
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export default function VendasIaPage() {
+  const { has, loading } = useHasFeature('sales_ai');
+  const [aba, setAba] = useState<SaleCheckFilter>('pending');
+  const resumo = useSaleSummary(30);
+  const lista = useSaleChecks(aba);
+  if (!loading && !has) return <FeatureLocked title="IA de vendas" text="A IA classifica cada cliente (quente, esfriando, objeção, perfil), dá a próxima ação ao vendedor e confere se o “comprou” do encerramento aconteceu mesmo." />;
+
+  const r = resumo.data;
+  const declaradas = r ? r.confirmed + r.doubtful + r.noPurchase : 0;
+  return (
+    <PageShell>
+      <PageHeader title="IA de vendas" subtitle="Conferência das vendas declaradas no encerramento — últimos 30 dias" />
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Numero label="Vendas declaradas" valor={declaradas} />
+        <Numero label="Confirmadas" valor={r?.confirmed} cls="text-ok" sub={declaradas ? `${Math.round(((r?.confirmed ?? 0) / declaradas) * 100)}%` : undefined} />
+        <Numero label="Duvidosas ou sem compra" valor={r ? r.doubtful + r.noPurchase : undefined} cls="text-warn-ink" />
+        <Numero label="Para revisar" valor={r?.pending} cls={r?.pending ? 'text-danger-ink' : undefined} />
+      </div>
+
+      <div className="flex gap-1 border-b border-line">
+        {ABAS.map((a) => (
+          <button key={a.key} type="button" onClick={() => setAba(a.key)}
+            className={cn('px-3 py-2 text-sm -mb-px border-b-2', aba === a.key ? 'border-accent text-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
+            {a.label}
+          </button>
+        ))}
+      </div>
+
+      {lista.isLoading ? <SkeletonRows /> : !lista.data?.length ? (
+        <Empty icon={<ShieldCheck size={22} />} title={aba === 'pending' ? 'Nada para revisar' : 'Nenhuma conferência'} text={aba === 'pending' ? 'Toda venda declarada bateu com a conversa ou com um orçamento pago.' : 'As conferências aparecem aqui conforme os atendimentos são encerrados como venda.'} />
+      ) : (
+        <ul className="space-y-2">{lista.data.map((c) => <Conferencia key={c.id} c={c} />)}</ul>
+      )}
+    </PageShell>
+  );
+}
+
+function Numero({ label, valor, cls, sub }: { label: string; valor: number | undefined; cls?: string; sub?: string }) {
+  return (
+    <div className="rounded-2xl bg-panel border border-line p-3">
+      <div className="text-[12px] text-muted">{label}</div>
+      <div className={cn('font-display text-xl font-semibold tnum', cls ?? 'text-ink')}>{valor ?? '—'}{sub && <span className="ml-1.5 text-[12px] font-normal text-muted">{sub}</span>}</div>
+    </div>
+  );
+}
+
+function Conferencia({ c }: { c: SaleCheckView }) {
+  const router = useRouter();
+  const setConversation = useUI((s) => s.setConversation);
+  const revisar = useReviewSaleCheck();
+  const [nota, setNota] = useState('');
+  const v = VERDICT[c.verdict];
+  const decidir = (decision: 'confirmed' | 'rejected') =>
+    revisar.mutateAsync({ id: c.id, decision, note: nota }).then(() => toast.ok(decision === 'confirmed' ? 'Venda confirmada' : 'Marcado: não houve venda'), toast.err);
+  return (
+    <li className="rounded-2xl bg-panel border border-line p-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className={cn('inline-flex items-center gap-1 text-[11px] font-semibold rounded-md px-1.5 py-0.5', v.cls)}>{v.icon}{SALE_VERDICT_LABEL[c.verdict]}</span>
+        <button type="button" className="font-medium text-ink hover:underline inline-flex items-center gap-1" onClick={() => { setConversation(c.conversationId); router.push('/conversas'); }} title="Abrir conversa">
+          <MessageSquare size={13} />{c.contactName ?? 'Contato'}
+        </button>
+        <span className="text-muted">· {c.sellerName ?? 'sem vendedor'} · {new Date(c.closedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}{c.value ? ` · ${brl(c.value)}` : ''}</span>
+        {c.source === 'budget' && <span className="text-[11px] text-muted">(orçamento pago)</span>}
+      </div>
+      <p className="text-[13px] text-ink">{c.reason}</p>
+      {c.evidence && <blockquote className="text-[12.5px] text-muted border-l-2 border-line pl-2 italic">“{c.evidence}”</blockquote>}
+      {c.reviewedAt ? (
+        <p className="text-[12px] text-muted">
+          {c.reviewDecision === 'confirmed' ? <CheckCircle2 size={12} className="inline mr-1 text-ok" /> : <XCircle size={12} className="inline mr-1 text-danger-ink" />}
+          {c.reviewDecision === 'confirmed' ? 'Houve venda' : 'Não houve venda'}, revisado por {c.reviewedByName ?? '—'} em {new Date(c.reviewedAt).toLocaleDateString('pt-BR')}{c.reviewNote ? ` — ${c.reviewNote}` : ''}
+        </p>
+      ) : c.verdict !== 'confirmed' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={500} placeholder="Observação (opcional)" className="flex-1 min-w-[180px] rounded-lg border border-line bg-field px-2.5 py-1.5 text-[13px]" />
+          <Button size="sm" variant="ghost" loading={revisar.isPending} onClick={() => decidir('confirmed')}>Houve venda</Button>
+          <Button size="sm" loading={revisar.isPending} onClick={() => decidir('rejected')}>Não houve venda</Button>
+        </div>
+      )}
+    </li>
+  );
+}

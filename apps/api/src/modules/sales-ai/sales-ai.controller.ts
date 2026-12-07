@@ -1,0 +1,55 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { TenantGuard } from '../auth/tenant.guard';
+import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
+import { FeatureGuard, RequireFeature } from '../billing/feature.guard';
+import { ConversationScopeGuard } from '../conversations/conversation-scope.guard';
+import { SalesAiService } from './sales-ai.service';
+
+class ReviewDto {
+  @IsIn(['confirmed', 'rejected']) decision: 'confirmed' | 'rejected';
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+
+/** IA de vendas (docs/ia-vendas.md). Quem vê o quê fica no service: o vendedor dono e quem está acima dele. */
+@Controller('sales-ai')
+@UseGuards(JwtAuthGuard, TenantGuard, FeatureGuard)
+@RequireFeature('sales_ai')
+export class SalesAiController {
+  constructor(private readonly sales: SalesAiService) {}
+
+  /** classificação das conversas abertas que a pessoa pode ver (selo da lista) */
+  @Get('signals')
+  signals(@CurrentUser() u: AuthUser) {
+    return this.sales.signals(u);
+  }
+
+  @Get('checks')
+  checks(@CurrentUser() u: AuthUser, @Query('status') status?: string) {
+    return this.sales.checks(u, { status: status === 'reviewed' || status === 'all' ? status : 'pending' });
+  }
+
+  @Get('summary')
+  summary(@CurrentUser() u: AuthUser, @Query('days') days?: string) {
+    return this.sales.summary(u, Number(days) || 30);
+  }
+
+  @Post('checks/:checkId/review')
+  review(@CurrentUser() u: AuthUser, @Param('checkId', ParseUUIDPipe) id: string, @Body() dto: ReviewDto) {
+    return this.sales.review(u, id, dto);
+  }
+}
+
+/** Rota da conversa: o guard de escopo (números/departamentos) responde 404 a quem não enxerga a conversa. */
+@Controller('sales-ai/conversations')
+@UseGuards(JwtAuthGuard, TenantGuard, FeatureGuard, ConversationScopeGuard)
+@RequireFeature('sales_ai')
+export class SalesAiConversationController {
+  constructor(private readonly sales: SalesAiService) {}
+
+  @Get(':id')
+  conversation(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.sales.conversation(u, id);
+  }
+}

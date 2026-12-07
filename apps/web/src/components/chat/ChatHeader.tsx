@@ -12,6 +12,7 @@ import { DepartmentBadge } from './DepartmentBadge';
 import { STATUS_META } from './ConversationList';
 import { ZoomableAvatar } from './AvatarViewer';
 import { OriginBadge } from './OriginBadge';
+import { FaixaVenda } from './SalesSignal';
 import { SummaryButton } from './Copilot';
 import { formatPhone } from '@/components/ui/PhoneInput';
 import { TicketsDaConversa } from './TimelineMarkers';
@@ -238,6 +239,8 @@ export function ChatHeader({ onAssumiu, abrirTicket, ai, canalOpen, claim, conv,
           <Button size="sm" variant="ghost" className="hover:text-danger" icon={<Trash2 size={14} />} onClick={() => setExcluindo(true)} title="Excluir esta conversa do painel (o contato continua cadastrado)" aria-label="Excluir conversa" />
         )}
       </header>
+      {/* IA de vendas (docs/ia-vendas.md): some sozinha para quem não tem o recurso ou não pode ver */}
+      {!conv.contact.isGroup && <FaixaVenda conversationId={conv.id} />}
     </>
   );
 }

@@ -28,3 +28,4 @@ export * from './documents.js';
 export * from './partners.js';
 export * from './conversation-mode.js';
 export * from './reply-fields.js';
+export * from './sales-ai.js';
