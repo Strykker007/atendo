@@ -63,13 +63,23 @@ campos (e sem foto na hora) é uma resposta rápida comum, como sempre foi: "Ol�
 ### Enviando (chat)
 
 - No painel e no atalho `/`, o modelo tem o selo **📝 N** (e 📷 se pede foto): quem clica sabe que abre
-  um formulário. Escolher abre o formulário (`QuickReplyFillModal`, `components/chat/QuickReplyFill.tsx`).
+  um formulário. Escolher abre o formulário **no próprio chat**, numa faixa no lugar do campo de
+  digitação (`QuickReplyFillDock`, `components/chat/QuickReplyFill.tsx`; estado em
+  `useQuickReplyFill`, no `ChatPane`). Sem janela por cima: a conversa continua à vista. Campos em
+  duas colunas (texto longo e lista de vários ocupam a linha), Esc ou ✕ fecha, "Colocar no campo"
+  e "Enviar" no rodapé. Antes era um modal montado dentro do `<form>` do composer (form aninhado):
+  enviar, soltar a foto e Esc chegavam também ao chat — não enviava e a conversa se perdia ao fechar.
+- **Foto:** clicar escolhe; **arrastar o arquivo para a conversa** com a faixa aberta põe na foto do
+  formulário (não abre a prévia de mídia). **Arrastou a foto antes de escolher o modelo:** na prévia
+  da imagem, **"Usar numa resposta"** lista os modelos que pedem foto; escolher fecha a prévia e abre
+  o formulário com a foto (e o rabisco, se houver) já anexada. Só com um arquivo na prévia.
 - **Campos começam vazios.** Ao lado de cada um, o valor da ficha como atalho (`⤷ 302`): um clique
   coloca no campo, editável. **"Preencher tudo da ficha"** traz de uma vez os que têm atalho.
 - **"Ficha de"**: começa no contato da conversa e pode ser trocada por qualquer contato (busca por
   nome/telefone). Mandar a notificação do 302 para o subsíndico usa a ficha do morador, não a de
   quem recebe. As variáveis do sistema (`{{contact.name}}`) continuam sendo de quem recebe.
-- **Prévia** ao vivo de como o contato vai ver (foto + legenda).
+- **Prévia** ao vivo de como o contato vai ver (foto + legenda): bolha tracejada "Prévia · ainda não
+  enviada" no fim da conversa, onde a mensagem vai entrar (`QuickReplyGhost`).
 - **Enviar** (Enter nos campos de uma linha): obrigatório vazio ou foto faltando fica vermelho e não
   sai. **Colocar no campo**: a mensagem pronta vai para o campo de mensagem para um ajuste à mão.
 - O envio segue o caminho de sempre da resposta rápida (quota, janela de 24h da API oficial,

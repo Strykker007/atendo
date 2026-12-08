@@ -23,7 +23,7 @@ import { BudgetModal, OrcamentosAguardando } from './BudgetModal';
 import { ScheduledMessagesBar } from './ScheduledMessages';
 import { useAutoResize } from './useAutoResize';
 import { QUICK_REPLY_EVENT, type QuickReplyEventDetail } from './quick-reply-event';
-import { QuickReplyFillHost } from './QuickReplyFill';
+import { QuickReplyFillDock, QuickReplyGhost, openQuickReplyForm, useQuickReplyFill } from './QuickReplyFill';
 import { MESSAGE_EDIT_WINDOW_MS, OWN_MESSAGE_DELETE_WINDOW_MS, SECURE_MEDIA_VALIDITY_HOURS, secureMediaValidityLabel } from '@atendo/shared';
 import { AudioRecorder } from './AudioRecorder';
 import { usePersistedState } from '@/lib/persisted';
@@ -210,8 +210,11 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   // arquivo escolhido ainda NÃO enviado: fica na prévia até a pessoa confirmar
   // arquivos da prévia (vários de uma vez, como no WhatsApp); null = fechada
   const [previa, setPrevia] = useState<File[] | null>(null);
-  // arrastar arquivo para a conversa abre a prévia (na nota: a imagem da nota). Só com o campo liberado
-  const soltar = useFileDrop({ conversationId, pode: () => noteMode || !!fileRef.current, onArquivos: (fs) => (noteMode ? void anexarNaNota(fs[0]) : setPrevia(fs)) });
+  // formulário de modelo com campos: faixa no lugar do campo de digitação (docs/respostas-rapidas.md)
+  const preencher = useQuickReplyFill(conversationId);
+  // arrastar arquivo para a conversa abre a prévia (na nota: a imagem da nota; com o formulário
+  // pedindo foto: a foto dele). Só com o campo liberado
+  const soltar = useFileDrop({ conversationId, pode: () => noteMode || !!fileRef.current, onArquivos: (fs) => (noteMode ? void anexarNaNota(fs[0]) : preencher.soltar(fs[0]) ? undefined : setPrevia(fs)) });
   // imagens e vídeos desta conversa, na ordem em que aparecem: as setas do visualizador andam por eles
   // a foto/vídeo do status respondido entra antes da mensagem: é o que ela está respondendo
   const midias: ViewerMedia[] = mensagens.filter((m) => !m.deletedAt).flatMap((m) => [
@@ -748,6 +751,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
         {mensagens.map((m, i) => <Fragment key={m.id}>{encerradosAntes(mensagens[i - 1], m).map((e) => <MarcoDeAtendimento key={e.id} e={e} seguinte {...marcoFeedback(e)} />)}{mudouODia(mensagens[i - 1], m) && <SeparadorDeDia data={m.createdAt} />}{m.id === naoLidas.primeiraId && <SeparadorNaoLidas n={naoLidas.qtd} />}{trocasDeNumero.has(m.id) && <SeparadorDeNumero label={nomeDoNumero.get(trocasDeNumero.get(m.id)!) ?? 'outro número'} recebida={m.direction === 'in'} />}<Bubble m={m} canResend={!numberOffline} onVerMidia={setVendoMidia} onResponder={responderA} onEncaminhar={setEncaminhando} onApagar={podeApagar(m) ? setApagando : undefined} onEditar={podeEditar(m) ? setEditando : undefined} onNaoLida={naoLidaDaqui} onTicket={podeAbrirTicket ? abrirTicket : undefined} ticketsDaqui={ticketsPorMensagem.get(m.id)} podeVerApagada={podeVerApagada} citada={m.quotedId ? mensagens.find((x) => x.externalId === m.quotedId) : undefined} contato={nomeContato} /></Fragment>)}
         {ultima && encerramentos.filter((e) => e.createdAt > ultima.createdAt).map((e) => <MarcoDeAtendimento key={e.id} e={e} {...marcoFeedback(e)} />)}
         {typing && <TypingBubble recording={typing.state === 'recording'} />}
+        <QuickReplyGhost />
         <div ref={bottomRef} />
         <ChatJumpButtons longeDoFim={saltos.longeDoFim} novas={saltos.novas} mencoes={saltos.mencoes} onFim={saltos.irParaFim} onMencao={saltos.irParaMencao} />
       </div>
@@ -767,6 +771,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
           files={previa}
           enviando={uploading || send.isPending || criarProtegida.isPending}
           onCancel={() => setPrevia(null)}
+          conversationId={conv.id}
+          onUsarEmResposta={(r, f) => { setPrevia(null); openQuickReplyForm(r, f); }}
           onSend={enviarDaPrevia}
           onDone={() => setPrevia(null)}
         />
@@ -872,7 +878,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
           {botaoNota}
         </div>
       ) : (
-        <form onSubmit={submit} className="bg-panel border-t border-line px-2.5 py-1.5 space-y-1.5" onDragOver={soltar.handlers.onDragOver} onDrop={soltar.handlers.onDrop}>
+        {preencher.aberto && <QuickReplyFillDock key={preencher.aberto.id} reply={preencher.aberto} conversationId={conv.id} arquivo={preencher.arquivo} onClose={preencher.fechar} />}
+        <form onSubmit={submit} className={cn('bg-panel border-t border-line px-2.5 py-1.5 space-y-1.5', preencher.aberto && 'hidden')} onDragOver={soltar.handlers.onDragOver} onDrop={soltar.handlers.onDrop}>
           <AbasDoEnvio nota={false} onNota={setModoNota} podeNota={podeNota} onOrcamento={() => setOrcando(true)} />
           {ownedByOther && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft border border-warn/30 px-3 py-1.5 text-xs text-warn-ink">
@@ -919,8 +926,6 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
             </div>
           )}
           <div className="relative flex items-end gap-2">
-          {/* formulário dos modelos com campos (painel e atalho `/` pedem por evento) */}
-          <QuickReplyFillHost conversationId={conv.id} />
           {barra !== null && (
             <QuickReplyPopover
               conversationId={conv.id}
