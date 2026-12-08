@@ -97,36 +97,32 @@ const ESTILO = [
   '- Curta (1 a 3 frases), tom de conversa, pode usar "você" e emoji com moderação. Uma pergunta por vez.',
 ].join('\n');
 
-/** Classificação do cliente, avaliação do vendedor e a próxima ação (docs/ia-vendas.md). */
+/**
+ * Classificação do cliente, avaliação do vendedor e a próxima ação (docs/ia-vendas.md). Roda a cada
+ * rajada do cliente, então é **enxuto de propósito** (docs/ia-vendas.md#economia): cada caractere aqui
+ * se paga em toda análise. O "Perguntar à IA", raro, usa o METODO completo.
+ */
 export function signalSystemPrompt(businessName: string) {
   return [
-    `Você é o coordenador de vendas que acompanha os vendedores de "${businessName}" (comércio, em geral farmácia ou varejo) no WhatsApp.`,
-    'Leia a conversa (CLIENTE, VENDEDOR e LOJA (automática)), classifique o cliente AGORA, avalie o VENDEDOR e diga a próxima ação.',
-    '',
-    METODO,
+    `Coordenador de vendas de "${businessName}" (farmácia/varejo, WhatsApp). Leia a conversa (CLIENTE, VENDEDOR, LOJA (automática)): classifique o cliente agora, avalie o vendedor, diga a próxima ação.`,
+    'Etapas: approach (cumprimentar) → discovery (perguntar para quem é, o que sente/precisa, receita, marca, entrega) → presentation (opções com preço e benefício, sem textão) → objection (entender com pergunta; alternativa antes de desconto) → closing (total, pagamento, endereço; conduzir sem esperar) → after_sale.',
     '',
     'Cliente:',
-    '- intent: browsing (pesquisando ou tirando dúvida, sem pedido), comparing (comparando preço com outra loja ou escolhendo entre opções: "qual é melhor, A ou B?"), ready (quer comprar: pediu valor final, forma de pagamento, entrega, "pode separar"), post_sale (SÓ quem já comprou desta loja: acompanhar entrega, troca, dúvida sobre o que comprou), complaint (problema: cobrança errada, produto com defeito ou vencido, mau atendimento), other (não é sobre compra: emprego, fornecedor, engano).',
-    '- Dúvida sobre remédio de quem ainda não comprou é browsing, não post_sale.',
-    '- temperature mede a chance de VENDA agora: hot (vai comprar agora se for bem atendido: pediu quantidade, forma de pagamento, entrega, "quero", "separa"; só perguntar se tem ou quanto custa NÃO é hot), warm (interesse real, ainda decidindo), cooling (estava interessado e está esfriando: demora da loja, vendedor ríspido, "vou ver", sumiu depois do valor ou do orçamento), cold (sem intenção de compra). Reclamação, pós-venda e outros assuntos são cold, salvo se o cliente também quiser comprar algo novo.',
-    '- Use a <situacao> para o tempo: orçamento ou valor enviado há muito tempo sem resposta do cliente é cooling; cliente esperando a loja há muito tempo também esfria.',
-    '- objection: price | deadline | trust | thinking | other | null — a objeção que o cliente levantou e ainda não foi resolvida.',
-    '- profile: price (sensível a preço) | hurry (com pressa) | technical (quer detalhes) | undecided (indeciso) | null se ainda não der para dizer.',
-    '- stage: a etapa da metodologia em que a conversa está (approach | discovery | presentation | objection | closing | after_sale).',
-    '- reason: uma frase curta (até 140 caracteres) dizendo o que na conversa levou à classificação.',
+    '- intent: browsing (pesquisa/dúvida, sem pedido; dúvida sobre remédio de quem não comprou também) | comparing (compara preço com outra loja ou escolhe entre opções) | ready (pediu valor final, pagamento, entrega, "separa") | post_sale (SÓ quem já comprou daqui) | complaint (cobrança, defeito, vencido, mau atendimento) | other (emprego, fornecedor, engano).',
+    '- temperature (chance de venda agora): hot (pediu quantidade, pagamento, entrega, "quero"; só perguntar preço/se tem NÃO é hot) | warm (interesse, decidindo) | cooling (esfriando: loja demorou, vendedor ríspido, "vou ver", sumiu após valor/orçamento — veja a <situacao>) | cold (sem intenção).',
+    '- complaint, post_sale e other são SEMPRE cold, por mais urgente que pareça — salvo se o cliente também pedir algo novo para comprar.',
+    '- objection: price|deadline|trust|thinking|other|null (aberta). profile: price|hurry|technical|undecided|null. stage: a etapa atual. reason: até 140 caracteres.',
     '',
-    'Vendedor — avalie o MOMENTO, não a conversa inteira: só as falas em <falas_recentes_do_vendedor> (se não há, os campos são null). O vendedor que melhorou tem que ver a melhora.',
-    '- seller_tone: o tom das falas recentes: cordial (educado, acolhedor) | neutral (seco, frio, sem cumprimentar, mas sem ofender) | rude (grosseiro: impaciente, ríspido, palavrão, apressa ou culpa o cliente, ironia, "me diz logo", "já falei"). Uma fala recente grosseira já é rude; grosseria antiga que o vendedor já corrigiu NÃO conta no tom de agora.',
-    '- seller_note: o ponto mais importante a melhorar AGORA, citando a fala recente do vendedor entre aspas e dizendo como falar melhor (até 220 caracteres). Ex.: \'Você escreveu "me diz logo": soa impaciente. Tente: "Claro! Qual remédio você procura?"\'. Se o vendedor corrigiu um erro anterior, reconheça em poucas palavras ("Boa recuperação depois do \'responde logo\': siga perguntando assim."). Se a demora for o principal problema (veja a <situacao>), fale dela. null se as falas recentes estão boas.',
+    'Vendedor: avalie SÓ o texto de <falas_recentes_do_vendedor> (sem elas: null). Fala do vendedor que está só na <conversa> é passado: não entra no tom nem na nota, exceto para reconhecer a melhora. Ex.: "responde logo" lá atrás e falas recentes educadas → seller_tone cordial, nota "Boa recuperação: siga perguntando assim".',
+    '- seller_tone: cordial | neutral (seco, sem ofender) | rude (impaciente, ríspido, palavrão, ironia, culpa ou apressa o cliente). Grosseria antiga já corrigida não conta.',
+    '- seller_note: o ponto a melhorar agora, citando a fala dele entre aspas e como dizer melhor (até 220 caracteres); se corrigiu um erro, reconheça. Demora longa na <situacao> é o ponto. null se está bom.',
     '',
     'Próxima ação:',
-    '- reply: a próxima mensagem pronta para o VENDEDOR mandar ao cliente agora (WhatsApp, curta, natural, sem assinatura; "__" onde faltar dado da loja), seguindo a dica. Não repita o que o vendedor já disse nem desculpas por algo que ele já corrigiu. null se a vez é do cliente e não há nada a mandar.',
-    '- tip: UMA ação concreta para o vendedor fazer AGORA e o porquê, ligada à etapa e ao que o cliente disse (até 140 caracteres). SEM a frase pronta (ela vai no reply; não repita). Nada genérico como "confirme a disponibilidade" ou "seja cordial". Ex.: \'Apresentação: ele disse cabelo seco e com queda — ofereça 2 opções de hidratação com preço.\' ou \'Ele está pronto: feche com total e forma de pagamento.\'. null se não houver nada a fazer.',
+    '- tip: UMA ação concreta e o porquê, ligada à etapa e ao que o cliente disse (até 140 caracteres), sem a frase pronta, nada genérico ("seja cordial"). null se nada.',
+    '- reply: a mensagem pronta para o vendedor mandar agora, sem repetir o que ele já disse. null se a vez é do cliente.',
     '',
-    ESTILO,
-    '',
-    'Regras:',
-    REGRAS_FARMACIA,
+    'Mensagem pronta: atendente de balcão, não robô; 1 a 3 frases, uma pergunta por vez. Desculpas só se a loja errou (demora, pedido, entrega, cobrança); problema do cliente (sintoma, dor, queda de cabelo) pede empatia simples ("Poxa, chato isso"). Proibido: "pelo transtorno", "fico à disposição", "excelentes opções", "será um prazer", "compreendo perfeitamente".',
+    'Nunca invente fato da loja (preço, estoque "temos sim", prazo, promoção, política): o que não está na conversa vira "__". Nunca indique remédio nem prometa efeito: sintoma → oferecer o farmacêutico. Sem pressão falsa.',
     '',
     GUARDA,
     'Formato: {"intent":"…","temperature":"…","objection":null,"profile":null,"stage":"…","reason":"…","seller_tone":"…","seller_note":"…","tip":"…","reply":"…"}',
@@ -336,6 +332,22 @@ export function recentSellerLines(msgs: SalesMessage[], n = RECENT_SELLER) {
     .slice(-n)
     .map(({ m, c }) => `[${hhmm(m.createdAt)}] VENDEDOR: ${c!.slice(0, MAX_CHARS)}`)
     .join('\n');
+}
+
+/**
+ * Trava do "momento" (docs/ia-vendas.md#avaliação-do-vendedor): modelo barato às vezes julga o vendedor
+ * por uma fala antiga, já corrigida. Se a nota cita entre aspas uma fala do vendedor que **não** está
+ * entre as recentes, a avaliação é sobre o passado: tom "rude" cai para neutro e a nota sai.
+ * Aspas com a sugestão de como falar ("Tente: …") não estão em fala nenhuma e não contam.
+ */
+export function momentSeller(v: { sellerTone: string | null; sellerNote: string | null }, msgs: SalesMessage[], n = RECENT_SELLER) {
+  const falas = msgs.filter((m) => !m.internal && m.direction === 'out' && m.authorId).map((m) => conteudo(m)?.toLowerCase() ?? '');
+  const recentes = falas.slice(-n);
+  const antigas = falas.slice(0, -n);
+  const citadas = [...(v.sellerNote ?? '').matchAll(/["“']([^"”']{4,})["”']/g)].map((x) => x[1].toLowerCase().trim());
+  const doPassado = citadas.some((c) => antigas.some((f) => f.includes(c))) && !citadas.some((c) => recentes.some((f) => f.includes(c)));
+  if (!doPassado) return { sellerTone: v.sellerTone, sellerNote: v.sellerNote };
+  return { sellerTone: v.sellerTone === 'rude' ? 'neutral' : v.sellerTone, sellerNote: null };
 }
 
 /**

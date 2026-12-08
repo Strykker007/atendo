@@ -12,7 +12,7 @@ import { UsageService } from '../billing/usage.service';
 import { numberFilter } from '../auth/number-scope';
 import { departmentWhere } from '../auth/department-scope';
 import type { AuthUser } from '../auth/current-user.decorator';
-import { CHECK_HISTORY, HELP_HISTORY, SIGNAL_HISTORY, rudeLine, checkSystemPrompt, helpSystemPrompt, helpUserMessage, parseCheck, parseHelp, parseSignal, recentSellerLines, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule } from './sales-ai';
+import { CHECK_HISTORY, HELP_HISTORY, SIGNAL_HISTORY, rudeLine, checkSystemPrompt, helpSystemPrompt, helpUserMessage, parseCheck, parseHelp, parseSignal, recentSellerLines, momentSeller, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule } from './sales-ai';
 
 export const QUEUE_SALES_AI = 'sales-ai';
 /** espera depois da última mensagem (do cliente ou do vendedor): uma rajada ("oi" / "tem dipirona?" / "quanto?") vira uma classificação só */
@@ -172,7 +172,7 @@ export class SalesAiService {
     const medidas = {
       slowestReplyMin: stats.slowestReplyMin, sellerTalk: regua?.talk ?? null, sellerTalkWhy: regua?.why ?? null,
       // vendedor ainda não falou: não há o que avaliar (a IA às vezes inventa nota mesmo assim)
-      ...(!recentes && { sellerTone: null, sellerNote: null }),
+      ...(recentes ? (momentSeller(s, lidas) as Pick<typeof s, 'sellerTone' | 'sellerNote'>) : { sellerTone: null, sellerNote: null }),
     };
     await this.prisma.conversationSalesSignal.upsert({
       where: { conversationId },

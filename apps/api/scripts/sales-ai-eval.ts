@@ -15,7 +15,7 @@ import { OpenAiProvider } from '../src/modules/ai/providers/openai.provider';
 import { AnthropicProvider } from '../src/modules/ai/providers/anthropic.provider';
 import type { AiProvider } from '../src/modules/ai/ai.types';
 import {
-  checkSystemPrompt, helpSystemPrompt, parseCheck, parseHelp, parseSignal, recentSellerLines, SIGNAL_HISTORY, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule, type SalesMessage,
+  checkSystemPrompt, helpSystemPrompt, parseCheck, parseHelp, parseSignal, recentSellerLines, momentSeller, SIGNAL_HISTORY, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule, type SalesMessage,
 } from '../src/modules/sales-ai/sales-ai';
 
 const LOJA = 'Farmácia Simulada';
@@ -158,7 +158,7 @@ function provedor(): AiProvider {
 }
 
 async function chamar(p: AiProvider, system: string, content: string, temperature = 0) {
-  const out = await p.complete({ system, messages: [{ role: 'user', content }], maxTokens: 600, temperature, timeoutMs: 30_000, ...(env.AI_SALES_MODEL && { model: env.AI_SALES_MODEL }) });
+  const out = await p.complete({ system, messages: [{ role: 'user', content }], maxTokens: 600, temperature, timeoutMs: 90_000, ...(env.AI_SALES_MODEL && { model: env.AI_SALES_MODEL }) });
   return { text: out.text, tokensIn: out.tokensIn, tokensOut: out.tokensOut };
 }
 
@@ -187,7 +187,7 @@ async function rodarSinais(p: AiProvider) {
     saida += r.tokensOut;
     const lido = parseSignal(r.text);
     const regua = talkRule(msgs);
-    const s = lido && { ...lido, sellerTalk: regua?.talk ?? null, ...(!recentes && { sellerTone: null, sellerNote: null }) };
+    const s = lido && { ...lido, sellerTalk: regua?.talk ?? null, ...(recentes ? momentSeller(lido, msgs) : { sellerTone: null, sellerNote: null }) };
     const certo = !!s && ok(c.intent, s.intent) && ok(c.temperature, s.temperature) && (!c.objection || ok(c.objection, s.objection))
       && (!c.tone || ok(c.tone, s.sellerTone)) && (!c.talk || ok(c.talk, s.sellerTalk));
     if (certo) acertos++;

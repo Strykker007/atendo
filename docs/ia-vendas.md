@@ -201,18 +201,24 @@ Configuração padrão, pensada para a cota render:
 
 ### Custo por análise
 
-Medido pela prova (`sales-ai-eval.ts sinal` imprime): **~1.980 tokens de entrada + ~150 de saída** por análise
-(08/12/2026). Pela tabela `AI_MODEL_PRICE` e US$ 1 = R$ 5,50:
+Medido pela prova (`sales-ai-eval.ts sinal` imprime). Pela tabela `AI_MODEL_PRICE` e US$ 1 = R$ 5,50:
 
-| Modelo | Por análise | 1.000 análises |
-|---|---|---|
-| Claude Haiku 4.5 (produção) | ~R$ 0,015 | ~R$ 15 |
-| Gemini 2.5 Flash Lite | ~R$ 0,0014 | ~R$ 1,40 |
+| Prompt da análise | Tokens por análise | Claude Haiku 4.5 (produção) | 1.000 análises (Haiku) | Prova |
+|---|---|---|---|---|
+| Completo (até 08/12) | ~1.980 entrada + ~150 saída | ~R$ 0,015 | ~R$ 15 | 17–18/19 |
+| **Enxuto (08/12)** | **~1.160 entrada + ~135 saída** | **~R$ 0,010** | **~R$ 10** | 17–18/19 |
 
-~1.600 dos ~1.980 tokens são o **prompt fixo** (metodologia, regras, estilo), não a conversa: encurtar o prompt é
-a maior economia que sobra. O cache de prompt da Anthropic não ajuda aqui: o prompt fica abaixo do tamanho mínimo
-que o modelo exige para cache. Modelo fora da tabela (ex.: `gemini-3.5-flash-lite`, o local) é cobrado como o mais
-caro dela — o número da prova para ele não vale.
+O prompt da análise (`signalSystemPrompt`) caiu de ~6.500 para ~3.300 caracteres com a mesma nota na prova: as
+etapas viraram uma linha, estilo e regras da farmácia ficaram só com o essencial. O "Perguntar à IA" (raro) segue
+com o `METODO` completo. Um teste trava o prompt abaixo de 3.600 caracteres — crescer é decisão, não acidente.
+
+Para o modelo barato não julgar o vendedor pelo passado, há uma **trava no código** (`momentSeller`): se a nota
+cita entre aspas uma fala do vendedor que não está entre as recentes, o "rude" cai para neutro e a nota sai.
+
+Gemini: o 2.5 Flash Lite (~R$ 0,001/análise) **não aceita mais contas novas** (08/12/2026); o Google manda para o
+3.5 Flash Lite, que não está na tabela de preços e por isso é contado como o mais caro dela — o número da prova
+para ele não vale. Trocar a análise para Gemini em produção exige permitir fornecedor separado para ela (hoje
+`AI_SALES_MODEL` é do mesmo fornecedor do `AI_PROVIDER`) e o preço real do 3.5 Flash Lite na tabela.
 
 Na tela **IA de vendas**, o gestor vê o **custo médio real por análise no mês**, as análises usadas × incluídas e
 quantas análises o saldo ainda paga.

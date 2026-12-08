@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { canSeeSalesSignal } from '@atendo/shared';
 import { decideSalesAnalysis } from '../src/modules/ai/ai-quota';
-import { helpUserMessage, rudeLine, parseCheck, parseHelp, parseSignal, recentSellerLines, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule } from '../src/modules/sales-ai/sales-ai';
+import { helpUserMessage, rudeLine, momentSeller, parseCheck, parseHelp, parseSignal, recentSellerLines, replyStats, salesContext, salesTranscript, signalSystemPrompt, talkRule } from '../src/modules/sales-ai/sales-ai';
 import { SalesAiService } from '../src/modules/sales-ai/sales-ai.service';
 
 /** IA de vendas (docs/ia-vendas.md). */
@@ -218,9 +218,11 @@ describe('avaliação do vendedor no MOMENTO (docs/ia-vendas.md#avaliação-do-v
 
   it('prompt: desculpas só quando a loja errou, sem clichê de robô; dica sem a frase pronta', () => {
     const p = signalSystemPrompt('Farmácia X');
-    expect(p).toContain('Desculpas SÓ quando a loja errou');
+    expect(p).toContain('Desculpas só se a loja errou');
     expect(p).toContain('"pelo transtorno"');
-    expect(p).toContain('SEM a frase pronta');
+    expect(p).toContain('sem a frase pronta');
+    // enxuto: cada caractere se paga em toda análise (docs/ia-vendas.md#economia)
+    expect(p.length).toBeLessThan(3600);
     expect(p).not.toContain('Uma única fala grosseira já é rude');
   });
 });
@@ -255,5 +257,19 @@ describe('cota e economia (docs/ia-vendas.md#cota-e-saldo)', () => {
     await svc.seller('c1');
     expect(ai.run).not.toHaveBeenCalled();
     expect(prisma.conversationSalesSignal.update.mock.calls[0][0].data).toMatchObject({ suggestedReply: null, tip: null, sellerTone: 'rude', sellerTalk: 'too_little' });
+  });
+});
+
+describe('trava do momento (docs/ia-vendas.md#avaliação-do-vendedor)', () => {
+  const v = (text: string, min: number) => ({ direction: 'out' as const, type: 'text', text, authorId: 'u', createdAt: t(1, min) });
+  const msgs = [v('que merda cara, responde logo', 0), v('Para qual tipo de cabelo?', 1), v('Me conta: oleoso ou seco?', 2)];
+  it('nota que cita fala antiga já corrigida: tira o rude e a nota', () => {
+    expect(momentSeller({ sellerTone: 'rude', sellerNote: 'Você escreveu "que merda cara, responde logo". Tente: "Claro!"' }, msgs)).toEqual({ sellerTone: 'neutral', sellerNote: null });
+  });
+  it('nota sobre fala recente ou só com a sugestão: mantém', () => {
+    const recente = { sellerTone: 'neutral', sellerNote: 'Em "Me conta: oleoso ou seco?" faltou o nome' };
+    expect(momentSeller(recente, msgs)).toEqual(recente);
+    const sugestao = { sellerTone: 'cordial', sellerNote: 'Boa! Tente também: "Qual marca você usa?"' };
+    expect(momentSeller(sugestao, msgs)).toEqual(sugestao);
   });
 });
