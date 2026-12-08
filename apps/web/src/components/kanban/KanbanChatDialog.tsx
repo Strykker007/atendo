@@ -16,7 +16,9 @@ import { cn } from '@/lib/utils';
 export function KanbanChatDialog({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
   const [painel, setPainel] = usePersistedState('kanban-painel', true);
   useEffect(() => {
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // com um modal aberto por cima (formulário de resposta, encerrar…) o Esc é dele: fechar o
+    // mini-chat junto jogava fora a conversa
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[data-overlay]') && onClose();
     document.addEventListener('keydown', h);
     return () => document.removeEventListener('keydown', h);
   }, [onClose]);
