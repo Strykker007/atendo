@@ -547,7 +547,7 @@ function ConversationRow({ c, active, onClick, agora, selecionando, marcado, enc
           <span className="tnum text-[10.5px] text-faint shrink-0 font-mono">{time}</span>
         </div>
         <div className="flex items-center justify-between gap-2 mt-0.5">
-          <LastPreview preview={c.lastMessagePreview} direction={c.lastMessageDirection} destaque={c.unreadCount > 0} />
+          <LastPreview preview={c.lastMessagePreview} direction={c.lastMessageDirection} status={c.lastMessageStatus} destaque={c.unreadCount > 0} />
           <SeloEspera desde={c.awaitingSince} encerrada={c.status === 'closed'} agora={agora} />
           {/* respondida do celular, sem dono: alguém precisa assumir pelo painel (o celular não diz quem respondeu) */}
           {c.status === 'waiting' && !c.assignee && c.deviceReplyAt && (
