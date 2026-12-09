@@ -573,3 +573,11 @@ test('recv-probe: <status> sem ack aparece em stuck e sai com o ack', async () =
   probe.report('teste');
   assert.equal(lines[1].pending, 0);
 });
+
+test('read-lid: markMessageAsRead aceita chat @lid (uma vez por arquivo)', () => {
+  for (const f of ['main.js', 'main.mjs']) {
+    const dist = readFileSync(`${DIST}/${f}`, 'utf8');
+    assert.equal(count(dist, '/*atendo-read-lid*/'), 1, f);
+    assert.equal(count(dist, '||/@lid$/.test('), 1, f);
+  }
+});

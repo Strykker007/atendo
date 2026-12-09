@@ -399,6 +399,8 @@ pelo próprio celular (`patch-evolution-placeholder-triggers.mjs`). Os testes de
   `<status>` (stories). Sem ele o WhatsApp derruba o stream a cada ~50 min e, quando os status
   pendentes se acumulam, o número para de receber. Em teste só na Balneário pelo canário
   ([27 › Canário](27-deploy-evolution.md#canário)).
+- `patch-evolution-read-lid.mjs` (`v2.3.7-atendo.7`, 09/12/2026): "marcar como lida" aceita chat `@lid`
+  ([Leitura](#leitura)). Tag nova no canário do compose; promover pelo roteiro do [27](27-deploy-evolution.md).
 - No compose, `DATABASE_SAVE_IS_ON_WHATSAPP: "false"` desliga o cache `IsOnWhatsapp` que o `.env` da
   imagem liga (consulta que varria a tabela inteira a cada mensagem).
 
@@ -444,6 +446,21 @@ aparelho como `messages.update` com `READ` numa mensagem **recebida** (`fromMe: 
 para o número de recebidas **depois** dela (só diminui: recibo atrasado não apaga mensagem
 nova) e emite `conversation` pelo socket — lista e quadro atualizam o badge. A Meta não manda
 recibo de mensagem recebida, então no número oficial o badge só zera abrindo no painel.
+
+### Leitura
+
+O sentido inverso (painel → WhatsApp), como no WhatsApp Web:
+
+- **Abrir a conversa** (`POST /conversations/:id/read`) com não lidas manda o recibo de leitura das
+  recebidas (até 50, as mais recentes) por `NumbersService.markRead` — só Evolution conectada e só
+  1:1 (recibo de grupo pede o participante). Em segundo plano: não segura a abertura.
+- **Responder** marca a última recebida (`OutboundProcessor.markLastInboundRead`, uma vez por mensagem).
+
+**Chat `@lid` (09/12/2026):** a Evolution 2.3.7 só aceitava em `/chat/markMessageAsRead` key de
+telefone ou grupo e **descartava em silêncio** a de `@lid` — e ~99% das mensagens 1:1 já chegam como
+`@lid`. Por isso nada era marcado como lido: o celular do número seguia com as não lidas mesmo depois
+de responder pelo painel. Corrigido pelo patch `infra/evolution/patch-evolution-read-lid.mjs`
+(imagem `atendo.7`); sem ele, a leitura continua funcionando só nos chats gravados por telefone.
 
 ### De onde vem o nome do contato (`contacts.nameSource`)
 
