@@ -878,6 +878,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
           {botaoNota}
         </div>
       ) : (
+        <>
         {preencher.aberto && <QuickReplyFillDock key={preencher.aberto.id} reply={preencher.aberto} conversationId={conv.id} arquivo={preencher.arquivo} onClose={preencher.fechar} />}
         <form onSubmit={submit} className={cn('bg-panel border-t border-line px-2.5 py-1.5 space-y-1.5', preencher.aberto && 'hidden')} onDragOver={soltar.handlers.onDragOver} onDrop={soltar.handlers.onDrop}>
           <AbasDoEnvio nota={false} onNota={setModoNota} podeNota={podeNota} onOrcamento={() => setOrcando(true)} />
@@ -995,6 +996,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
             />
           )}
         </form>
+        </>
       )}
     </>
   );
