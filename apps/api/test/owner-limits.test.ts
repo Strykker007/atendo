@@ -44,10 +44,17 @@ describe('ownerLimits: empresa de dono do sistema', () => {
     expect(d.overage).toBeFalsy();
   });
 
-  it('IA liberada, mas o teto de custo do plano continua valendo', () => {
-    const plan = { limits: ownerLimits(basico), status: 'active' };
-    expect(decideCanUseAi(plan, { interactions: 100_000, costBrl: 10 }).ok).toBe(true);
+  it('IA segue o plano (incluído e teto): passou, paga com saldo como qualquer cliente', () => {
+    const plan = { limits: ownerLimits({ ...basico, includedAiInteractionsMonth: 100, includedSalesAnalysesMonth: 10 }), status: 'active' };
+    expect(plan.limits.includedAiInteractionsMonth).toBe(100);
+    expect(plan.limits.includedSalesAnalysesMonth).toBe(10);
+    expect(decideCanUseAi(plan, { interactions: 99, costBrl: 10 }).ok).toBe(true);
+    expect(decideCanUseAi(plan, { interactions: 100, costBrl: 10 }).ok).toBe(false);
     expect(decideCanUseAi(plan, { interactions: 1, costBrl: 50 }).ok).toBe(false);
+  });
+
+  it('sem assinatura: nenhuma IA incluída (só com saldo)', () => {
+    expect(decideCanUseAi({ limits: ownerLimits(null), status: 'active' }, { interactions: 0, costBrl: 0 }).ok).toBe(false);
   });
 
   it('sem assinatura: parte de uma base vazia e libera igual', () => {

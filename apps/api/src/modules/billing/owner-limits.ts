@@ -14,9 +14,9 @@ const NO_PLAN: PlanLimits = {
 
 /**
  * Empresa de um dono do sistema (docs/donos-do-sistema.md#acesso-amplo): todos os recursos e nenhum
- * limite de quantidade, de quota de envio ou de interações de IA, qualquer que seja o plano. Fica
- * só o teto de custo de IA do plano (`aiMonthlyCostCap`): ele protege a plataforma de um fluxo em
- * loop, não o cliente de uma fatura.
+ * limite de quantidade nem de quota de envio, qualquer que seja o plano. **IA não**: as interações
+ * e análises incluídas e o teto de custo são os do plano; passou, paga com o saldo de IA como
+ * qualquer cliente — IA tem custo por uso e não sai de graça nem para o dono (09/12/2026).
  */
 export function ownerLimits(base: PlanLimits | null): PlanLimits {
   return {
@@ -31,7 +31,5 @@ export function ownerLimits(base: PlanLimits | null): PlanLimits {
     includedTemplatesMonth: null,
     hardLimit: false,
     features: [...PLAN_FEATURES],
-    includedAiInteractionsMonth: Number.MAX_SAFE_INTEGER,
-    includedSalesAnalysesMonth: Number.MAX_SAFE_INTEGER,
   };
 }

@@ -20,7 +20,8 @@ celular. Por isso usamos um fornecedor de fala para texto.
    - lê o arquivo do storage e envia para `/audio/transcriptions` (`providers/transcribe.ts`), em
      português;
    - grava o ledger (`ai_usage`, `kind = transcribe`, custo = minutos × `AI_TRANSCRIBE_PRICE_PER_MIN`;
-     sem duração na resposta, estima por 2 KB/s) e o texto em `messages.transcript`.
+     sem duração na resposta, estima por 2 KB/s; **no Groq, mínimo de 10 s por áudio**, que é o
+     que ele cobra — `billedSeconds`) e o texto em `messages.transcript`.
 3. A bolha mostra **Transcrição** (recolhível). Sem fala reconhecida, grava `''` e mostra
    "Nenhuma fala reconhecida" — pedir de novo não cobra.
 
@@ -29,10 +30,28 @@ Mensagem apagada não leva a transcrição (`present()` zera o campo).
 
 Acesso: feature própria do plano, **`ai_transcribe` ("Transcrição de áudio")**, separada do
 copiloto (`ai_copilot`) para ser vendida à parte. Rotas em `AiTranscribeController`:
-`GET /ai/transcribe/status` (chave configurada no ambiente?) e `POST /ai/transcribe`; no front,
+`GET /ai/transcribe/status` (chave configurada no ambiente?), `GET /ai/transcribe/usage` (consumo de
+IA do mês, para plano sem copiloto) e `POST /ai/transcribe`; no front,
 `useAiTranscribeStatus`. Até a v1 com essa feature, a transcrição vinha junto do `ai_copilot`:
 plano que deve manter o botão precisa ganhar `ai_transcribe` em **Planos** (ou por cliente).
 Chave própria do cliente (`ai_own_key`) não é usada aqui: a transcrição sempre vai pela chave da plataforma.
+
+## Cobrança
+
+Toda transcrição é quantificada e paga, em qualquer empresa (inclusive a de dono do sistema):
+
+1. **Incluído no plano**: cada áudio gasta 1 das `includedAiInteractionsMonth`.
+2. **Passou**: sai do [saldo de IA](15-ia.md#saldo-de-ia), pré-pago em pacotes, que não expira
+   (custo real × margem do dono).
+3. **Sem saldo**: o botão responde "Compre saldo de IA em Plano e uso".
+
+Não há excedente pós-pago (até 09/12/2026 o plano com preço de excedente liberava sem faturar).
+Custo real (Groq whisper-large-v3-turbo, US$ 0,0007/min): ~R$ 0,004 por minuto; áudio curto conta
+10 s (~R$ 0,0006). A coluna IA de Financeiro → Custo por cliente soma esse custo.
+
+Plano gratuito do Groq (dez/2026, conferir em console.groq.com/settings/limits, varia por conta):
+20 pedidos/min, 2.000/dia, 7.200 s de áudio por hora e 28.800 s (8 h) por dia. Passou disso, o
+Groq responde 429 e a transcrição falha (sem custo no ledger). Para volume real, usar a conta paga.
 
 ## Palavra que está tocando
 

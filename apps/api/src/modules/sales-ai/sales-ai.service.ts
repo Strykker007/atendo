@@ -236,7 +236,8 @@ export class SalesAiService {
       interactions: {
         used: used.interactions,
         included: plan?.limits.includedAiInteractionsMonth ?? 0,
-        overageAllowed: plan?.limits.overagePricePerAiInteraction != null,
+        // excedente de IA na fatura não existe mais: passou, só com saldo (ai-quota.ts)
+        overageAllowed: false,
       },
       analyses: { used: analises, included: incluidas, paused: analises >= incluidas && carteira.balanceBrl <= 0 },
     };

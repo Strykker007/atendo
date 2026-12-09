@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignWords } from '../src/modules/ai/providers/transcribe';
+import { alignWords, billedSeconds } from '../src/modules/ai/providers/transcribe';
 
 const w = (word: string, start: number, end: number) => ({ word, start, end });
 
@@ -16,5 +16,15 @@ describe('alignWords (tempo de cada palavra da transcrição)', () => {
 
   it('junta palavras que o modelo quebrou e o texto escreveu juntas', () => {
     expect(alignWords('o guarda-chuva', [w('o', 0, 0.1), w('guarda', 0.2, 0.5), w('chuva', 0.5, 0.9)])).toEqual([[0, 0.1], [0.2, 0.9]]);
+  });
+});
+
+describe('billedSeconds: mínimo de 10 s por pedido no Groq', () => {
+  it('Groq: áudio curto conta 10 s; longo conta a duração', () => {
+    expect(billedSeconds(3, 'https://api.groq.com/openai/v1')).toBe(10);
+    expect(billedSeconds(42, 'https://api.groq.com/openai/v1')).toBe(42);
+  });
+  it('OpenAI: cobra a duração', () => {
+    expect(billedSeconds(3, 'https://api.openai.com/v1')).toBe(3);
   });
 });

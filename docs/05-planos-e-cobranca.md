@@ -162,7 +162,7 @@ Atalho de desconto: no diálogo, digitar **"% off"** preenche a mensalidade com 
 ### Empresa de dono do sistema
 
 Empresa com dono do sistema marcado e ativo ignora o plano: todos os recursos, sem limites nem
-quota, só com o teto de custo de IA (`ownerLimits`, [donos-do-sistema.md › Acesso amplo](donos-do-sistema.md#acesso-amplo)).
+quota de envio. **IA segue o plano** (incluído + teto; passou, saldo de IA) (`ownerLimits`, [donos-do-sistema.md › Acesso amplo](donos-do-sistema.md#acesso-amplo)).
 A assinatura e o ledger seguem normais.
 
 ### Promoções
@@ -505,10 +505,9 @@ mensagens: sem medir, não dá para saber se dá lucro.
 
 O cliente compra **interações de IA**, não token — uma interação é uma chamada ao modelo
 (sugestão, reescrita, resumo ou resposta do robô). Em `PlanLimits`:
-`includedAiInteractionsMonth`, `overagePricePerAiInteraction`, `aiMonthlyCostCap` e `includedSalesAnalysesMonth` (análises da [IA de vendas](ia-vendas.md#cota-e-saldo); passou, sai do saldo de IA; sem saldo, pausa).
+`includedAiInteractionsMonth`, `aiMonthlyCostCap` e `includedSalesAnalysesMonth` (análises da [IA de vendas](ia-vendas.md#cota-e-saldo)). Passou do incluído: sai do **saldo de IA pré-pago**; sem saldo, para. `overagePricePerAiInteraction` é ignorado desde 09/12/2026: o excedente de IA nunca entrava na fatura ([15-ia.md](15-ia.md)).
 
-O `aiMonthlyCostCap` é um **teto de custo real em BRL** e corta o uso mesmo de quem está
-pagando excedente. Mensagem tem custo previsível por unidade; IA não — um fluxo mal montado
+O `aiMonthlyCostCap` é um **teto de custo real em BRL** do incluído no plano (o saldo pago passa por cima). Mensagem tem custo previsível por unidade; IA não — um fluxo mal montado
 pode chamar o modelo em loop. A quota protege o cliente de fatura surpresa; o teto protege você.
 
 Detalhes, tabela de preços por modelo e como calibrar o preço: [15](15-ia.md).

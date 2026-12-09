@@ -127,7 +127,7 @@ function Consumo() {
       {included > 0 ? (
         <span className="inline-flex items-center gap-1.5" title="Cada pergunta à IA gasta 1 interação do plano. A análise automática não gasta.">
           <span className="w-12 h-1.5 rounded bg-field overflow-hidden"><span className={cn('block h-full', pct >= 90 ? 'bg-danger' : pct >= 70 ? 'bg-warn' : 'bg-ok')} style={{ width: `${pct}%` }} /></span>
-          <span className="tnum">{used} de {included} interações{used >= included ? (overageAllowed ? ' · excedente na fatura' : ' · acabou') : ` · faltam ${included - used}`}</span>
+          <span className="tnum">{used} de {included} interações{used >= included ? (overageAllowed ? ' · excedente na fatura' : ' · acabou, usa o saldo de IA') : ` · faltam ${included - used}`}</span>
         </span>
       ) : <span>Interações de IA no mês: <span className="tnum">{used}</span></span>}
       {u.costBrl !== undefined && (

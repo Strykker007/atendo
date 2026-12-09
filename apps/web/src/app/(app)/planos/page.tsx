@@ -473,8 +473,7 @@ function FormularioPlano({ form, setForm, onSubmit, salvando, precoOriginal, ass
             <Field label="Interações de IA/mês"><input className={inputCls} inputMode="numeric" value={String(form.limits.includedAiInteractionsMonth ?? 0)} onChange={(e) => lim({ includedAiInteractionsMonth: Number(e.target.value) || 0 })} /></Field>
             {/* IA de vendas (docs/ia-vendas.md#cota-e-saldo): passou, sai do saldo de IA; sem saldo, pausa */}
             <Field label="Análises da IA de vendas/mês" hint="Análise automática de cada rajada de mensagens do cliente. Passou: sai do saldo de IA do cliente; sem saldo, pausa."><input className={inputCls} inputMode="numeric" value={String(form.limits.includedSalesAnalysesMonth ?? 0)} onChange={(e) => lim({ includedSalesAnalysesMonth: Number(e.target.value) || 0 })} /></Field>
-            {!gratis && <Field label="R$ por interação extra"><MoneyInput nullable decimals={3} value={form.limits.overagePricePerAiInteraction} onChange={(v) => lim({ overagePricePerAiInteraction: v })} /></Field>}
-            <Field label="Teto de custo de IA (R$)" hint="Corta o uso mesmo pagando excedente: a IA pode entrar em laço e queimar dinheiro em minutos.">
+            <Field label="Teto de custo de IA (R$)" hint="Corta o uso do incluído no plano: a IA pode entrar em laço e queimar dinheiro em minutos. Passou do incluído (ou do teto), só com saldo de IA pré-pago.">
               <MoneyInput nullable value={form.limits.aiMonthlyCostCap} onChange={(v) => lim({ aiMonthlyCostCap: v ?? undefined })} />
             </Field>
           </div>

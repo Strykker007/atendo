@@ -3,7 +3,10 @@ import type { PlanLimits } from '@atendo/shared';
 export interface AiQuotaDecision {
   ok: boolean;
   reason?: string;
-  /** passou do incluído e será cobrado como excedente na fatura */
+  /**
+   * Legado: excedente de IA na fatura. Não existe mais — nunca foi faturado (o `overageAmount` só
+   * soma mensagens e templates). Passou do incluído, só o saldo de IA pré-pago libera.
+   */
   overage?: boolean;
 }
 
@@ -34,10 +37,10 @@ export function decideCanUseAi(
   }
 
   const included = plan.limits.includedAiInteractionsMonth ?? 0;
-  const overagePrice = plan.limits.overagePricePerAiInteraction ?? null;
 
+  // `overagePricePerAiInteraction` é ignorado de propósito: excedente pós-pago de IA nunca entrou
+  // na fatura, então liberava IA de graça. Passou do incluído → saldo de IA (decideWithCredit).
   if (used.interactions < included) return { ok: true };
-  if (overagePrice !== null) return { ok: true, overage: true };
   return {
     ok: false,
     reason: included

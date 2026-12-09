@@ -28,7 +28,12 @@ export const useAiTranscribeStatus = () => {
 };
 /** Transcrever um áudio (docs/transcricao-de-audio.md): o texto fica na mensagem, pedir de novo não cobra. */
 export const useAiTranscribe = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (b: { conversationId: string; messageId: string }) => api<{ transcript: string; transcriptWords: ([number, number] | null)[] | null; cached: boolean }>('/ai/transcribe', { method: 'POST', body: JSON.stringify(b) }), onSuccess: (r) => { if (!r.cached) invAi(qc)(); } }); };
-export const useAiUsage = () => useQuery({ queryKey: ['ai-usage'], queryFn: () => api<AiUsageSummary>('/ai/usage'), retry: false });
+/** Consumo de IA do mês. Plano só com transcrição não abre `/ai/usage` (rota do copiloto): usa a da transcrição. */
+export const useAiUsage = () => {
+  const copilot = useHasFeature('ai_copilot');
+  const path = copilot.has ? '/ai/usage' : '/ai/transcribe/usage';
+  return useQuery({ queryKey: ['ai-usage'], queryFn: () => api<AiUsageSummary>(path), retry: false });
+};
 const invAi = (qc: ReturnType<typeof useQueryClient>) => () => qc.invalidateQueries({ queryKey: ['ai-usage'] });
 export const useAiSuggest = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (conversationId: string) => api<{ text: string }>('/ai/suggest', { method: 'POST', body: JSON.stringify({ conversationId }) }), onSuccess: invAi(qc) }); };
 export const useAiRewrite = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (b: { text: string; tone: RewriteTone; conversationId?: string }) => api<{ text: string }>('/ai/rewrite', { method: 'POST', body: JSON.stringify(b) }), onSuccess: invAi(qc) }); };

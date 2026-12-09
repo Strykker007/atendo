@@ -28,6 +28,12 @@ export class AiTranscribeController {
     return { available: transcribeOn() };
   }
 
+  /** Consumo de IA do mês (o mesmo de `GET /ai/usage`), para plano com transcrição e sem copiloto. */
+  @Get('usage')
+  usage(@CurrentUser() u: AuthUser) {
+    return this.ai.summaryOfUsage(u.tenantId);
+  }
+
   /** Transcrever um áudio. Já transcrito: devolve o texto sem cobrar. */
   @Post()
   transcribe(@CurrentUser() u: AuthUser, @Body() dto: TranscribeDto) {

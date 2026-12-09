@@ -22,7 +22,11 @@ const extOf = (mime: string) => EXT[mime.split(';')[0].trim().toLowerCase()] ?? 
  */
 const BYTES_PER_SECOND = 2000;
 
-export const transcribeCostUsd = (seconds: number) => (seconds / 60) * env.AI_TRANSCRIBE_PRICE_PER_MIN;
+/** O Groq cobra no mínimo 10 s por pedido (áudio curto de WhatsApp sai mais caro que a duração). */
+const GROQ_MIN_SECONDS = 10;
+export const billedSeconds = (seconds: number, baseUrl = env.AI_TRANSCRIBE_BASE_URL) => (/groq\.com/i.test(baseUrl) ? Math.max(seconds, GROQ_MIN_SECONDS) : seconds);
+
+export const transcribeCostUsd = (seconds: number) => (billedSeconds(seconds) / 60) * env.AI_TRANSCRIBE_PRICE_PER_MIN;
 
 /** Início e fim (segundos) de cada palavra do texto, na ordem de `text.split(/\s+/)`; null = sem tempo. */
 export type TranscriptWords = ([number, number] | null)[];

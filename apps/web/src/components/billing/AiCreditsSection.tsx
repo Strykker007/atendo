@@ -18,7 +18,8 @@ const PACOTES = [20, 50, 100, 200];
 export function AiCreditsSection() {
   const copilot = useHasFeature('ai_copilot');
   const flows = useHasFeature('ai_flows');
-  const temIa = copilot.has || flows.has;
+  const transcribe = useHasFeature('ai_transcribe');
+  const temIa = copilot.has || flows.has || transcribe.has;
   const q = useAiCredits(temIa);
   const auto = useSetAiCreditAuto();
   const [comprando, setComprando] = useState(false);
