@@ -110,7 +110,16 @@ function obterPicos(src: string) {
   return p;
 }
 
-export function AudioMessage({ src, mine }: { src: string; mine?: boolean }) {
+/** Controle de fora (transcrição): pular para um ponto e tocar dali. */
+export type AudioControl = { tocarEm: (segundos: number) => void };
+
+export function AudioMessage({ src, mine, onTime, controlRef }: {
+  src: string;
+  mine?: boolean;
+  /** posição a cada quadro enquanto toca (a transcrição acende a palavra); 0 = parado no início */
+  onTime?: (segundos: number) => void;
+  controlRef?: React.MutableRefObject<AudioControl | null>;
+}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
@@ -150,6 +159,29 @@ export function AudioMessage({ src, mine }: { src: string; mine?: boolean }) {
 
     return () => { vivo = false; };
   }, [picos, src]);
+
+  // o `timeupdate` vem ~4 vezes por segundo: a palavra acesa atrasaria. Enquanto toca, a cada quadro.
+  useEffect(() => {
+    if (!onTime || !tocando) return;
+    let id = 0;
+    const passo = () => { const a = audioRef.current; if (a) onTime(a.currentTime); id = requestAnimationFrame(passo); };
+    id = requestAnimationFrame(passo);
+    return () => cancelAnimationFrame(id);
+  }, [onTime, tocando]);
+
+  useEffect(() => {
+    if (!controlRef) return;
+    controlRef.current = {
+      tocarEm: async (t) => {
+        const a = audioRef.current;
+        if (!a) return;
+        if (a.paused) await alternar();
+        a.currentTime = Math.max(0, t);
+        onTime?.(a.currentTime);
+      },
+    };
+    return () => { controlRef.current = null; };
+  });
 
   const progresso = duracao > 0 ? atual / duracao : 0;
   const barras = picos?.length ? picos : Array(BARRAS).fill(0.35);
@@ -206,8 +238,8 @@ export function AudioMessage({ src, mine }: { src: string; mine?: boolean }) {
         preload="metadata"
         onPlay={() => setTocando(true)}
         onPause={() => setTocando(false)}
-        onEnded={() => { setTocando(false); setAtual(0); }}
-        onTimeUpdate={(e) => setAtual(e.currentTarget.currentTime)}
+        onEnded={() => { setTocando(false); setAtual(0); onTime?.(0); }}
+        onTimeUpdate={(e) => { setAtual(e.currentTarget.currentTime); if (!tocando) onTime?.(e.currentTarget.currentTime); }}
         onLoadedMetadata={(e) => {
           e.currentTarget.playbackRate = velocidade;
           if (Number.isFinite(e.currentTarget.duration)) setDuracao(e.currentTarget.duration);

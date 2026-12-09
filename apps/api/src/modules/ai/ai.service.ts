@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import type { AiTaskKind } from '@prisma/client';
+import { Prisma, type AiTaskKind } from '@prisma/client';
 import { PLAN_FEATURE_LABEL, type PlanFeature, type RewriteTone } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { StorageService } from '../../common/storage/storage.service';
@@ -13,7 +13,7 @@ import { AiBusyError } from './ai-busy';
 import { decideCanUseAi, decideSalesAnalysis, decideWithCredit, platformBudgetStatus } from './ai-quota';
 import { HISTORY_LIMIT, answerSystemPrompt, classifySystemPrompt, rewriteSystemPrompt, suggestSystemPrompt, summarySystemPrompt, toMessages, toTranscript, transcriptMessage } from './prompts';
 import type { AiMessage, AiProvider } from './ai.types';
-import { TRANSCRIBE_MAX_BYTES, transcribeAudio, transcribeCostUsd, transcribeOn } from './providers/transcribe';
+import { TRANSCRIBE_MAX_BYTES, transcribeAudio, transcribeCostUsd, transcribeOn, type TranscriptWords } from './providers/transcribe';
 import { env } from '../../config/env';
 
 export interface RunInput {
@@ -138,14 +138,14 @@ export class AiService {
    * plataforma (`AI_TRANSCRIBE_*`), contando na quota de IA do plano como uma interação. O texto
    * fica na mensagem: pedir de novo (ou outro atendente abrir) não cobra outra vez.
    */
-  async transcribe(tenantId: string, conversationId: string, messageId: string, userId: string): Promise<{ transcript: string; cached: boolean }> {
+  async transcribe(tenantId: string, conversationId: string, messageId: string, userId: string): Promise<{ transcript: string; transcriptWords: TranscriptWords | null; cached: boolean }> {
     const m = await this.prisma.message.findFirst({
       where: { id: messageId, conversationId, deletedAt: null, conversation: { tenantId } },
-      select: { type: true, mediaUrl: true, mediaMime: true, transcript: true },
+      select: { type: true, mediaUrl: true, mediaMime: true, transcript: true, transcriptWords: true },
     });
     if (!m) throw new NotFoundException('Mensagem não encontrada.');
     if (m.type !== 'audio') throw new BadRequestException('Só dá para transcrever áudio.');
-    if (m.transcript !== null) return { transcript: m.transcript, cached: true };
+    if (m.transcript !== null) return { transcript: m.transcript, transcriptWords: (m.transcriptWords as TranscriptWords | null) ?? null, cached: true };
     if (!transcribeOn()) throw new ServiceUnavailableException('Transcrição não configurada neste ambiente.');
     if (!m.mediaUrl?.startsWith(`media/${tenantId}/`)) throw new BadRequestException('O áudio ainda está sendo baixado. Tente de novo em instantes.');
 
@@ -160,8 +160,8 @@ export class AiService {
     try {
       const out = await transcribeAudio(obj.data, m.mediaMime || obj.mimeType);
       await this.aiUsage.record({ ...base, model: out.model, latencyMs: Date.now() - started, costUsd: transcribeCostUsd(out.seconds), creditMarkupPct });
-      await this.prisma.message.updateMany({ where: { id: messageId, transcript: null }, data: { transcript: out.text } });
-      return { transcript: out.text, cached: false };
+      await this.prisma.message.updateMany({ where: { id: messageId, transcript: null }, data: { transcript: out.text, transcriptWords: out.words ?? Prisma.DbNull } });
+      return { transcript: out.text, transcriptWords: out.words, cached: false };
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       await this.aiUsage.record({ ...base, latencyMs: Date.now() - started, error: reason.slice(0, 300) }).catch(() => undefined);

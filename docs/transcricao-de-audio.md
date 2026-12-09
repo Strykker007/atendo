@@ -30,6 +30,19 @@ Mensagem apagada não leva a transcrição (`present()` zera o campo).
 Acesso: rota sob a feature `ai_copilot` (mesma do copiloto). Chave própria do cliente
 (`ai_own_key`) não é usada aqui: a transcrição sempre vai pela chave da plataforma.
 
+## Palavra que está tocando
+
+Com um modelo **Whisper** (`AI_TRANSCRIBE_MODEL` com "whisper", como o do Groq), a API pede
+`response_format=verbose_json` + `timestamp_granularities[]=word` (mesmo preço) e grava em
+`messages.transcriptWords` o `[início, fim]` em segundos de cada palavra do texto, na ordem do
+split por espaço. As palavras do fornecedor vêm sem pontuação e às vezes quebradas diferente;
+`alignWords` (`providers/transcribe.ts`) casa com o texto final, e a que não casa fica `null`.
+
+Na tela (`AudioWithTranscript`), enquanto o áudio toca, a palavra daquele momento fica em
+destaque (negrito por contorno e fundo, para a linha não mudar de largura) e as que ainda vão
+tocar ficam mais apagadas. Clicar numa palavra toca o áudio dali. Os `gpt-4o-*-transcribe` não
+devolvem tempo por palavra: o texto aparece sem destaque, como nas transcrições antigas.
+
 ## Configuração
 
 | Variável | Padrão | O quê |
@@ -48,3 +61,4 @@ Limite: arquivo de até 25 MB (limite dos fornecedores).
 
 - `messages.transcript` (texto, opcional) e o valor `transcribe` em `AiTaskKind`.
 - Migração `20270217000000_message_transcript` (aditiva).
+- `messages.transcriptWords` (JSON, opcional): migração `20270311000000_message_transcript_words` (aditiva).

@@ -1600,6 +1600,9 @@ model Message {
   /// Áudio transcrito a pedido do atendente (botão "Transcrever", docs/transcricao-de-audio.md).
   /// null = nunca pedido; '' = transcrito sem fala reconhecida (não cobra de novo)
   transcript         String?
+  /// início e fim (s) de cada palavra de `transcript`, na ordem do split por espaço; null = sem tempo
+  /// (modelo que não devolve, ou transcrição antiga). A tela acende a palavra que está tocando.
+  transcriptWords    Json?
   createdAt          DateTime         @default(now())
 
   conversation  Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)

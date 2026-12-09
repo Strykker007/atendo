@@ -105,7 +105,10 @@ export interface Message {
   /** texto trocado depois do envio (pelo atendente ou no celular) — a bolha mostra "editada" */
   editedAt?: string | null;
   /** áudio transcrito pelo botão "Transcrever"; null = nunca pedido, '' = sem fala reconhecida */
-  transcript?: string | null;  /** enviada sem atendente: pelo celular, WhatsApp Web, outro aparelho ou pela automação */
+  transcript?: string | null;
+  /** [início, fim] em segundos de cada palavra de `transcript` (split por espaço); null = sem tempo */
+  transcriptWords?: ([number, number] | null)[] | null;
+  /** enviada sem atendente: pelo celular, WhatsApp Web, outro aparelho ou pela automação */
   sentFrom?: 'phone' | 'web' | 'device' | 'auto' | null;
 }
 export interface Upload { key: string; url: string; mimeType: string; fileName: string; size: number }
