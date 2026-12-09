@@ -17,8 +17,14 @@ export interface AiUsageSummary { period: string; interactions: number; costBrl:
 /** IA configurada neste ambiente? Sem chave, o front esconde os botões em vez de dar erro. */
 export const useAiStatus = () => {
   const feature = useHasFeature('ai_copilot');
-  const q = useQuery({ queryKey: ['ai-status'], enabled: feature.has, retry: false, staleTime: 5 * 60_000, queryFn: () => api<{ available: boolean; transcribe?: boolean }>('/ai/status') });
-  return { enabled: feature.has && !!q.data?.available, transcribe: feature.has && !!q.data?.transcribe };
+  const q = useQuery({ queryKey: ['ai-status'], enabled: feature.has, retry: false, staleTime: 5 * 60_000, queryFn: () => api<{ available: boolean }>('/ai/status') });
+  return { enabled: feature.has && !!q.data?.available };
+};
+/** Transcrição de áudio: feature própria do plano (`ai_transcribe`) + chave configurada no ambiente. */
+export const useAiTranscribeStatus = () => {
+  const feature = useHasFeature('ai_transcribe');
+  const q = useQuery({ queryKey: ['ai-transcribe-status'], enabled: feature.has, retry: false, staleTime: 5 * 60_000, queryFn: () => api<{ available: boolean }>('/ai/transcribe/status') });
+  return { enabled: feature.has && !!q.data?.available };
 };
 /** Transcrever um áudio (docs/transcricao-de-audio.md): o texto fica na mensagem, pedir de novo não cobra. */
 export const useAiTranscribe = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (b: { conversationId: string; messageId: string }) => api<{ transcript: string; transcriptWords: ([number, number] | null)[] | null; cached: boolean }>('/ai/transcribe', { method: 'POST', body: JSON.stringify(b) }), onSuccess: (r) => { if (!r.cached) invAi(qc)(); } }); };

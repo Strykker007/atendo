@@ -10,7 +10,7 @@ celular. Por isso usamos um fornecedor de fala para texto.
 ## Como funciona
 
 1. O atendente clica em **Transcrever** (`components/chat/AudioTranscript.tsx`).
-2. `POST /ai/transcribe { conversationId, messageId }` → `AiService.transcribe`:
+2. `POST /ai/transcribe { conversationId, messageId }` (feature `ai_transcribe`) → `AiService.transcribe`:
    - a mensagem precisa ser do tenant, não apagada, `type = audio` e com o arquivo já no nosso
      storage (`media/<tenant>/…`);
    - **já transcrita** (`messages.transcript` não nulo): devolve o texto salvo, sem cobrar
@@ -27,8 +27,12 @@ celular. Por isso usamos um fornecedor de fala para texto.
 Outros atendentes veem o texto ao recarregar a conversa (não há evento em tempo real para isso).
 Mensagem apagada não leva a transcrição (`present()` zera o campo).
 
-Acesso: rota sob a feature `ai_copilot` (mesma do copiloto). Chave própria do cliente
-(`ai_own_key`) não é usada aqui: a transcrição sempre vai pela chave da plataforma.
+Acesso: feature própria do plano, **`ai_transcribe` ("Transcrição de áudio")**, separada do
+copiloto (`ai_copilot`) para ser vendida à parte. Rotas em `AiTranscribeController`:
+`GET /ai/transcribe/status` (chave configurada no ambiente?) e `POST /ai/transcribe`; no front,
+`useAiTranscribeStatus`. Até a v1 com essa feature, a transcrição vinha junto do `ai_copilot`:
+plano que deve manter o botão precisa ganhar `ai_transcribe` em **Planos** (ou por cliente).
+Chave própria do cliente (`ai_own_key`) não é usada aqui: a transcrição sempre vai pela chave da plataforma.
 
 ## Palavra que está tocando
 

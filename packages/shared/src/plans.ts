@@ -72,7 +72,7 @@ export interface PlanLimits {
   includedSalesAnalysesMonth?: number;
 }
 
-export const PlanFeature = { FLOWS: 'flows', SCHEDULING: 'scheduling', AI_FLOWS: 'ai_flows', AI_COPILOT: 'ai_copilot', CAMPAIGNS: 'campaigns', PROACTIVE_MESSAGING: 'proactive_messaging', CONSULTANT_RANKING: 'consultant_ranking', SATISFACTION_SURVEYS: 'satisfaction_surveys', PIX_PAYMENTS: 'pix_payments', GROUPS_INBOX: 'groups_inbox', DAILY_REPORT: 'daily_report', TICKETS: 'tickets', AI_OWN_KEY: 'ai_own_key', SALES_AI: 'sales_ai' } as const;
+export const PlanFeature = { FLOWS: 'flows', SCHEDULING: 'scheduling', AI_FLOWS: 'ai_flows', AI_COPILOT: 'ai_copilot', CAMPAIGNS: 'campaigns', PROACTIVE_MESSAGING: 'proactive_messaging', CONSULTANT_RANKING: 'consultant_ranking', SATISFACTION_SURVEYS: 'satisfaction_surveys', PIX_PAYMENTS: 'pix_payments', GROUPS_INBOX: 'groups_inbox', DAILY_REPORT: 'daily_report', TICKETS: 'tickets', AI_OWN_KEY: 'ai_own_key', SALES_AI: 'sales_ai', AI_TRANSCRIBE: 'ai_transcribe' } as const;
 export type PlanFeature = (typeof PlanFeature)[keyof typeof PlanFeature];
 /** Lista fechada, para validar o que vem do formulário de planos. */
 export const PLAN_FEATURES = Object.values(PlanFeature);
@@ -101,6 +101,8 @@ export const PLAN_FEATURE_LABEL: Record<PlanFeature, string> = {
   ai_own_key: 'Chave de IA própria',
   /** classifica o cliente a cada mensagem, dica ao vendedor e confere o "comprou" no encerramento (docs/ia-vendas.md) */
   sales_ai: 'IA de vendas',
+  /** botão "Transcrever" nos áudios do chat, sob demanda; conta como interação de IA (docs/transcricao-de-audio.md) */
+  ai_transcribe: 'Transcrição de áudio',
 };
 
 /** Limites de quantidade checados na criação/ativação (ver `PlanLimitGuard` na API). */

@@ -2,7 +2,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, ScrollText } from 'lucide-react';
-import { useAiStatus, useAiTranscribe, upsertMessageInCache, type Message } from '@/lib/hooks';
+import { useAiTranscribeStatus, useAiTranscribe, upsertMessageInCache, type Message } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { AudioMessage, type AudioControl } from './AudioMessage';
 
@@ -74,7 +74,7 @@ function TextoComTempo({ texto, tempos, ativa, mine, tocarEm }: { texto: string;
  * atendente vê sem pagar de novo.
  */
 export function AudioTranscript({ m, ativa = -1, mine = false, tocarEm }: { m: Message; ativa?: number; mine?: boolean; tocarEm?: (t: number) => void }) {
-  const ai = useAiStatus();
+  const transcricao = useAiTranscribeStatus();
   const transcribe = useAiTranscribe();
   const qc = useQueryClient();
   const [aberto, setAberto] = useState(true);
@@ -95,7 +95,7 @@ export function AudioTranscript({ m, ativa = -1, mine = false, tocarEm }: { m: M
     );
   }
 
-  if (!ai.transcribe) return null;
+  if (!transcricao.enabled) return null;
   return (
     <div className="mb-1 flex items-center gap-2">
       <button
