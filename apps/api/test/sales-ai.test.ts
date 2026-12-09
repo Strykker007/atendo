@@ -249,14 +249,14 @@ describe('cota e economia (docs/ia-vendas.md#cota-e-saldo)', () => {
 
   it('fala do vendedor: atualiza sem chamar a IA e tira a mensagem pronta (a vez é do cliente)', async () => {
     const { svc, ai, prisma } = servico({});
-    prisma.conversationSalesSignal = { findUnique: vi.fn(async () => ({ sellerTone: 'cordial' })), update: vi.fn() };
+    prisma.conversationSalesSignal = { findUnique: vi.fn(async () => ({ details: { sellerTone: 'cordial', reason: 'x' } })), update: vi.fn() };
     prisma.message = { findMany: vi.fn(async () => [
       { direction: 'out', type: 'text', text: 'já falei que tem', authorId: 'u', createdAt: t(1, 1) },
       { direction: 'in', type: 'text', text: 'tem dipirona?', createdAt: t(1, 0) },
     ]) };
     await svc.seller('c1');
     expect(ai.run).not.toHaveBeenCalled();
-    expect(prisma.conversationSalesSignal.update.mock.calls[0][0].data).toMatchObject({ suggestedReply: null, tip: null, sellerTone: 'rude', sellerTalk: 'too_little' });
+    expect(prisma.conversationSalesSignal.update.mock.calls[0][0].data.details).toMatchObject({ reason: 'x', suggestedReply: null, tip: null, sellerTone: 'rude', sellerTalk: 'too_little' });
   });
 });
 

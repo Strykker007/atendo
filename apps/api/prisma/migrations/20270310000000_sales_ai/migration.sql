@@ -1,16 +1,16 @@
--- IA de vendas (docs/ia-vendas.md). Aditiva: dois valores novos no enum e duas tabelas.
+-- IA de vendas (docs/ia-vendas.md). Aditiva: três valores novos no enum e duas tabelas.
+-- Junta as antigas 20270311–20270313 (nunca chegaram à produção); a análise fica em "details" (JSON).
 ALTER TYPE "AiTaskKind" ADD VALUE IF NOT EXISTS 'sales_signal';
 ALTER TYPE "AiTaskKind" ADD VALUE IF NOT EXISTS 'sale_check';
+ALTER TYPE "AiTaskKind" ADD VALUE IF NOT EXISTS 'sales_help';
 
 CREATE TABLE "conversation_sales_signals" (
     "conversationId" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "intent" TEXT NOT NULL,
     "temperature" TEXT NOT NULL,
-    "objection" TEXT,
-    "profile" TEXT,
-    "reason" TEXT NOT NULL,
-    "tip" TEXT,
+    "stage" TEXT,
+    "details" JSONB NOT NULL DEFAULT '{}',
     "lastMessageId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,

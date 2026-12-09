@@ -239,12 +239,18 @@ Todas com `@RequireFeature('sales_ai')`.
 
 ## Dados
 
-Migration `20270310000000_sales_ai` (aditiva): enum `AiTaskKind` + `sales_signal`, `sale_check`; tabelas
-`conversation_sales_signals` (uma por conversa) e `sale_checks` (uma por encerramento "comprou").
-Migration `20270311000000_sales_ai_seller` (aditiva): `stage`, `sellerTone`, `sellerTalk`, `sellerNote` e
-`slowestReplyMin` em `conversation_sales_signals`, todas opcionais. Migration `20270313000000_sales_ai_talk_rule`
-(aditiva): `sellerTalkWhy`. Migration `20270312000000_sales_ai_help`
-(aditiva): `suggestedReply` e o valor `sales_help` no enum `AiTaskKind`.
+Uma migration só, `20270310000000_sales_ai` (aditiva): enum `AiTaskKind` + `sales_signal`, `sale_check`,
+`sales_help`; tabelas `conversation_sales_signals` (uma por conversa) e `sale_checks` (uma por encerramento
+"comprou"). Juntou as antigas `20270311`–`20270313`, que nunca foram para produção.
+
+Em `conversation_sales_signals`, só vira coluna o que é filtro ou relatório: `intent`, `temperature` e `stage`.
+O resto da análise (motivo, dica, objeção, perfil, tom e termômetro do vendedor, nota, mensagem pronta, maior
+espera) fica em `details` (JSONB, formato `SalesSignalDetails` em `sales-ai.service.ts`). Campo novo na análise
+entra no tipo e no `view()`, **sem migration**; análise antiga sem o campo aparece como `null`.
+
+**Banco local que já tinha as 4 migrations antigas:** apagar as linhas `20270311…`–`20270313…` de
+`_prisma_migrations`, derrubar `conversation_sales_signals` e `sale_checks` e a linha `20270310…`, e rodar
+`pnpm db:migrate` (os dados dessas tabelas são análises de teste; o enum mantém os valores com `IF NOT EXISTS`).
 
 ## Simular uma venda
 

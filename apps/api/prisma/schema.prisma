@@ -3766,38 +3766,22 @@ model AttendanceReview {
 /// porque a conversa vai inteira pelo socket para a empresa toda, e a classificação é só do vendedor
 /// dono e de quem está acima dele.
 model ConversationSalesSignal {
-  conversationId  String   @id
-  tenantId        String
+  conversationId String   @id
+  tenantId       String
   /// browsing | comparing | ready | post_sale | complaint | other (SALES_INTENTS no shared)
-  intent          String
+  intent         String
   /// hot | warm | cooling | cold
-  temperature     String
-  /// price | deadline | trust | thinking | other; nulo = nenhuma
-  objection       String?
-  /// price | hurry | technical | undecided; nulo = ainda não dá para dizer
-  profile         String?
-  /// por que a IA classificou assim, em uma frase
-  reason          String
-  /// a próxima ação sugerida ao vendedor (uma frase); nulo = nada a sugerir
-  tip             String?
-  /// etapa da venda (SALES_STAGES no shared, docs/ia-vendas.md#metodologia); nulo nas antigas
-  stage           String?
-  /// avaliação do vendedor (só mensagens de pessoa): cordial | neutral | rude; nulo = ninguém respondeu
-  sellerTone      String?
-  /// too_little | balanced | too_much
-  sellerTalk      String?
-  /// por que o termômetro deu isso (régua objetiva, sem IA)
-  sellerTalkWhy   String?
-  /// o que melhorar, citando a fala do vendedor
-  sellerNote      String?
-  /// próxima mensagem pronta para o vendedor revisar e mandar ("Usar no campo")
-  suggestedReply  String?
-  /// maior espera do cliente por resposta de pessoa neste atendimento (min), contada sem IA
-  slowestReplyMin Int?
+  temperature    String
+  /// etapa da venda (SALES_STAGES no shared, docs/ia-vendas.md#metodologia); nulo = a IA não disse
+  stage          String?
+  /// o resto da análise (motivo, dica, objeção, perfil, avaliação do vendedor, mensagem pronta…):
+  /// formato SalesSignalDetails em sales-ai.service.ts. JSON para ajustar a análise sem migration nova;
+  /// o que vira filtro ou relatório sobe para coluna (como intent/temperature/stage).
+  details        Json     @default("{}")
   /// última mensagem lida: sem mensagem nova, não classifica de novo (nem cobra)
-  lastMessageId   String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  lastMessageId  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 

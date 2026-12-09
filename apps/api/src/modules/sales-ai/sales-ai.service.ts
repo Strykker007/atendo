@@ -84,28 +84,28 @@ export class SalesAiService {
   }
 
   async seller(conversationId: string) {
-    const atual = await this.prisma.conversationSalesSignal.findUnique({ where: { conversationId }, select: { sellerTone: true } });
+    const atual = await this.prisma.conversationSalesSignal.findUnique({ where: { conversationId }, select: { details: true } });
     // sem análise ainda (o cliente nem foi lido): nada a atualizar
     if (!atual) return;
     const msgs = (await this.prisma.message.findMany({ where: { conversationId, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: SIGNAL_HISTORY, select: MSG_SELECT }))
       .reverse().map((m) => ({ ...m, direction: m.direction as 'in' | 'out' }));
     const regua = talkRule(msgs);
     const grosseria = rudeLine(msgs);
-    await this.prisma.conversationSalesSignal.update({
-      where: { conversationId },
-      data: {
-        slowestReplyMin: replyStats(msgs, new Date()).slowestReplyMin,
-        sellerTalk: regua?.talk ?? null,
-        sellerTalkWhy: regua?.why ?? null,
-        // o vendedor agiu: a mensagem pronta de antes já não vale (a vez agora é do cliente)
-        suggestedReply: null,
-        tip: null,
-        ...(grosseria
-          ? { sellerTone: 'rude', sellerNote: `Você escreveu "${grosseria}": soa grosseiro e afasta o cliente. Retome com calma e uma pergunta simples.` }
-          // a grosseria que só a regra tinha visto saiu das falas recentes: o tom volta a ser avaliado
-          : atual.sellerTone === 'rude' ? { sellerTone: null, sellerNote: null } : {}),
-      },
-    });
+    const antes = details(atual.details);
+    const depois: SalesSignalDetails = {
+      ...antes,
+      slowestReplyMin: replyStats(msgs, new Date()).slowestReplyMin,
+      sellerTalk: regua?.talk ?? null,
+      sellerTalkWhy: regua?.why ?? null,
+      // o vendedor agiu: a mensagem pronta de antes já não vale (a vez agora é do cliente)
+      suggestedReply: null,
+      tip: null,
+      ...(grosseria
+        ? { sellerTone: 'rude', sellerNote: `Você escreveu "${grosseria}": soa grosseiro e afasta o cliente. Retome com calma e uma pergunta simples.` }
+        // a grosseria que só a regra tinha visto saiu das falas recentes: o tom volta a ser avaliado
+        : antes.sellerTone === 'rude' ? { sellerTone: null, sellerNote: null } : {}),
+    };
+    await this.prisma.conversationSalesSignal.update({ where: { conversationId }, data: { details: depois } });
   }
 
   /** Análise terminou (gravou, não mudou nada ou falhou): a tela busca de novo e tira o "Analisando…". */
@@ -174,10 +174,12 @@ export class SalesAiService {
       // vendedor ainda não falou: não há o que avaliar (a IA às vezes inventa nota mesmo assim)
       ...(recentes ? (momentSeller(s, lidas) as Pick<typeof s, 'sellerTone' | 'sellerNote'>) : { sellerTone: null, sellerNote: null }),
     };
+    const { intent, temperature, stage, ...resto } = s;
+    const dados = { intent, temperature, stage, details: { ...resto, ...medidas } satisfies SalesSignalDetails, lastMessageId: ultima.id };
     await this.prisma.conversationSalesSignal.upsert({
       where: { conversationId },
-      create: { conversationId, tenantId: conv.tenantId, ...s, ...medidas, lastMessageId: ultima.id },
-      update: { ...s, ...medidas, lastMessageId: ultima.id },
+      create: { conversationId, tenantId: conv.tenantId, ...dados },
+      update: dados,
     });
   }
 
@@ -202,7 +204,7 @@ export class SalesAiService {
     if (!transcript) throw new BadRequestException('A conversa ainda não tem mensagens para a IA ler.');
     const agora = new Date();
     const contexto = salesContext({ awaitingSince: conv.awaitingSince, now: agora, stats: replyStats(msgs, agora), budgets: conv.budgets.map((b) => ({ status: b.status, totalValue: Number(b.totalValue), createdAt: b.createdAt })) });
-    const sig = conv.salesSignal;
+    const sig = conv.salesSignal ? view(conv.salesSignal) : null;
     const leitura = sig ? `\nLeitura atual do cliente: ${sig.temperature}, ${sig.intent}${sig.stage ? `, etapa ${sig.stage}` : ''}${sig.objection ? `, objeção ${sig.objection}` : ''}${sig.profile ? `, perfil ${sig.profile}` : ''}.` : '';
     const out = await this.ai.run({
       tenantId: u.tenantId,
@@ -438,22 +440,44 @@ export class SalesAiService {
 
 type SignalRow = Prisma.ConversationSalesSignalGetPayload<object>;
 
+/**
+ * O que fica em `conversation_sales_signals.details` (JSON). Tudo opcional: análise gravada antes de
+ * um campo existir simplesmente não o tem. Campo novo entra aqui e no `view`, sem migration.
+ */
+export type SalesSignalDetails = {
+  reason?: string;
+  tip?: string | null;
+  objection?: string | null;
+  profile?: string | null;
+  sellerTone?: string | null;
+  sellerTalk?: string | null;
+  sellerTalkWhy?: string | null;
+  sellerNote?: string | null;
+  suggestedReply?: string | null;
+  slowestReplyMin?: number | null;
+};
+
+function details(v: Prisma.JsonValue): SalesSignalDetails {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as SalesSignalDetails) : {};
+}
+
 function view(r: SignalRow): SalesSignal {
+  const d = details(r.details);
   return {
     conversationId: r.conversationId,
     intent: r.intent as SalesSignal['intent'],
     temperature: r.temperature as SalesSignal['temperature'],
-    objection: r.objection as SalesSignal['objection'],
-    profile: r.profile as SalesSignal['profile'],
-    reason: r.reason,
-    tip: r.tip,
+    objection: (d.objection ?? null) as SalesSignal['objection'],
+    profile: (d.profile ?? null) as SalesSignal['profile'],
+    reason: d.reason ?? '',
+    tip: d.tip ?? null,
     stage: r.stage as SalesSignal['stage'],
-    sellerTone: r.sellerTone as SalesSignal['sellerTone'],
-    sellerTalk: r.sellerTalk as SalesSignal['sellerTalk'],
-    sellerNote: r.sellerNote,
-    sellerTalkWhy: r.sellerTalkWhy,
-    suggestedReply: r.suggestedReply,
-    slowestReplyMin: r.slowestReplyMin,
+    sellerTone: (d.sellerTone ?? null) as SalesSignal['sellerTone'],
+    sellerTalk: (d.sellerTalk ?? null) as SalesSignal['sellerTalk'],
+    sellerNote: d.sellerNote ?? null,
+    sellerTalkWhy: d.sellerTalkWhy ?? null,
+    suggestedReply: d.suggestedReply ?? null,
+    slowestReplyMin: d.slowestReplyMin ?? null,
     updatedAt: r.updatedAt.toISOString(),
   };
 }
