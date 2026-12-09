@@ -184,12 +184,34 @@ export class ConversationCommandsService {
   }
 
   async read(u: AuthUser, id: string) {
+    const antes = await this.prisma.conversation.findFirst({ where: { id, tenantId: u.tenantId }, select: { unreadCount: true } });
     const conv = await this.queries.markRead(u.tenantId, id);
+    // abrir a conversa = ler, como no WhatsApp Web: as não lidas viram lidas no WhatsApp também
+    // (docs/04-providers-whatsapp.md#leitura). Em segundo plano — não segura a abertura
+    if (antes?.unreadCount) void this.markReadOnWhatsApp(conv, antes.unreadCount).catch(() => undefined);
     // abrir a conversa = estar olhando: assina o "digitando…" do contato, sem esperar o provider
     void this.prisma.contact.findUnique({ where: { id: conv.contactId }, select: { phone: true } })
       .then((c) => c && this.numbers.subscribePresence(conv.numberId, c.phone))
       .catch(() => undefined);
     return conv;
+  }
+
+  /** Só Evolution (a Meta não tem celular com contador) e só 1:1: recibo de grupo pede o participante. */
+  private async markReadOnWhatsApp(conv: { id: string; numberId: string; contactId: string }, unread: number) {
+    const [contact, number] = await Promise.all([
+      this.prisma.contact.findUnique({ where: { id: conv.contactId }, select: { phone: true, isGroup: true } }),
+      this.prisma.whatsAppNumber.findUnique({ where: { id: conv.numberId }, select: { provider: true, status: true } }),
+    ]);
+    if (!contact || contact.isGroup || number?.provider !== 'evolution' || number.status !== 'connected') return;
+    // as recebidas por ESTE número (id de outro número não existe para ele — docs/troca-de-numero.md)
+    const msgs = await this.prisma.message.findMany({
+      where: { conversationId: conv.id, direction: 'in', externalId: { not: null }, OR: [{ numberId: conv.numberId }, { numberId: null }] },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(unread, 50),
+      select: { externalId: true },
+    });
+    const ids = msgs.map((m) => m.externalId!).reverse();
+    await this.numbers.markRead(conv.numberId, contact.phone, ids);
   }
 
 }

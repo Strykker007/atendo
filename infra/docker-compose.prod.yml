@@ -223,7 +223,7 @@ services:
     logging: *logging
     build: ./evolution
     profiles: ["evolution-canary"]
-    image: ${EVOLUTION_CANARY_IMAGE:-atendo/evolution-api:v2.3.7-atendo.6}
+    image: ${EVOLUTION_CANARY_IMAGE:-atendo/evolution-api:v2.3.7-atendo.7}
     restart: unless-stopped
     cpu_shares: 512
     depends_on:

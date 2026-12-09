@@ -230,8 +230,11 @@ export interface WhatsAppProvider {
   fetchHistory?(ctx: NumberContext, query: HistoryQuery): Promise<HistoryPage>;
   /** mensagens de todos os chats numa janela de horário (docs/historico-de-mensagens.md#recuperação) */
   fetchRecent?(ctx: NumberContext, query: RecentQuery): Promise<RecentPage>;
-  /** `phone`: telefone do contato, para o provider que precisa do chat além do id */
-  markRead(ctx: NumberContext, externalMessageId: string, phone?: string): Promise<void>;
+  /**
+   * `phone`: telefone do contato, para o provider que precisa do chat além do id. Lista = várias
+   * recebidas do MESMO chat (abrir a conversa com não lidas); a Meta só precisa da mais recente.
+   */
+  markRead(ctx: NumberContext, externalMessageId: string | string[], phone?: string): Promise<void>;
   /**
    * O telefone tem conta no WhatsApp? `null` = não deu para saber (não bloqueia). Opcional: a
    * Meta não oferece a consulta.

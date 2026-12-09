@@ -46,6 +46,20 @@ export class NumbersService {
   }
 
   /**
+   * Marca recebidas como lidas no WhatsApp (recibo azul para o contato; o celular do número deixa
+   * de mostrar como não lidas). Chamado ao abrir a conversa no painel. Nunca lança.
+   */
+  async markRead(numberId: string, phone: string, externalIds: string[]) {
+    if (!externalIds.length) return;
+    try {
+      const ctx = await this.context(numberId);
+      await this.registry.get(ctx.provider).markRead(ctx, externalIds, phone);
+    } catch {
+      // enfeite: não pode atrapalhar quem está atendendo
+    }
+  }
+
+  /**
    * "digitando…" do atendente, com começo e fim (docs/envio.md#humanização).
    *
    * A Evolution não segura o "digitando" aberto: `sendPresence` manda `composing`, espera o
