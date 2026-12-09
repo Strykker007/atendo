@@ -46,3 +46,4 @@ export * from './hooks/tickets';
 export * from './hooks/gasto-meta';
 export * from './hooks/parceiros';
 export * from './hooks/ia-agentes';
+export * from './hooks/vendas-ia';

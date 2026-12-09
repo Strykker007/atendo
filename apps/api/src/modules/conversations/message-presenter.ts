@@ -65,7 +65,7 @@ export class MessagePresenter {
       // Apagada: o original continua no banco (auditoria) e NÃO sai daqui — nem por socket,
       // que vai para a sala do tenant inteiro. Quem tem `conversations.view_deleted` lê por
       // `deletedOriginal()`. Reação e citação também saem: as duas carregam pedaço do conteúdo.
-      return { ...rest, text: null, transcript: null, mediaUrl: null, mediaMime: null, mediaName: null, content: null, reactions: null, error: null, quotedId: null, quotedMessageId: null, quotedPreview: null, quotedMediaUrl: null, quotedMediaMime: null, quotedMessage: null, quoted: null, sentFrom };
+      return { ...rest, text: null, transcript: null, transcriptWords: null, mediaUrl: null, mediaMime: null, mediaName: null, content: null, reactions: null, error: null, quotedId: null, quotedMessageId: null, quotedPreview: null, quotedMediaUrl: null, quotedMediaMime: null, quotedMessage: null, quoted: null, sentFrom };
     }
     const mediaUrl = m.mediaUrl && !m.mediaUrl.startsWith('http') ? this.storage.signedUrl(m.mediaUrl) : m.mediaUrl;
     return { ...rest, mediaUrl, quoted: this.quotedRef(m), sentFrom };

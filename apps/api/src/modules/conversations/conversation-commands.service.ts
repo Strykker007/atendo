@@ -85,6 +85,13 @@ export class ConversationCommandsService {
 
 
   async send(u: AuthUser, id: string, dto: SendDto) {
+    const r = await this.enviar(u, id, dto);
+    // resposta de uma pessoa: a IA de vendas reavalia (nunca atrasa nem derruba o envio)
+    await this.hooks.outbound(u.tenantId, id);
+    return r;
+  }
+
+  private async enviar(u: AuthUser, id: string, dto: SendDto) {
     // mediaKey só pode apontar para o storage do próprio tenant
     if (dto.mediaKey && !dto.mediaKey.startsWith(`media/${u.tenantId}/`)) throw new BadRequestException('mediaKey inválida');
     if (dto.template) {
@@ -146,6 +153,8 @@ export class ConversationCommandsService {
     // escolher na hora é o mesmo que não existir.
     // O padrão do desfecho (Comprou/Não comprou) ganha do geral. `null` explícito
     // é "Nenhum" escolhido no modal — não cai no padrão.
+    // "comprou" dito por uma pessoa: a IA de vendas confere se houve compra (docs/ia-vendas.md); só enfileira
+    if (dto.status === 'closed' && dto.outcome === 'won' && !interno && !isento) await this.hooks.won(u.tenantId, id);
     if (dto.status === 'closed') {
       let fluxo = dto.flowId;
       // interno não tem resultado nem pesquisa padrão: só dispara o fluxo escolhido explicitamente

@@ -277,6 +277,13 @@ export class ConversationsGateway implements OnGatewayInit, OnGatewayConnection,
   emitScheduledMessages(tenantId: string, conversationId: string) {
     this.room(tenantId).emit('scheduled_messages', { conversationId });
   }
+  /**
+   * IA de vendas (docs/ia-vendas.md): análise da conversa na fila (`pending`) ou pronta. Só o id vai
+   * para a empresa toda; o conteúdo cada tela busca na API, que filtra quem pode ver.
+   */
+  emitSalesSignal(tenantId: string, conversationId: string, pending = false) {
+    this.room(tenantId).emit('sales_signal', { conversationId, pending });
+  }
   /** Orçamentos da conversa mudaram (comprovante chegou pela página pública, pago): o painel recarrega. */
   emitBudgets(tenantId: string, conversationId: string, paid?: { total: number; contactName: string }) {
     this.room(tenantId).emit('budgets', { conversationId, ...(paid && { paid }) });

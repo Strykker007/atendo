@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import type { AiTaskKind } from '@prisma/client';
+import { Prisma, type AiTaskKind } from '@prisma/client';
 import { PLAN_FEATURE_LABEL, type PlanFeature, type RewriteTone } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { StorageService } from '../../common/storage/storage.service';
@@ -10,13 +10,13 @@ import { AiUsageService } from './ai-usage.service';
 import { AiOwnKeyService, type OwnKey } from './ai-own-key';
 import { AiCreditsService } from './ai-credits';
 import { AiBusyError } from './ai-busy';
-import { decideCanUseAi, decideWithCredit, platformBudgetStatus } from './ai-quota';
+import { decideCanUseAi, decideSalesAnalysis, decideWithCredit, platformBudgetStatus } from './ai-quota';
 import { HISTORY_LIMIT, answerSystemPrompt, classifySystemPrompt, rewriteSystemPrompt, suggestSystemPrompt, summarySystemPrompt, toMessages, toTranscript, transcriptMessage } from './prompts';
 import type { AiMessage, AiProvider } from './ai.types';
-import { TRANSCRIBE_MAX_BYTES, transcribeAudio, transcribeCostUsd, transcribeOn } from './providers/transcribe';
+import { TRANSCRIBE_MAX_BYTES, transcribeAudio, transcribeCostUsd, transcribeOn, type TranscriptWords } from './providers/transcribe';
 import { env } from '../../config/env';
 
-interface RunInput {
+export interface RunInput {
   tenantId: string;
   kind: AiTaskKind;
   system: string;
@@ -58,7 +58,7 @@ export class AiService {
    * Chamada ao modelo com quota, teto de gasto e ledger. **Todo** uso de IA passa por aqui —
    * é o equivalente ao `UsageService.record` das mensagens.
    */
-  async run(input: RunInput): Promise<string> {
+  async run(input: RunInput, opts: { background?: boolean } = {}): Promise<string> {
     if (!input.messages.length) throw new BadRequestException('Não há mensagens suficientes para a IA trabalhar.');
 
     const plan = await this.usage.limits(input.tenantId);
@@ -80,7 +80,33 @@ export class AiService {
         return this.platform(input, plan);
       }
     }
-    return this.platform(input, plan);
+    return opts.background ? this.platformBackground(input, plan) : this.platform(input, plan);
+  }
+
+  /**
+   * IA de segundo plano (IA de vendas, docs/ia-vendas.md): roda sozinha a cada mensagem, então não
+   * gasta as interações do plano nem o saldo de IA — o recurso é cobrado à parte. Continua presa ao
+   * orçamento da plataforma e ao teto de custo do mês do cliente (`aiMonthlyCostCap`).
+   */
+  private async platformBackground(input: RunInput, plan: Awaited<ReturnType<UsageService['limits']>>) {
+    if (!plan) throw new ForbiddenException('Sem assinatura ativa');
+    if (plan.status === 'suspended' || plan.status === 'canceled') throw new ForbiddenException('Assinatura suspensa');
+    const [used, platformSpent] = await Promise.all([this.aiUsage.current(input.tenantId), this.aiUsage.platformCost()]);
+    if (platformBudgetStatus(platformSpent, env.AI_PLATFORM_BUDGET_BRL).blocked) throw new ServiceUnavailableException('IA temporariamente indisponível.');
+    // análise da IA de vendas: incluídas no plano → saldo de IA → pausa (docs/ia-vendas.md#cota-e-saldo)
+    let creditMarkupPct: number | undefined;
+    if (input.kind === 'sales_signal') {
+      const usadas = await this.aiUsage.salesAnalyses(input.tenantId);
+      const base = decideSalesAnalysis(plan, usadas, 0);
+      const d = base.ok ? base : decideSalesAnalysis(plan, usadas, (await this.credits.wallet(input.tenantId)).balanceBrl);
+      if (!d.ok) throw new ForbiddenException(d.reason);
+      // pago com saldo: o cliente comprou, passa por cima do teto de gasto (como no copiloto)
+      if (d.credit) creditMarkupPct = await this.credits.markupPct();
+    }
+    const cap = plan.limits.aiMonthlyCostCap ?? 0;
+    if (creditMarkupPct === undefined && cap > 0 && used.costBrl >= cap) throw new ForbiddenException('Teto de gasto com IA do mês atingido.');
+    const provider = this.registry.get();
+    return this.call(input, provider, env.AI_SALES_MODEL || env.AI_MODEL || provider.defaultModel, { creditMarkupPct });
   }
 
   /** IA da plataforma: incluído no plano → saldo de IA → excedente → bloqueia. */
@@ -112,14 +138,14 @@ export class AiService {
    * plataforma (`AI_TRANSCRIBE_*`), contando na quota de IA do plano como uma interação. O texto
    * fica na mensagem: pedir de novo (ou outro atendente abrir) não cobra outra vez.
    */
-  async transcribe(tenantId: string, conversationId: string, messageId: string, userId: string): Promise<{ transcript: string; cached: boolean }> {
+  async transcribe(tenantId: string, conversationId: string, messageId: string, userId: string): Promise<{ transcript: string; transcriptWords: TranscriptWords | null; cached: boolean }> {
     const m = await this.prisma.message.findFirst({
       where: { id: messageId, conversationId, deletedAt: null, conversation: { tenantId } },
-      select: { type: true, mediaUrl: true, mediaMime: true, transcript: true },
+      select: { type: true, mediaUrl: true, mediaMime: true, transcript: true, transcriptWords: true },
     });
     if (!m) throw new NotFoundException('Mensagem não encontrada.');
     if (m.type !== 'audio') throw new BadRequestException('Só dá para transcrever áudio.');
-    if (m.transcript !== null) return { transcript: m.transcript, cached: true };
+    if (m.transcript !== null) return { transcript: m.transcript, transcriptWords: (m.transcriptWords as TranscriptWords | null) ?? null, cached: true };
     if (!transcribeOn()) throw new ServiceUnavailableException('Transcrição não configurada neste ambiente.');
     if (!m.mediaUrl?.startsWith(`media/${tenantId}/`)) throw new BadRequestException('O áudio ainda está sendo baixado. Tente de novo em instantes.');
 
@@ -134,8 +160,8 @@ export class AiService {
     try {
       const out = await transcribeAudio(obj.data, m.mediaMime || obj.mimeType);
       await this.aiUsage.record({ ...base, model: out.model, latencyMs: Date.now() - started, costUsd: transcribeCostUsd(out.seconds), creditMarkupPct });
-      await this.prisma.message.updateMany({ where: { id: messageId, transcript: null }, data: { transcript: out.text } });
-      return { transcript: out.text, cached: false };
+      await this.prisma.message.updateMany({ where: { id: messageId, transcript: null }, data: { transcript: out.text, transcriptWords: out.words ?? Prisma.DbNull } });
+      return { transcript: out.text, transcriptWords: out.words, cached: false };
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       await this.aiUsage.record({ ...base, latencyMs: Date.now() - started, error: reason.slice(0, 300) }).catch(() => undefined);

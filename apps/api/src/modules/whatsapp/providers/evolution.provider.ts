@@ -125,6 +125,7 @@ export class EvolutionProvider implements WhatsAppProvider {
   }
 
   async getStatus(ctx: NumberContext) {
+    if (demoSandbox(this.instance(ctx))) return this.mapConnection('open');
     const r = await this.api<any>(`/instance/connectionState/${this.instance(ctx)}`, undefined, this.shard(ctx)).catch(() => null);
     return this.mapConnection(r?.instance?.state);
   }
@@ -142,6 +143,8 @@ export class EvolutionProvider implements WhatsAppProvider {
   }
 
   async send(ctx: NumberContext, m: OutboundMessage, media?: MediaPayload): Promise<SendResult> {
+    // conta de demonstração fora de produção: finge o envio, nada vai à Evolution (docs/ia-vendas.md#simular-uma-venda)
+    if (demoSandbox(this.instance(ctx))) return { externalId: `SIMOUT${crypto.randomUUID().replace(/-/g, '').slice(0, 20).toUpperCase()}`, status: MessageStatus.SENT, billingCategory: BillingCategory.UNOFFICIAL };
     try {
       return await this.sendOnce(ctx, m, media);
     } catch (err) {
@@ -882,6 +885,15 @@ export function evolutionShard(
   if (config.baseUrl) return { baseUrl: config.baseUrl, apiKey: config.apiKey };
   if (canary.EVOLUTION_CANARY_URL && canary.EVOLUTION_CANARY_INSTANCES.includes(instanceName)) return { baseUrl: canary.EVOLUTION_CANARY_URL };
   return undefined;
+}
+
+/**
+ * Instâncias da conta de demonstração (`scripts/demo-loja.ts`) fora de produção: não existem na
+ * Evolution — envio e status são simulados para dar para atender pelo painel local
+ * (`scripts/cliente-simulado.ts`). Em produção (NODE_ENV=production) nunca vale.
+ */
+export function demoSandbox(instanceName: string, nodeEnv: string = env.NODE_ENV): boolean {
+  return nodeEnv !== 'production' && instanceName.startsWith('demo-loja-');
 }
 
 /**

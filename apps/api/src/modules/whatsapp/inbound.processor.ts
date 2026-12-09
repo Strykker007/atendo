@@ -21,6 +21,7 @@ import { precisaDoLid } from './providers/evolution-edit-crypto';
 import { InboundHistoryService } from '../conversations/inbound-history.service';
 import { InboundEventsService } from '../conversations/inbound-events.service';
 import { InboundContactsService } from '../conversations/inbound-contacts.service';
+import { ConversationHooks } from '../conversations/conversation-hooks';
 
 @Processor(QUEUE_INBOUND, { concurrency: 10 })
 export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
@@ -35,6 +36,7 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
     private readonly prisma: PrismaService,
     private readonly surveys: SurveyRunnerService,
     private readonly connectionEvents: ConnectionEventsService,
+    private readonly hooks: ConversationHooks,
   ) {
     super(QUEUE_INBOUND);
   }
@@ -85,6 +87,8 @@ export class InboundProcessor extends TrackedWorkerHost<InboundJob> {
       // `quiet`: "ok"/"obrigada" logo depois de encerrar — fica no histórico, sem automação
       // contato isento: nada de gatilho, boas-vindas, horário ou agenda — só o fluxo que um
       // atendente iniciou nesta conversa recebe a resposta (senão ele fica esperando para sempre)
+      // IA de vendas (docs/ia-vendas.md): reclassifica o cliente depois da rajada (só enfileira; grupo e encerrada ficam de fora no job)
+      if (result && !result.fromMe && !result.survey) await this.hooks.inbound(number.tenantId, result.conversation.id);
       if (result && !result.fromMe && result.exemptRunOnly) await this.flows.onExemptInbound(result.conversation, result.message).catch((err) => this.log.error(`fluxo (isento): ${err instanceof Error ? err.message : err}`));
       if (result && !result.fromMe && !result.quiet) {
         // "sair"/"parar": descadastra de TODO envio automático (campanha, fluxo, boas-vindas,

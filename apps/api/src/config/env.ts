@@ -129,6 +129,12 @@ const schema = z.object({
   AI_BASE_URL: z.string().optional().default(''),
   /** vazio = modelo padrão do adapter (o mais barato) */
   AI_MODEL: z.string().optional().default(''),
+  /**
+   * Modelo da análise automática da IA de vendas (docs/ia-vendas.md#custo-por-análise), do mesmo
+   * fornecedor de AI_PROVIDER. Vazio = AI_MODEL. Roda a cada rajada de mensagens: um modelo mais barato
+   * aqui rende mais análises pela mesma cota; o "Perguntar à IA" segue no AI_MODEL.
+   */
+  AI_SALES_MODEL: z.string().optional().default(''),
   AI_MAX_TOKENS: z.coerce.number().min(32).max(4000).default(400),
   /** o contato está esperando no WhatsApp: melhor falhar rápido e cair no humano */
   AI_TIMEOUT_MS: z.coerce.number().min(1000).max(60_000).default(20_000),

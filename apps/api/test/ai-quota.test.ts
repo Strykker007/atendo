@@ -23,8 +23,8 @@ describe('decideCanUseAi', () => {
     expect(decideCanUseAi(plano(), uso(499))).toEqual({ ok: true });
   });
 
-  it('estourou o incluído com excedente configurado: usa e cobra', () => {
-    expect(decideCanUseAi(plano(), uso(500))).toEqual({ ok: true, overage: true });
+  it('estourou o incluído: bloqueia mesmo com preço de excedente (excedente de IA nunca foi faturado; só saldo)', () => {
+    expect(decideCanUseAi(plano(), uso(500)).ok).toBe(false);
   });
 
   it('estourou sem preço de excedente: bloqueia', () => {

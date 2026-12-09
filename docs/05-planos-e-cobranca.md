@@ -46,7 +46,7 @@ Seed cria três: Starter (fixo, `hardLimit: true`), Pro e Business (híbridos co
 
 Incluído ilimitado (`null`) nunca bloqueia nem gera excedente (`quota.ts`, `reconcile`) e não dispara alerta de 80%/100%. Na tela de Planos, conversas/mês, mensagens/mês e templates/mês têm o mesmo marcador "Ilimitado" dos limites de quantidade; templates ilimitados mostram aviso de custo.
 
-IA não tem um `aiEnabled` à parte: liga/desliga pelas funcionalidades `ai_copilot` (sugestão, reescrita, resumo) e `ai_flows` (IA no robô), como qualquer recurso cobrado à parte.
+IA não tem um `aiEnabled` à parte: liga/desliga pelas funcionalidades `ai_copilot` (sugestão, reescrita, resumo), `ai_transcribe` (transcrição de áudio) e `ai_flows` (IA no robô), como qualquer recurso cobrado à parte.
 
 ### Modalidade de cobrança e planos gratuitos
 
@@ -143,7 +143,7 @@ Um cliente fica no plano base (ex.: *Starter I*) com **valor, limites e vigênci
 | Campo | Regra |
 |---|---|
 | Mensalidade | Opcional (vazio = preço do plano). Por unidade no grupo consolidado (× `units`); em plano anual é o equivalente mensal (cobra × 12). Plano gratuito e assinatura viva no Stripe não aceitam (400) — no Stripe o valor é o `price` do catálogo. |
-| Limites | Só os marcados sobrescrevem: `maxNumbers`, `maxAgents`, `maxFlows`, `maxQuickReplies`, `maxCompanies`, `includedMessagesMonth`, `includedConversationsMonth`, `includedTemplatesMonth`, `includedAiInteractionsMonth` (`null` = ilimitado; IA não tem ilimitado). `features` substitui a lista inteira do plano. Excedente, `hardLimit` e carência não são personalizáveis — isso é outro plano. |
+| Limites | Só os marcados sobrescrevem: `maxNumbers`, `maxAgents`, `maxFlows`, `maxQuickReplies`, `maxCompanies`, `includedMessagesMonth`, `includedConversationsMonth`, `includedTemplatesMonth`, `includedAiInteractionsMonth`, `includedSalesAnalysesMonth` (`null` = ilimitado; IA não tem ilimitado). `features` substitui a lista inteira do plano. Excedente, `hardLimit` e carência não são personalizáveis — isso é outro plano. |
 | Vigência | `expiresAt` opcional (último dia, inclusive, horário de Brasília). Sem data = vale enquanto o cliente estiver no plano. |
 
 **Vale só no plano em que foi feita** (`plan_overrides.planId`): trocar de plano desliga (o negociado era para aquele plano), voltar a ele religa se ainda estiver na vigência.
@@ -162,7 +162,7 @@ Atalho de desconto: no diálogo, digitar **"% off"** preenche a mensalidade com 
 ### Empresa de dono do sistema
 
 Empresa com dono do sistema marcado e ativo ignora o plano: todos os recursos, sem limites nem
-quota, só com o teto de custo de IA (`ownerLimits`, [donos-do-sistema.md › Acesso amplo](donos-do-sistema.md#acesso-amplo)).
+quota de envio. **IA segue o plano** (incluído + teto; passou, saldo de IA) (`ownerLimits`, [donos-do-sistema.md › Acesso amplo](donos-do-sistema.md#acesso-amplo)).
 A assinatura e o ledger seguem normais.
 
 ### Promoções
@@ -505,10 +505,9 @@ mensagens: sem medir, não dá para saber se dá lucro.
 
 O cliente compra **interações de IA**, não token — uma interação é uma chamada ao modelo
 (sugestão, reescrita, resumo ou resposta do robô). Em `PlanLimits`:
-`includedAiInteractionsMonth`, `overagePricePerAiInteraction` e `aiMonthlyCostCap`.
+`includedAiInteractionsMonth`, `aiMonthlyCostCap` e `includedSalesAnalysesMonth` (análises da [IA de vendas](ia-vendas.md#cota-e-saldo)). Passou do incluído: sai do **saldo de IA pré-pago**; sem saldo, para. `overagePricePerAiInteraction` é ignorado desde 09/12/2026: o excedente de IA nunca entrava na fatura ([15-ia.md](15-ia.md)).
 
-O `aiMonthlyCostCap` é um **teto de custo real em BRL** e corta o uso mesmo de quem está
-pagando excedente. Mensagem tem custo previsível por unidade; IA não — um fluxo mal montado
+O `aiMonthlyCostCap` é um **teto de custo real em BRL** do incluído no plano (o saldo pago passa por cima). Mensagem tem custo previsível por unidade; IA não — um fluxo mal montado
 pode chamar o modelo em loop. A quota protege o cliente de fatura surpresa; o teto protege você.
 
 Detalhes, tabela de preços por modelo e como calibrar o preço: [15](15-ia.md).

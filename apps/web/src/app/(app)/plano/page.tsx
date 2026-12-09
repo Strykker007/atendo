@@ -313,11 +313,12 @@ function PlanoInner() {
 }
 
 /** Consumo de IA. Só aparece quando o plano tem alguma funcionalidade de IA. */
-function AiMeter({ limits }: { limits: { includedAiInteractionsMonth?: number; overagePricePerAiInteraction?: number | null; aiMonthlyCostCap?: number; features?: string[] } }) {
+function AiMeter({ limits }: { limits: { includedAiInteractionsMonth?: number; aiMonthlyCostCap?: number; features?: string[] } }) {
   const copilot = useHasFeature('ai_copilot');
   const flows = useHasFeature('ai_flows');
+  const transcribe = useHasFeature('ai_transcribe');
   const ai = useAiUsage();
-  if (!copilot.has && !flows.has) return null;
+  if (!copilot.has && !flows.has && !transcribe.has) return null;
   const included = limits.includedAiInteractionsMonth ?? 0;
   const cap = limits.aiMonthlyCostCap ?? 0;
   const custo = ai.data?.costBrl ?? 0;
@@ -327,9 +328,8 @@ function AiMeter({ limits }: { limits: { includedAiInteractionsMonth?: number; o
       label="Interações de IA"
       used={ai.data?.interactions ?? 0}
       max={included}
-      hard={limits.overagePricePerAiInteraction == null}
-      overage={limits.overagePricePerAiInteraction}
-      hint={`Sugestão, reescrita, resumo e resposta da IA nos fluxos${cap ? ` · teto de gasto ${brl(cap)}/mês (${brl(custo)} usados)` : ''}${ai.data?.ownKeyInteractions ? ` · ${ai.data.ownKeyInteractions} pela sua chave própria (fora do limite)` : ''}`}
+      hard
+      hint={`Sugestão, reescrita, resumo, transcrição de áudio e resposta da IA nos fluxos; passou, usa o saldo de IA${cap ? ` · teto de gasto ${brl(cap)}/mês (${brl(custo)} usados)` : ''}${ai.data?.ownKeyInteractions ? ` · ${ai.data.ownKeyInteractions} pela sua chave própria (fora do limite)` : ''}`}
     />
   );
 }

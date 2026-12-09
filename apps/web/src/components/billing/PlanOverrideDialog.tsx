@@ -16,7 +16,7 @@ const diaSP = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZ
 function valorDoPlano(limits: PlanLimits, k: OverridableLimit): string {
   const v = limits[k];
   if (k === 'includedConversationsMonth' && v === undefined) return '0';
-  if (k === 'includedAiInteractionsMonth') return String(v ?? 0);
+  if (k === 'includedAiInteractionsMonth' || k === 'includedSalesAnalysesMonth') return String(v ?? 0);
   return v == null ? 'Ilimitado' : Number(v).toLocaleString('pt-BR');
 }
 
@@ -166,7 +166,7 @@ export function PlanOverrideDialog({ tenantId, tenantName, onClose }: { tenantId
                 const on = k in lim;
                 const v = lim[k];
                 const ilimitado = on && v === null;
-                const semIlimitado = k === 'includedAiInteractionsMonth';
+                const semIlimitado = k === 'includedAiInteractionsMonth' || k === 'includedSalesAnalysesMonth';
                 return (
                   <div key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[13px]">
                     <label className="flex items-center gap-2 min-w-[14rem] flex-1">

@@ -13,6 +13,7 @@ import { Avatar } from './Avatar';
 import { LastPreview } from './LastPreview';
 import { TagPicker } from './TagPicker';
 import { LastCloseInline } from './LastClose';
+import { SeloVenda } from './SalesSignal';
 import { OriginBadge, ORIGIN_META } from './OriginBadge';
 import { ChannelBadge, channelColor } from './ChannelBadge';
 import type { ConversationOrigin } from '@/lib/hooks';
@@ -555,6 +556,7 @@ function ConversationRow({ c, active, onClick, agora, selecionando, marcado, enc
             </span>
           )}
           <SeloNota conversationId={c.id} />
+          <SeloVenda conversationId={c.id} />
           {c.unreadCount > 0 && <span className="tnum text-[10px] font-bold bg-accent text-white rounded-full px-1.5 py-0.5 min-w-[20px] text-center shrink-0">{c.unreadCount}</span>}
         </div>
         {/* linha única, de altura fixa e sempre presente (mesmo vazia): nada quebra para baixo e

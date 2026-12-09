@@ -64,9 +64,15 @@ export interface PlanLimits {
    * excedente — diferente de mensagem, a IA pode entrar em loop e queimar dinheiro em minutos.
    */
   aiMonthlyCostCap?: number;
+  /**
+   * IA de vendas (docs/ia-vendas.md#cota-e-saldo): análises automáticas incluídas no mês. Passou,
+   * cada análise sai do saldo de IA comprado (custo real × margem); sem saldo, a análise automática
+   * pausa até virar o mês. Ausente = 0 (só com saldo). Não tem "ilimitado".
+   */
+  includedSalesAnalysesMonth?: number;
 }
 
-export const PlanFeature = { FLOWS: 'flows', SCHEDULING: 'scheduling', AI_FLOWS: 'ai_flows', AI_COPILOT: 'ai_copilot', CAMPAIGNS: 'campaigns', PROACTIVE_MESSAGING: 'proactive_messaging', CONSULTANT_RANKING: 'consultant_ranking', SATISFACTION_SURVEYS: 'satisfaction_surveys', PIX_PAYMENTS: 'pix_payments', GROUPS_INBOX: 'groups_inbox', DAILY_REPORT: 'daily_report', TICKETS: 'tickets', AI_OWN_KEY: 'ai_own_key' } as const;
+export const PlanFeature = { FLOWS: 'flows', SCHEDULING: 'scheduling', AI_FLOWS: 'ai_flows', AI_COPILOT: 'ai_copilot', CAMPAIGNS: 'campaigns', PROACTIVE_MESSAGING: 'proactive_messaging', CONSULTANT_RANKING: 'consultant_ranking', SATISFACTION_SURVEYS: 'satisfaction_surveys', PIX_PAYMENTS: 'pix_payments', GROUPS_INBOX: 'groups_inbox', DAILY_REPORT: 'daily_report', TICKETS: 'tickets', AI_OWN_KEY: 'ai_own_key', SALES_AI: 'sales_ai', AI_TRANSCRIBE: 'ai_transcribe' } as const;
 export type PlanFeature = (typeof PlanFeature)[keyof typeof PlanFeature];
 /** Lista fechada, para validar o que vem do formulário de planos. */
 export const PLAN_FEATURES = Object.values(PlanFeature);
@@ -93,6 +99,10 @@ export const PLAN_FEATURE_LABEL: Record<PlanFeature, string> = {
   tickets: 'Tickets internos',
   /** a empresa usa a própria chave da OpenAI/Anthropic: uso fora da cota e do teto, pago direto ao fornecedor (docs/15-ia.md#chave-própria-do-cliente) */
   ai_own_key: 'Chave de IA própria',
+  /** classifica o cliente a cada mensagem, dica ao vendedor e confere o "comprou" no encerramento (docs/ia-vendas.md) */
+  sales_ai: 'IA de vendas',
+  /** botão "Transcrever" nos áudios do chat, sob demanda; conta como interação de IA (docs/transcricao-de-audio.md) */
+  ai_transcribe: 'Transcrição de áudio',
 };
 
 /** Limites de quantidade checados na criação/ativação (ver `PlanLimitGuard` na API). */
@@ -113,7 +123,7 @@ export const USAGE_ALERT_THRESHOLDS = [0.8, 1.0] as const;
  */
 export const OVERRIDABLE_LIMITS = [
   'maxNumbers', 'maxAgents', 'maxFlows', 'maxQuickReplies', 'maxCompanies',
-  'includedMessagesMonth', 'includedConversationsMonth', 'includedTemplatesMonth', 'includedAiInteractionsMonth',
+  'includedMessagesMonth', 'includedConversationsMonth', 'includedTemplatesMonth', 'includedAiInteractionsMonth', 'includedSalesAnalysesMonth',
 ] as const;
 export type OverridableLimit = (typeof OVERRIDABLE_LIMITS)[number];
 export const OVERRIDABLE_LIMIT_LABEL: Record<OverridableLimit, string> = {
@@ -126,6 +136,7 @@ export const OVERRIDABLE_LIMIT_LABEL: Record<OverridableLimit, string> = {
   includedConversationsMonth: 'Conversas/mês',
   includedTemplatesMonth: 'Templates/mês',
   includedAiInteractionsMonth: 'Interações de IA/mês',
+  includedSalesAnalysesMonth: 'Análises da IA de vendas/mês',
 };
 /** Só as chaves presentes sobrescrevem o plano; `null` = ilimitado. `features` substitui a lista inteira. */
 export type PlanLimitsOverride = { [K in OverridableLimit]?: number | null } & { features?: PlanFeature[] };
@@ -138,7 +149,7 @@ export function mergeLimits(base: PlanLimits, override: PlanLimitsOverride | nul
     if (!(k in override)) continue;
     const v = override[k];
     // IA não tem "ilimitado" (o teto de custo é que protege); null vira 0 = sem IA
-    if (k === 'includedAiInteractionsMonth') out[k] = v ?? 0;
+    if (k === 'includedAiInteractionsMonth' || k === 'includedSalesAnalysesMonth') out[k] = v ?? 0;
     else (out as unknown as Record<string, number | null>)[k] = v ?? null;
   }
   if (override.features) out.features = [...override.features];

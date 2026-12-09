@@ -3,6 +3,8 @@
 > **Status:** plano, nada implementado (02/12/2026). Decisões em aberto no fim do doc.
 > Relacionados: [22 — Agente de IA](22-agente-ia.md) (seção Negociação), [Agente de IA com etapas](agente-ia.md),
 > [Orçamentos](orcamentos.md), [Metas](metas.md).
+> Em 07/12/2026 entrou a [IA de vendas](ia-vendas.md) (classificar o cliente, dica ao vendedor, conferir o
+> "comprou"): é a base das fases 0 e 1 deste plano — o perfil do cliente já vem de lá.
 
 ## O objetivo: multiplicar o vendedor
 

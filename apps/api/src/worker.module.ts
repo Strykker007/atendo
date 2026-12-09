@@ -7,6 +7,7 @@ import { MetaCostsModule } from './modules/billing/meta-costs.module';
 import { FlowsModule } from './modules/flows/flows.module';
 import { SchedulingModule } from './modules/scheduling/scheduling.module';
 import { AiModule } from './modules/ai/ai.module';
+import { SalesAiModule } from './modules/sales-ai/sales-ai.module';
 import { ConversationsModule } from './modules/conversations/conversations.module';
 import { ScheduledMessagesModule } from './modules/scheduled-messages/scheduled-messages.module';
 import { AutoReassignModule } from './modules/auto-reassign/auto-reassign.module';
@@ -29,6 +30,7 @@ import { env } from './config/env';
     ReviewsWorkerModule,
     AttendanceQueueModule,
     AiModule,
+    SalesAiModule,
   ],
 })
 export class WorkerModule {}

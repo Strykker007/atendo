@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { MessageSquare, Ticket, Zap, BarChart3, Settings, Users, PanelLeftClose, PanelLeftOpen, LogOut, Loader2, ChevronDown, ShieldCheck, Workflow, Building2, CalendarDays, Package, Columns3, Megaphone, Send, AlarmClock, BookUser, Tags, CalendarClock, KeyRound, Handshake, LayoutDashboard, Receipt, ClipboardCheck } from 'lucide-react';
+import { MessageSquare, Ticket, Zap, BarChart3, Settings, Users, PanelLeftClose, PanelLeftOpen, LogOut, Loader2, ChevronDown, ShieldCheck, Workflow, Building2, CalendarDays, Package, Columns3, Megaphone, Send, AlarmClock, BookUser, Tags, CalendarClock, KeyRound, Handshake, LayoutDashboard, Receipt, ClipboardCheck, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUI } from '@/lib/store';
 import { api, setAccessToken } from '@/lib/api';
@@ -75,6 +75,8 @@ const GROUPS: { id: string | null; label: string; items: NavItem[] }[] = [
   {
     id: 'gestao', label: 'Gestão', items: [
       { href: '/relatorios', label: 'Relatórios', icon: BarChart3, tabs: 'relatorios' },
+      // IA de vendas (docs/ia-vendas.md): conferência do "comprou" — quem acompanha a equipe
+      { href: '/vendas-ia', label: 'IA de vendas', icon: Sparkles, need: ['conversations.view_all'], feature: 'sales_ai' },
       { href: '/equipe', label: 'Equipe', icon: Users, need: ['team.manage'] },
       // tudo que é horário (plantões, escalas, horário de atendimento): o destino é a 1ª aba permitida
       { href: '/escalas', label: 'Escalas e plantões', icon: CalendarClock, need: ESCALAS_ABAS.map((a) => a.need) },

@@ -23,10 +23,11 @@ export function costOf(model: string, tokensIn: number, tokensOut: number, ownKe
 }
 
 /** gastam (custo e teto), mas não contam como interação do plano */
-const NOT_INTERACTION: AiTaskKind[] = ['knowledge'];
+// IA de vendas roda sozinha a cada mensagem: custo no ledger, mas fora das interações do plano (docs/ia-vendas.md)
+const NOT_INTERACTION: AiTaskKind[] = ['knowledge', 'sales_signal', 'sale_check'];
 
 export const aiPeriodOf = (d = new Date()) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-const key = (tenantId: string, period: string, metric: 'count' | 'cost') => `ai:${tenantId}:${period}:${metric}`;
+const key = (tenantId: string, period: string, metric: 'count' | 'cost' | 'sales') => `ai:${tenantId}:${period}:${metric}`;
 /** gasto somado de todos os tenants — o que de fato sai do crédito da conta do fornecedor */
 const platformKey = (period: string) => `ai:_platform:${period}:cost`;
 const alertKey = (period: string, level: number) => `ai:_platform:${period}:alert:${level}`;
@@ -77,6 +78,8 @@ export class AiUsageService {
     const multi = this.redis.multi();
     // embeddings de documento custam (entra no teto), mas não são uma interação com o contato
     if (!NOT_INTERACTION.includes(input.kind)) multi.incr(key(input.tenantId, period, 'count'));
+    // IA de vendas: análises do mês contra as incluídas no plano (docs/ia-vendas.md#cota-e-saldo)
+    if (input.kind === 'sales_signal') multi.incr(key(input.tenantId, period, 'sales'));
     // custo em centavos de centavo (inteiro) — INCRBYFLOAT perde precisão entre réplicas
     multi.incrby(key(input.tenantId, period, 'cost'), Math.round(costBrl * 10_000));
     multi.incrby(platformKey(period), Math.round(costBrl * 10_000));
@@ -117,6 +120,11 @@ export class AiUsageService {
     return { interactions: Number(count ?? 0), costBrl: Number(cost ?? 0) / 10_000 };
   }
 
+  /** Análises automáticas da IA de vendas no mês (sem erro, fora da chave própria). */
+  async salesAnalyses(tenantId: string, period = aiPeriodOf()) {
+    return Number((await this.redis.get(key(tenantId, period, 'sales'))) ?? 0);
+  }
+
   /** Reconstrói os contadores a partir do ledger (job diário e conserto manual). */
   async reconcile(period = aiPeriodOf()) {
     const [y, m] = period.split('-').map(Number);
@@ -125,6 +133,8 @@ export class AiUsageService {
       this.prisma.aiUsage.groupBy({ by: ['tenantId'], where, _sum: { costBrl: true } }),
       this.prisma.aiUsage.groupBy({ by: ['tenantId'], where: { ...where, kind: { notIn: NOT_INTERACTION } }, _count: { _all: true } }),
     ]);
+    const sales = await this.prisma.aiUsage.groupBy({ by: ['tenantId'], where: { ...where, kind: 'sales_signal' }, _count: { _all: true } });
+    for (const r of sales) await this.redis.set(key(r.tenantId, period, 'sales'), r._count._all);
     const countOf = new Map(counted.map((c) => [c.tenantId, c._count._all]));
     const total = rows.reduce((sum, r) => sum + Number(r._sum.costBrl ?? 0), 0);
     await this.redis.set(platformKey(period), Math.round(total * 10_000));

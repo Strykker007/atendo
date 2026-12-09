@@ -366,6 +366,15 @@ export function useRealtime() {
       qc.invalidateQueries({ queryKey: ['conversations'] });
       if (e.paid) toast.ok(`Pix recebido: ${e.paid.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}${e.paid.contactName ? ` — ${e.paid.contactName}` : ''}`);
     });
+    // IA de vendas: só o id vem pelo socket; a API decide quem vê o conteúdo (docs/ia-vendas.md)
+    socket.on('sales_signal', (e: { conversationId: string; pending: boolean }) => {
+      const atual = qc.getQueryData<string[]>(['sales-pending']) ?? [];
+      qc.setQueryData(['sales-pending'], e.pending ? [...new Set([...atual, e.conversationId])] : atual.filter((id) => id !== e.conversationId));
+      if (!e.pending) {
+        qc.invalidateQueries({ queryKey: ['sales-conversation', e.conversationId] });
+        qc.invalidateQueries({ queryKey: ['sales-signals'] });
+      }
+    });
     socket.on('appointment', () => { qc.invalidateQueries({ queryKey: ['appointments'] }); qc.invalidateQueries({ queryKey: ['contact-card'] }); });
     socket.on('number', (n: { id: string; status: string; qrCode?: string }) => {
       if (n.qrCode) qc.setQueryData(['number-qr', n.id], n.qrCode);

@@ -5,6 +5,7 @@ import { TrackedWorkerHost } from '../../common/observability/tracked-worker.hos
 import { AuthModule } from '../auth/auth.module';
 import { BillingModule } from '../billing/billing.module';
 import { AiController } from './ai.controller';
+import { AiTranscribeController } from './ai-transcribe.controller';
 import { AiAgentsService } from './ai-agents';
 import { AiAgentsController } from './ai-agents.controller';
 import { AiOwnKeyService } from './ai-own-key';
@@ -51,8 +52,8 @@ class AiProcessor extends TrackedWorkerHost {
 /** IA: copiloto do atendente, agentes com etapas (docs/agente-ia.md) e motor de fluxos (AiService exportado). */
 @Module({
   imports: [BullModule.registerQueue({ name: QUEUE_AI, defaultJobOptions: { removeOnComplete: 20, removeOnFail: 50 } }), AuthModule, BillingModule],
-  controllers: [AiController, AiAgentsController, AiOwnKeyController, AiCreditsController, AiCreditsAdminController],
+  controllers: [AiController, AiTranscribeController, AiAgentsController, AiOwnKeyController, AiCreditsController, AiCreditsAdminController],
   providers: [AiService, AiAgentsService, KnowledgeService, AiOwnKeyService, AiCreditsService, AiUsageService, AiProviderRegistry, AnthropicProvider, OpenAiProvider, GeminiProvider, AiReconcileScheduler, AiProcessor],
-  exports: [AiService, AiUsageService, AiAgentsService],
+  exports: [AiService, AiUsageService, AiAgentsService, AiCreditsService],
 })
 export class AiModule {}

@@ -14,7 +14,7 @@ Ser dono é da **pessoa**: qualquer linha dela (login principal ou vínculo em o
 |---|---|---|
 | Empresa | nenhuma (`tenantId` null) | a dele, com o papel e o **plano** de lá |
 | Menu | seção de dono + Configurações | menu da empresa + seção **Dono do sistema** |
-| Plano/limites na empresa | — | **ignorados**: a empresa tem acesso amplo (ver abaixo) |
+| Plano/limites na empresa | — | **ignorados**, menos a IA: a empresa tem acesso amplo (ver abaixo) |
 | Listas da equipe da empresa (atribuição, departamentos, empresas) | não aparece | aparece, como qualquer membro |
 
 Regra única no código: dono = `role === 'super_admin'` **ou** `isSystemOwner`.
@@ -39,8 +39,10 @@ Como guards, quota, IA, workers e a tela Plano e uso leem só dali, vale para tu
   Pix, grupos);
 - nenhum limite de números, atendentes, fluxos, respostas rápidas ou empresas;
 - envio sem quota (mensagens, conversas, templates) e sem bloqueio por assinatura suspensa;
-- IA sem limite de interações. **Fica** o teto de custo de IA do plano (`aiMonthlyCostCap`), que
-  protege a plataforma de um fluxo em loop.
+- **IA não é liberada** (desde 09/12/2026): interações e análises da IA de vendas incluídas e o
+  teto de custo são os do plano da empresa; passou, paga com o [saldo de IA](15-ia.md#saldo-de-ia)
+  como qualquer cliente. IA tem custo por uso (inclusive a transcrição de áudio) e não sai de graça
+  nem para o dono. Empresa de dono sem assinatura não tem IA incluída: só com saldo.
 
 Vale para a empresa toda, não só para o dono: os recursos são por empresa. O que muda é só o que a
 empresa pode usar. A mensalidade da assinatura e o registro no ledger (`UsageService.record`)
