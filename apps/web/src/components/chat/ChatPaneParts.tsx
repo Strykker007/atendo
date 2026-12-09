@@ -8,6 +8,7 @@ import { toast } from '@/components/ui/Toast';
 import { useEditMessage, useColdQuota, type Message } from '@/lib/hooks';
 import { Modal, inputCls } from '@/components/ui/Modal';
 import { ASSINATURA } from './message-utils';
+import { noteShortcutLabel } from '@/lib/note-shortcut';
 
 
 /**
@@ -26,7 +27,7 @@ export function AbasDoEnvio({ nota, onNota, podeNota, onOrcamento }: { nota: boo
         <Send size={12} /> Mensagem para o contato
       </button>
       {podeNota && (
-        <button type="button" role="tab" aria-selected={nota} onMouseDown={(e) => e.preventDefault()} onClick={() => onNota(true)} title="Só a equipe vê — nunca vai para o WhatsApp (Alt+N)" className={aba(nota, 'border-warn bg-warn/15 text-warn-ink')}>
+        <button type="button" role="tab" aria-selected={nota} onMouseDown={(e) => e.preventDefault()} onClick={() => onNota(true)} title={`Só a equipe vê — nunca vai para o WhatsApp (${noteShortcutLabel()})`} className={aba(nota, 'border-warn bg-warn/15 text-warn-ink')}>
           <StickyNote size={12} /> Nota interna <Lock size={11} className={nota ? '' : 'text-faint'} />
         </button>
       )}
@@ -35,7 +36,7 @@ export function AbasDoEnvio({ nota, onNota, podeNota, onOrcamento }: { nota: boo
           <ReceiptText size={12} /> Orçamento
         </button>
       )}
-      {nota && <span className="ml-auto pb-1 text-[11px] text-warn-ink/80 hidden sm:inline whitespace-nowrap">🔒 Visível só para a equipe · Alt+N alterna · Esc sai</span>}
+      {nota && <span className="ml-auto pb-1 text-[11px] text-warn-ink/80 hidden sm:inline whitespace-nowrap">🔒 Visível só para a equipe · {noteShortcutLabel()} alterna · Esc sai</span>}
     </div>
   );
 }
