@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { NewTicketModal } from '@/components/tickets/NewTicketModal';
 import { Send, Clock, RotateCcw, FileCheck2, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { isNoteShortcut, noteShortcutLabel } from '@/lib/note-shortcut';
 import { toast } from '@/components/ui/Toast';
 import { useUI } from '@/lib/store';
 import { useAiStatus, useDepartments, useSetConversationDepartment, useTenantSettings, useConversationEvents, type ConversationEvent } from '@/lib/hooks';
@@ -126,11 +127,11 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   const { anexarNaNota, arquivoNota, imagemNota, imagemNotaInput, marcando, mencao, modoNota, notaRef, setArquivoNota, setImagemNota, setMarcando, setModoNota, setTextoNota, subindoImagem, subirImagemNota, textoNota } = useInternalNoteDraft({ conversationId });
   // orçamento (docs/orcamentos.md): atalho na linha das abas; o link entra no campo da MENSAGEM
   const [orcando, setOrcando] = useState(false);
-  // Alt+N liga/desliga. `code`, não `key`: no Mac Alt+N é tecla morta ("˜")
+  // Ctrl+Alt+N (⌃⌥N no Mac) liga/desliga — lib/note-shortcut.ts
   useEffect(() => {
     if (!podeNota) return;
     const h = (e: KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey || e.code !== 'KeyN') return;
+      if (!isNoteShortcut(e)) return;
       e.preventDefault();
       setModoNota((v) => !v);
     };
@@ -610,7 +611,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
   podeResponderRef.current = !noteMode && !travado && !numberOffline && !quotaHit && conv.status !== 'closed';
   /** atalho para a nota nas barras em que não dá para responder (encerrada, número caído, cota) */
   const botaoNota = podeNota && (
-    <button type="button" onClick={() => setModoNota(true)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-warn-ink bg-warn-soft hover:bg-warn-soft/70 whitespace-nowrap" title="Nota interna — só a equipe vê (Alt+N)"><StickyNote size={13} /> Nota interna</button>
+    <button type="button" onClick={() => setModoNota(true)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-warn-ink bg-warn-soft hover:bg-warn-soft/70 whitespace-nowrap" title={`Nota interna — só a equipe vê (${noteShortcutLabel()})`}><StickyNote size={13} /> Nota interna</button>
   );
 
   async function submit(e?: React.FormEvent) {
@@ -842,8 +843,8 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
         </form>
       ) : travado && podeNota ? (
         <div className="bg-field border-t border-line px-3 py-2 flex items-center gap-2">
-          <Button type="button" variant="ghost" className="w-9 h-9 rounded-full p-0 border-0 bg-transparent text-muted hover:text-warn-ink" onClick={() => setModoNota(true)} title="Abrir cadeado para enviar nota interna (Alt+N)" icon={<Lock size={18} />} />
-          <div className="flex-1 text-sm text-muted py-2.5"><b className="text-ink">{conv.assignee?.name}</b> está atendendo. Abra o cadeado (Alt+N) para mandar uma nota interna, ou transfira para você.</div>
+          <Button type="button" variant="ghost" className="w-9 h-9 rounded-full p-0 border-0 bg-transparent text-muted hover:text-warn-ink" onClick={() => setModoNota(true)} title={`Abrir cadeado para enviar nota interna (${noteShortcutLabel()})`} icon={<Lock size={18} />} />
+          <div className="flex-1 text-sm text-muted py-2.5"><b className="text-ink">{conv.assignee?.name}</b> está atendendo. Abra o cadeado ({noteShortcutLabel()}) para mandar uma nota interna, ou transfira para você.</div>
         </div>
       ) : travado ? (
         <div className="bg-field border-t border-line px-4 py-3 text-sm text-muted flex items-center gap-2">
