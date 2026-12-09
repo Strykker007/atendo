@@ -3,6 +3,16 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.34.0 — 2026-12-09
+
+- chore(redis): 4 GB e sem snapshot RDB (o AOF já persiste)
+- fix(chat): atalho da nota interna vira Ctrl+Alt+N (⌃⌥N no Mac)
+- fix(leitura): abrir a conversa marca como lida no WhatsApp e Evolution aceita chat @lid
+- fix(horarios): resposta da faixa de atendimento não cumprimenta no meio da conversa
+- fix(chat): fragmento em volta do formulário do modelo e do campo de envio
+- fix(respostas): formulário do modelo no próprio chat e "Usar numa resposta" na prévia de imagem
+- fix(conversas): ticks da prévia na lista seguem o status real da última enviada
+
 ## 1.33.1 — 2026-12-05
 
 - fix(cobranca): pausar avisos de cobrança; Recebi anula o Pix avulso em aberto
