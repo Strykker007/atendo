@@ -67,7 +67,7 @@ export class ConversationQueryService {
         take: q.take ?? 50,
         ...(q.cursor && { cursor: { id: q.cursor }, skip: 1 }),
       });
-      return rows.map((r) => this.presenter.presentContact(r));
+      return this.comUltimaEnviada(rows.map((r) => this.presenter.presentContact(r)));
     }
     const scoped = narrowTo(viewer, q.numberId);
     // departamento: escopo do usuário ∩ filtro da tela. Vai num AND porque o filtro de tags
@@ -123,7 +123,32 @@ export class ConversationQueryService {
       take: q.take ?? 50,
       ...(q.cursor && { cursor: { id: q.cursor }, skip: 1 }),
     });
-    return rows.map((r) => this.presenter.presentContact(r));
+    return this.comUltimaEnviada(rows.map((r) => this.presenter.presentContact(r)));
+  }
+
+  /**
+   * Ticks da prévia na lista (✓ enviada, ✓✓ entregue, ✓✓ azul lida): status da última mensagem
+   * que NÓS mandamos ao contato (nota interna não conta). Antes a lista desenhava ✓✓ azul fixo e
+   * toda mensagem parecia lida. Uma consulta só, LATERAL pelo índice (conversationId, createdAt).
+   * `lastOutMessageId` deixa o front atualizar o tick quando o status chega pelo socket.
+   */
+  private async comUltimaEnviada<T extends { id: string; lastMessageDirection: string | null }>(rows: T[]) {
+    const ids = rows.filter((r) => r.lastMessageDirection === 'out').map((r) => r.id);
+    const ultimas = ids.length
+      ? await this.prisma.$queryRaw<{ conversationId: string; id: string; status: string }[]>(Prisma.sql`
+          SELECT c.id AS "conversationId", m.id, m.status::text AS status
+          FROM unnest(${ids}::text[]) AS c(id)
+          CROSS JOIN LATERAL (
+            SELECT id, status FROM messages
+            WHERE "conversationId" = c.id AND direction = 'out' AND internal = false
+            ORDER BY "createdAt" DESC LIMIT 1
+          ) m`)
+      : [];
+    const porConversa = new Map(ultimas.map((u) => [u.conversationId, u]));
+    return rows.map((r) => {
+      const u = porConversa.get(r.id);
+      return { ...r, lastOutMessageId: u?.id ?? null, lastMessageStatus: u?.status ?? null };
+    });
   }
 
   /** Contadores dos três filtros principais (opcionalmente por número e departamento). */

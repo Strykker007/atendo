@@ -127,8 +127,11 @@ services:
     # passou de 430 MB; em 26/10/2026 bateu nos 512 MB (pico 542 MB), o Redis recusou gravações e
     # 18 mensagens de atendentes ficaram "pendentes" sem job na fila. O servidor tem 24 GB.
     # Definitivo: Redis próprio para a Evolution (docs/24-auditoria-evolution.md, P0 item 2).
-    # Serviço protegido: mudar aqui só vale ao recriar o redis — no ar, `CONFIG SET maxmemory`.
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "2gb", "--maxmemory-policy", "noeviction"]
+    # 4 GB (09/12/2026): o cache da Evolution chegou a ~800 MB (94 instâncias) e o total a 1,5 GB
+    # de 2 GB. `--save ""`: o AOF (everysec) já persiste; o RDB padrão (`60 10000`) gravava um
+    # snapshot de ~1,5 GB por minuto — 18,8 TB escritos em 5 semanas, pressão de I/O no disco.
+    # Serviço protegido: mudar aqui só vale ao recriar o redis — no ar, `CONFIG SET maxmemory`/`save`.
+    command: ["redis-server", "--appendonly", "yes", "--save", "", "--maxmemory", "4gb", "--maxmemory-policy", "noeviction"]
     volumes: ["./volumes/redis:/data"]
 
   # Embeddings locais dos documentos do agente de IA (docs/agente-ia.md#embeddings-locais).
@@ -223,7 +226,7 @@ services:
     logging: *logging
     build: ./evolution
     profiles: ["evolution-canary"]
-    image: ${EVOLUTION_CANARY_IMAGE:-atendo/evolution-api:v2.3.7-atendo.6}
+    image: ${EVOLUTION_CANARY_IMAGE:-atendo/evolution-api:v2.3.7-atendo.7}
     restart: unless-stopped
     cpu_shares: 512
     depends_on:

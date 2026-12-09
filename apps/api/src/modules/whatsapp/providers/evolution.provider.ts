@@ -301,12 +301,16 @@ export class EvolutionProvider implements WhatsAppProvider {
    * v2 pede a key inteira (`remoteJid` + `fromMe` + `id`). O jid vem de como a Evolution gravou a
    * mensagem (pode ser `@lid`); `phone` é o plano B quando não acha o registro.
    */
-  async markRead(ctx: NumberContext, externalMessageId: string, phone?: string) {
-    const remoteJid = await this.storedRemoteJid(ctx, externalMessageId, phone ?? '');
+  async markRead(ctx: NumberContext, ids: string | string[], phone?: string) {
+    const list = Array.isArray(ids) ? ids : [ids];
+    if (!list.length) return;
+    // todas do mesmo chat: o jid gravado da mais recente vale para as outras.
+    // `@lid` só é aceito com o patch infra/evolution/patch-evolution-read-lid.mjs (docs/04 › Leitura)
+    const remoteJid = await this.storedRemoteJid(ctx, list[list.length - 1], phone ?? '');
     if (!remoteJid.includes('@') || remoteJid.startsWith('@')) return;
     await this.api(`/chat/markMessageAsRead/${this.instance(ctx)}`, {
       method: 'POST',
-      body: JSON.stringify({ readMessages: [{ remoteJid, fromMe: false, id: externalMessageId }] }),
+      body: JSON.stringify({ readMessages: list.map((id) => ({ remoteJid, fromMe: false, id })) }),
     }, this.shard(ctx)).catch(() => undefined);
   }
 

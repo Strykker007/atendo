@@ -269,6 +269,9 @@ export class FlowEngineService {
       newAttendance: isNewConversation || !!situation?.isNewContact || !!situation?.returningAfterClosed,
       activeRun: !!active,
       hoursSinceLastMessage: situation?.hoursSinceLastMessage,
+      open: now.open,
+      // "Atendendo" com dono continua assim ao receber (só encerrada reabre): é atendimento em curso
+      ongoing: conversation.status === 'in_progress' && !!conversation.assigneeId,
     });
 
     const auto = new AutoReply(this.autoReplies, conversation, now, (flowId, conversationId) => this.startBandFlow(flowId, conversationId));

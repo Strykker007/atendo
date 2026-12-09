@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Check, FileText, Lock, Music, Pencil, Plus, Redo2, Send, Trash2, Undo2, Video, X } from 'lucide-react';
+import { Check, FileText, Lock, Music, Pencil, Plus, Redo2, Send, Trash2, Undo2, Video, X, Zap } from 'lucide-react';
 import { SECURE_MEDIA_DEFAULT_HOURS, SECURE_MEDIA_MIMES, SECURE_MEDIA_VALIDITY_HOURS, secureMediaValidityLabel } from '@atendo/shared';
 import { useUI } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
+import { useConversationQuickReplies, type QuickReplyItem } from '@/lib/hooks';
 
 /**
  * Prévia antes de enviar, como no WhatsApp: o arquivo escolhido aparece numa tela sobre o
@@ -39,9 +40,12 @@ const podeProtegerArquivo = (f: File) => (SECURE_MEDIA_MIMES as readonly string[
  * `onSend` envia **um**: se falhar, a prévia fica aberta com ele e os seguintes, legendas
  * preservadas; os que já foram saem da lista.
  */
-export function MediaPreview({ files, onCancel, onSend, onDone, enviando }: {
+export function MediaPreview({ files, onCancel, onSend, onDone, enviando, conversationId, onUsarEmResposta }: {
   files: File[];
   onCancel: () => void;
+  /** "Usar numa resposta": o arquivo vai para a foto de um modelo que pede foto na hora */
+  conversationId?: string;
+  onUsarEmResposta?: (reply: QuickReplyItem, file: File) => void;
   onSend: (escolhido: Escolhido) => Promise<void>;
   onDone: () => void;
   enviando?: boolean;
@@ -131,6 +135,13 @@ export function MediaPreview({ files, onCancel, onSend, onDone, enviando }: {
     if (id === atual?.id) setAtualId(resto[Math.min(itens.findIndex((i) => i.id === id), resto.length - 1)].id);
   }
 
+  /** Arrastou a foto e depois lembrou do modelo: o arquivo (com o rabisco) vai para o formulário. */
+  async function usarEmResposta(r: QuickReplyItem) {
+    const lista = await gravarRabisco();
+    const it = lista.find((i) => i.id === atual?.id) ?? lista[0];
+    if (it) onUsarEmResposta?.(r, it.file);
+  }
+
   const setLegenda = (caption: string) => setItens((l) => l.map((i) => (i.id === atual?.id ? { ...i, caption } : i)));
 
   /** Envia todos, na ordem das miniaturas. Erro para no arquivo que falhou e mantém a prévia. */
@@ -166,6 +177,7 @@ export function MediaPreview({ files, onCancel, onSend, onDone, enviando }: {
         <span className="text-sm truncate flex-1 min-w-0 ml-1">{file.name}</span>
         {varios && <span className="text-xs text-white/60 shrink-0 tnum">{itens.findIndex((i) => i.id === atual.id) + 1} de {itens.length}</span>}
         <span className="text-xs text-white/50 shrink-0">{(file.size / 1024).toFixed(0)} KB</span>
+        {onUsarEmResposta && conversationId && !varios && !mandando && <UsarEmResposta conversationId={conversationId} onEscolher={(r) => void usarEmResposta(r)} />}
 
         {ehImagem && (
           <button
@@ -458,4 +470,42 @@ function useObjectUrl(file: File | null) {
     return () => URL.revokeObjectURL(u);
   }, [file]);
   return url;
+}
+
+/**
+ * Modelos que pedem foto na hora (docs/respostas-rapidas.md#campos-para-preencher): escolher um
+ * fecha a prévia e abre o formulário dele com este arquivo já na foto. Sem nenhum, nem aparece.
+ */
+function UsarEmResposta({ conversationId, onEscolher }: { conversationId: string; onEscolher: (r: QuickReplyItem) => void }) {
+  const folders = useConversationQuickReplies(conversationId);
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setAberto(false); };
+    document.addEventListener('mousedown', fora);
+    return () => document.removeEventListener('mousedown', fora);
+  }, [aberto]);
+  const modelos = (folders.data ?? []).flatMap((f) => f.replies.filter((r) => r.askMedia).map((r) => ({ ...r, pasta: f.name })));
+  if (!modelos.length) return null;
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <button type="button" onClick={() => setAberto((v) => !v)} title="Mandar esta foto dentro de uma resposta rápida que pede foto"
+        className={cn('inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium', aberto ? 'bg-white text-ink' : 'hover:bg-white/10')}>
+        <Zap size={15} /> Usar numa resposta
+      </button>
+      {aberto && (
+        <ul className="absolute right-0 top-full mt-1 z-10 w-72 max-h-80 overflow-y-auto rounded-xl border border-line bg-panel py-1 shadow-xl text-[13px] text-ink">
+          {modelos.map((r) => (
+            <li key={r.id}>
+              <button type="button" onClick={() => { setAberto(false); onEscolher(r); }} className="w-full text-left px-3 py-1.5 hover:bg-field">
+                <span className="block truncate font-medium">{r.title}</span>
+                <span className="block truncate text-[11px] text-faint">{r.pasta}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }

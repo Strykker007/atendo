@@ -23,9 +23,27 @@ export interface InboundPlan {
  */
 export const WELCOME_COOLDOWN_HOURS = 6;
 
-export function planInbound(i: { behavior: BandBehavior; reply: BandReplyKind; paused: boolean; newAttendance: boolean; activeRun: boolean; /** horas desde a última mensagem com o contato; null = primeira vez */ hoursSinceLastMessage?: number | null }): InboundPlan {
-  const plan = planBand(i);
-  if (plan.welcome && i.hoursSinceLastMessage != null && i.hoursSinceLastMessage < WELCOME_COOLDOWN_HOURS) return { ...plan, welcome: false };
+export function planInbound(i: {
+  behavior: BandBehavior;
+  reply: BandReplyKind;
+  paused: boolean;
+  newAttendance: boolean;
+  activeRun: boolean;
+  /** horas desde a última mensagem com o contato; null = primeira vez */
+  hoursSinceLastMessage?: number | null;
+  /** a faixa atual é horário de atendimento (não é Fechado, almoço etc.) */
+  open?: boolean;
+  /** atendimento em andamento: a conversa já estava "Atendendo" com alguém antes desta mensagem */
+  ongoing?: boolean;
+}): InboundPlan {
+  let plan = planBand(i);
+  const recente = i.hoursSinceLastMessage != null && i.hoursSinceLastMessage < WELCOME_COOLDOWN_HOURS;
+  if (plan.welcome && recente) plan = { ...plan, welcome: false };
+  // Faixa de atendimento: a resposta dela é, na prática, uma saudação ("Bom dia, seja bem-vindo").
+  // Não sai no meio de uma conversa — o contato respondendo o atendente que o chamou ontem, ou
+  // quem falou há pouco — só porque é a primeira mensagem do período (docs/horarios.md).
+  // Faixa fechada/almoço continua avisando: ali o aviso é informação, não cumprimento.
+  if (i.open && (i.ongoing || recente) && (plan.notifyFirst || plan.notifyIfUnhandled)) plan = { ...plan, notifyFirst: false, notifyIfUnhandled: false };
   return plan;
 }
 

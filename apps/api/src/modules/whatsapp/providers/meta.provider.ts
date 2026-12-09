@@ -318,7 +318,10 @@ export class MetaProvider implements WhatsAppProvider {
     return { data: Buffer.from(await res.arrayBuffer()), mimeType: meta.mime_type ?? msg.media?.mimeType ?? 'application/octet-stream', fileName: msg.media?.fileName };
   }
 
-  async markRead(ctx: NumberContext, externalMessageId: string) {
+  async markRead(ctx: NumberContext, ids: string | string[]) {
+    // marcar a mais recente marca as anteriores do chat (Cloud API)
+    const externalMessageId = Array.isArray(ids) ? ids[ids.length - 1] : ids;
+    if (!externalMessageId) return;
     const cfg = this.cfg(ctx);
     await this.graph(cfg, `${cfg.phoneNumberId}/messages`, {
       method: 'POST',

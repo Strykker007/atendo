@@ -37,6 +37,8 @@ export interface Conversation {
   deviceReplyAt?: string | null;
   /** quem mandou a última mensagem: `out` = nós — a lista mostra "Você:" antes da prévia */
   lastMessageDirection?: 'in' | 'out' | null;
+  /** status da última mensagem que mandamos (ticks da prévia) e o id dela — o socket atualiza pelo id */
+  lastMessageStatus?: string | null; lastOutMessageId?: string | null;
   contact: { id: string; name: string | null; phone: string; /** grupo nas conversas: `phone` é o jid do grupo */ isGroup?: boolean; avatarUrl?: string | null; email?: string | null; /** CPF/CNPJ só dígitos (Pix automático) */ document?: string | null; address?: string | null; note1?: string | null; note2?: string | null; tags?: { tag: Tag }[]; /** pediu para não receber automáticas ("sair") */ optOutAt?: string | null; /** a checagem disse que o telefone não tem WhatsApp */ waInvalidAt?: string | null };
   /** `isPrimary` = etapa do atendimento no Kanban (no máximo uma). Transitórias: saem ao encerrar */
   tags: { tag: Tag; isPrimary?: boolean }[];
@@ -392,6 +394,12 @@ export function upsertMessageInCache(qc: ReturnType<typeof useQueryClient>, m: M
     if (achou) return { ...old, pages };
     return { ...old, pages: pages.map((p, i) => (i === 0 ? [m, ...p] : p)) };
   });
+  // tick da prévia na lista: o status da última enviada chega por aqui (entregue, lida, falha)
+  if (m.direction !== 'out') return;
+  for (const [key, lista] of qc.getQueriesData<Conversation[]>({ queryKey: ['conversations'] })) {
+    if (!Array.isArray(lista) || !lista.some((c) => c.lastOutMessageId === m.id && c.lastMessageStatus !== m.status)) continue;
+    qc.setQueryData<Conversation[]>(key, lista.map((c) => (c.lastOutMessageId === m.id ? { ...c, lastMessageStatus: m.status } : c)));
+  }
 }
 
 /** O que o contato está fazendo agora; `at` = quando o evento chegou. Alimentado pelo socket (`typing`). */
@@ -533,7 +541,7 @@ function moverConversaParaTopo(qc: ReturnType<typeof useQueryClient>, m: Message
   for (const [key, lista] of qc.getQueriesData<Conversation[]>({ queryKey: ['conversations'] })) {
     const i = lista?.findIndex((c) => c.id === m.conversationId) ?? -1;
     if (!lista || i < 0) continue;
-    const atual = { ...lista[i], lastMessageAt: m.createdAt, lastMessagePreview: m.text || lista[i].lastMessagePreview, lastMessageDirection: 'out' as const, awaitingSince: null };
+    const atual = { ...lista[i], lastMessageAt: m.createdAt, lastMessagePreview: m.text || lista[i].lastMessagePreview, lastMessageDirection: 'out' as const, lastOutMessageId: m.id, lastMessageStatus: m.status, awaitingSince: null };
     const ordem = (key[1] as { sort?: OrdemConversas } | undefined)?.sort ?? 'recent';
     const resto = lista.filter((_, j) => j !== i);
     qc.setQueryData<Conversation[]>(key, ordem === 'recent' ? [atual, ...resto] : lista.map((c, j) => (j === i ? atual : c)));
