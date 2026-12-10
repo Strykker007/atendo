@@ -8,6 +8,19 @@ const OFFICIAL = 'https://api.anthropic.com';
 const baseUrl = (ownKey?: string) => (ownKey ? OFFICIAL : baseUrlOr(OFFICIAL));
 
 /**
+ * `system` em blocos: o prefixo estável leva `cache_control` (leitura a 0,1× do preço). Abaixo do
+ * mínimo do modelo (4.096 tokens no Haiku 4.5) a API só não faz cache, sem erro.
+ */
+export function systemBlocks(system: string, cachePrefixChars?: number) {
+  const cut = Math.min(cachePrefixChars ?? 0, system.length);
+  if (cut <= 0) return system;
+  const blocks: { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }[] = [{ type: 'text', text: system.slice(0, cut), cache_control: { type: 'ephemeral' } }];
+  const rest = system.slice(cut);
+  if (rest.trim()) blocks.push({ type: 'text', text: rest });
+  return blocks;
+}
+
+/**
  * Anthropic Messages API. `AI_BASE_URL` permite apontar para um proxy compatível.
  * Docs: https://docs.anthropic.com/en/api/messages
  */
@@ -26,7 +39,7 @@ export class AnthropicProvider implements AiProvider {
           model,
           max_tokens: req.maxTokens,
           temperature: req.temperature,
-          system: req.system,
+          system: systemBlocks(req.system, req.cachePrefixChars),
           messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
         }),
       },
@@ -34,7 +47,10 @@ export class AnthropicProvider implements AiProvider {
     );
     if (!res.ok) throw new BadRequestException(providerError(json).message ?? `Anthropic ${res.status}`);
     const text = (json.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('').trim();
-    return { text, model: json.model ?? model, tokensIn: json.usage?.input_tokens ?? 0, tokensOut: json.usage?.output_tokens ?? 0 };
+    // a Anthropic separa: input_tokens é só a parte sem cache
+    const read = json.usage?.cache_read_input_tokens ?? 0;
+    const write = json.usage?.cache_creation_input_tokens ?? 0;
+    return { text, model: json.model ?? model, tokensIn: (json.usage?.input_tokens ?? 0) + read + write, tokensOut: json.usage?.output_tokens ?? 0, tokensCacheRead: read, tokensCacheWrite: write };
   }
 
   async verify(apiKey: string, model?: string) {

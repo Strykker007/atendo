@@ -73,6 +73,8 @@ export class GeminiProvider implements AiProvider {
           model: json.model ?? model,
           tokensIn: json.usage?.prompt_tokens ?? 0,
           tokensOut: json.usage?.completion_tokens ?? 0,
+          // cache de prefixo automático; vem dentro de prompt_tokens
+          tokensCacheRead: json.usage?.prompt_tokens_details?.cached_tokens ?? 0,
         };
       }
       if (res.status !== 429) throw new BadRequestException(keyRefused(res.status, json) ?? providerError(json).message ?? `Gemini ${res.status}`);

@@ -38,6 +38,8 @@ export class OpenAiProvider implements AiProvider {
       model: json.model ?? model,
       tokensIn: json.usage?.prompt_tokens ?? 0,
       tokensOut: json.usage?.completion_tokens ?? 0,
+      // cache de prefixo automático; vem dentro de prompt_tokens
+      tokensCacheRead: json.usage?.prompt_tokens_details?.cached_tokens ?? 0,
     };
   }
 

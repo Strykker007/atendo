@@ -89,7 +89,7 @@ Uma resposta do agente pode ser várias chamadas ao modelo (pensa → ferramenta
   por chamada. Internamente o ledger guarda todas as chamadas (custo real).
 - Limite de **passos por resposta** (ex.: 4) no código. Estourou → handoff.
 - **Prompt caching** nas instruções + base de conhecimento (iguais em toda chamada) derruba
-  a maior parte do custo de entrada.
+  a maior parte do custo de entrada — feito em 10/12/2026 ([15-ia.md#cache-de-prompt](15-ia.md#cache-de-prompt)).
 - Modelo por plano: barato no plano de entrada, melhor no premium.
 - Todo uso continua passando por `AiService.run` → quota do tenant, teto de custo e
   [orçamento da plataforma](15-ia.md#orçamento-da-plataforma-todos-os-clientes-somados).

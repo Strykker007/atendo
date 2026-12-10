@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AiTaskKind } from '@prisma/client';
-import { aiCostUsd } from '@atendo/shared';
+import { aiCostUsd, costWithPrice, type AiCacheTokens } from '@atendo/shared';
 import { isLocalEndpoint } from './providers/base-url';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { RedisService } from '../../common/redis/redis.service';
@@ -13,13 +13,13 @@ import { creditCharge, platformBudgetStatus, type AiUsageSnapshot } from './ai-q
  * Custo de uma chamada em USD. Ordem: endpoint local = 0 → preço do ambiente (endpoint
  * alternativo) → tabela por modelo (que assume o mais caro quando não conhece).
  */
-export function costOf(model: string, tokensIn: number, tokensOut: number, ownKey = false) {
+export function costOf(model: string, tokensIn: number, tokensOut: number, ownKey = false, cache?: AiCacheTokens) {
   // chave do cliente vai sempre ao endpoint oficial: preço de tabela, sem as variáveis da plataforma
-  if (ownKey) return aiCostUsd(model, tokensIn, tokensOut);
+  if (ownKey) return aiCostUsd(model, tokensIn, tokensOut, cache);
   if (isLocalEndpoint()) return 0;
-  const { AI_PRICE_IN_PER_1K: i, AI_PRICE_OUT_PER_1K: o } = env;
-  if (i !== undefined || o !== undefined) return (tokensIn / 1000) * (i ?? 0) + (tokensOut / 1000) * (o ?? 0);
-  return aiCostUsd(model, tokensIn, tokensOut);
+  const { AI_PRICE_IN_PER_1K: i, AI_PRICE_OUT_PER_1K: o, AI_PRICE_CACHED_IN_PER_1K: c } = env;
+  if (i !== undefined || o !== undefined) return costWithPrice({ inputPer1k: i ?? 0, outputPer1k: o ?? 0, cachedInputPer1k: c }, tokensIn, tokensOut, cache);
+  return aiCostUsd(model, tokensIn, tokensOut, cache);
 }
 
 /** gastam (custo e teto), mas não contam como interação do plano */
@@ -54,6 +54,9 @@ export class AiUsageService {
     model: string;
     tokensIn: number;
     tokensOut: number;
+    /** parte de `tokensIn` lida do cache / gravada nele (docs/15-ia.md#cache-de-prompt) */
+    tokensCacheRead?: number;
+    tokensCacheWrite?: number;
     conversationId?: string;
     userId?: string;
     latencyMs?: number;
@@ -66,7 +69,7 @@ export class AiUsageService {
     creditMarkupPct?: number;
   }) {
     const { costUsd: fixed, creditMarkupPct, ...row } = input;
-    const costUsd = input.error ? 0 : (fixed ?? costOf(input.model, input.tokensIn, input.tokensOut, input.ownKey));
+    const costUsd = input.error ? 0 : (fixed ?? costOf(input.model, input.tokensIn, input.tokensOut, input.ownKey, { read: input.tokensCacheRead, write: input.tokensCacheWrite }));
     const costBrl = costUsd * env.USD_BRL_RATE;
     const creditBrl = creditMarkupPct !== undefined && !input.error ? creditCharge(costBrl, creditMarkupPct) : 0;
     await this.prisma.aiUsage.create({ data: { ...row, ownKey: !!input.ownKey, costUsd, costBrl, creditBrl } });
@@ -155,7 +158,7 @@ export class AiUsageService {
     // chave própria do cliente fica fora da cota: contada à parte (`ownKeyInteractions`)
     const ok = { ...where, error: null, ownKey: false };
     const [byKind, total, failed, own] = await Promise.all([
-      this.prisma.aiUsage.groupBy({ by: ['kind'], where: ok, _count: { _all: true }, _sum: { costBrl: true, tokensIn: true, tokensOut: true } }),
+      this.prisma.aiUsage.groupBy({ by: ['kind'], where: ok, _count: { _all: true }, _sum: { costBrl: true, tokensIn: true, tokensOut: true, tokensCacheRead: true } }),
       this.prisma.aiUsage.aggregate({ where: ok, _sum: { costBrl: true } }),
       this.prisma.aiUsage.count({ where: { ...where, NOT: { error: null } } }),
       this.prisma.aiUsage.count({ where: { ...where, error: null, ownKey: true } }),
@@ -166,7 +169,7 @@ export class AiUsageService {
       costBrl: Number(total._sum.costBrl ?? 0),
       failed,
       ownKeyInteractions: own,
-      byKind: byKind.map((k) => ({ kind: k.kind, count: k._count._all, costBrl: Number(k._sum.costBrl ?? 0), tokensIn: k._sum.tokensIn ?? 0, tokensOut: k._sum.tokensOut ?? 0 })),
+      byKind: byKind.map((k) => ({ kind: k.kind, count: k._count._all, costBrl: Number(k._sum.costBrl ?? 0), tokensIn: k._sum.tokensIn ?? 0, tokensOut: k._sum.tokensOut ?? 0, tokensCacheRead: k._sum.tokensCacheRead ?? 0 })),
     };
   }
 }

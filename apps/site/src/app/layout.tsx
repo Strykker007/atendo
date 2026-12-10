@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
-import { Sora, Source_Sans_3 } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { Tracking } from '@/components/Tracking';
 import { SITE, TRACKING } from '@/lib/site';
 import { themeScript } from '@/lib/theme';
 
-const display = Sora({ subsets: ['latin'], weight: ['500', '600', '700'], variable: '--font-display' });
-const body = Source_Sans_3({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-body' });
+// fontes no repositório (woff2, só latin): o build não baixa nada do Google — no docker build a
+// rede falhava e derrubava a publicação (10/12/2026)
+const display = localFont({ src: './fonts/sora.woff2', weight: '500 700', variable: '--font-display', display: 'swap' });
+const body = localFont({ src: './fonts/source-sans-3.woff2', weight: '400 700', variable: '--font-body', display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
