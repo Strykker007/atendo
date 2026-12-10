@@ -1805,6 +1805,9 @@ model Flow {
   /// Unidade dona do fluxo (docs/empresas.md#o-que-é-de-cada-unidade): na conversa só aparecem os
   /// fluxos da unidade do número + os gerais (null), e não inicia em conversa de outra unidade.
   companyId     String?
+  /// fluxo interno do sistema, fora da tela Fluxos e dos limites do plano. `ai_seller` = o do
+  /// botão "Deixar a IA vender" (docs/ia-vendedora.md). Nulo = fluxo do cliente
+  system        String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -2319,6 +2322,9 @@ model AiAgent {
   /// search = trechos buscados por pergunta; full = texto inteiro dos documentos a cada resposta
   /// (AgentDocsMode, docs/agente-ia.md#documento-inteiro)
   docsMode   String   @default("search")
+  /// o vendedor da empresa: usado pelo botão "Deixar a IA vender" no chat e com as técnicas de
+  /// venda no prompt (docs/ia-vendedora.md). No máximo um por empresa (o serviço garante)
+  isSeller   Boolean  @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

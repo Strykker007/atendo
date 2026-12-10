@@ -192,7 +192,7 @@ ${env.WEB_ORIGIN}/plano#gasto-meta`,
     switch (limit) {
       case 'maxNumbers': return this.prisma.whatsAppNumber.count({ where: { tenantId, isActive: true } });
       case 'maxAgents': return this.prisma.user.count({ where: { tenantId, isActive: true, role: { in: ['agent', 'manager'] } } });
-      case 'maxFlows': return this.prisma.flow.count({ where: { tenantId, isActive: true } });
+      case 'maxFlows': return this.prisma.flow.count({ where: { tenantId, isActive: true, system: null } });
       case 'maxQuickReplies': return this.prisma.quickReply.count({ where: { folder: { tenantId } } });
       case 'maxCompanies': return this.prisma.company.count({ where: { tenantId, deletedAt: null } });
     }

@@ -13,6 +13,7 @@ export class AgentDto {
   @IsOptional() @IsInt() @Min(1) @Max(100) maxReplies?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsIn(Object.keys(AGENT_DOCS_MODES)) docsMode?: AgentDocsMode;
+  @IsOptional() @IsBoolean() isSeller?: boolean;
 }
 
 class SimMessage {

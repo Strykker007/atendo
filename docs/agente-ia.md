@@ -26,6 +26,7 @@ encerrar). É a fase 1 do plano em [22 — Agente de IA](22-agente-ia.md). O que
 | `maxReplies` | respostas por conversa antes de sair por Não conseguiu (freio de custo; padrão 20) |
 | `isActive` | desligado = o bloco sai por Não conseguiu, com nota interna |
 | `docsMode` | como lê os [documentos](#documentos): `search` (trechos buscados, padrão) ou `full` ([documento inteiro](#documento-inteiro)) |
+| `isSeller` | **Vendedor da empresa** (um por empresa): botão "Deixar a IA vender" no chat e técnicas de venda no prompt ([IA vendedora](ia-vendedora.md)) |
 
 Tipos e rótulos em `packages/shared/src/ai-agent.ts`.
 

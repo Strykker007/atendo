@@ -61,6 +61,8 @@ export interface AiAgentConfig {
   isActive: boolean;
   /** como lê os documentos: trechos buscados (padrão) ou o texto inteiro a cada resposta */
   docsMode?: AgentDocsMode;
+  /** o vendedor da empresa: botão "Deixar a IA vender" + técnicas de venda (docs/ia-vendedora.md) */
+  isSeller?: boolean;
 }
 
 export interface AiAgent extends AiAgentConfig {

@@ -92,6 +92,16 @@ export default function AgenteIaPage() {
                 {Object.entries(AGENT_TONES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </Field>
+            {/* docs/ia-vendedora.md: botão "Deixar a IA vender" no chat + técnicas de venda no prompt */}
+            <label className="flex items-start gap-3 rounded-xl border border-line px-4 py-3 cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={!!f.isSeller} onChange={(e) => set({ isSeller: e.target.checked })} />
+              <span className="text-sm">
+                <span className="font-medium text-ink">Vendedor da empresa</span>
+                <span className="block text-xs text-muted mt-0.5">
+                  Aparece no chat o botão <b>Deixar a IA vender</b>: o vendedor passa a conversa para este agente no meio do atendimento, sem montar fluxo. O agente usa técnicas de venda (sondagem, valor antes de preço, objeções, fechamento) e devolve a conversa para o vendedor quando o cliente quer fechar. Só um agente por empresa.
+                </span>
+              </span>
+            </label>
           </Secao>
 
           <Secao titulo="Regras e base de conhecimento" texto="A IA só afirma o que estiver na base. O que não estiver, ela diz que vai verificar e chama um atendente.">

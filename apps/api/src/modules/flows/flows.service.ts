@@ -32,7 +32,7 @@ export class FlowsService {
 
   list(u: AuthUser) {
     return this.prisma.flow.findMany({
-      where: { tenantId: u.tenantId, ...visibleCompanyWhere(u) },
+      where: { tenantId: u.tenantId, system: null, ...visibleCompanyWhere(u) },
       orderBy: [{ position: 'asc' }, { name: 'asc' }],
       select: { id: true, name: true, description: true, isActive: true, showInChat: true, showOnClosing: true, position: true, companyId: true, trigger: true, updatedAt: true, _count: { select: { runs: true } } },
     });
@@ -40,7 +40,7 @@ export class FlowsService {
 
   /** `mediaUrls`: link assinado (1h) de cada anexo do Conteúdo, para a prévia no editor. */
   async one(u: AuthUser, id: string) {
-    const flow = await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
+    const flow = await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId, system: null } });
     const def = flow.definition as unknown as FlowDefinition;
     const keys = (def.nodes ?? []).flatMap((n) => (n.type === 'message' ? normalizeContent(n.data).map((it) => it.mediaKey) : []));
     const mediaUrls = Object.fromEntries(keys.filter((k): k is string => !!k && k.startsWith(`media/${u.tenantId}/`)).map((k) => [k, this.storage.signedUrl(k)]));
@@ -49,8 +49,8 @@ export class FlowsService {
 
   /** Fluxos que conectam a este (bloco "Conectar com outro fluxo") — aviso antes de excluir. */
   async references(u: AuthUser, id: string) {
-    await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
-    const flows = await this.prisma.flow.findMany({ where: { tenantId: u.tenantId, id: { not: id } }, select: { id: true, name: true, definition: true }, orderBy: { name: 'asc' } });
+    await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId, system: null } });
+    const flows = await this.prisma.flow.findMany({ where: { tenantId: u.tenantId, system: null, id: { not: id } }, select: { id: true, name: true, definition: true }, orderBy: { name: 'asc' } });
     return flows
       .filter((f) => ((f.definition as unknown as FlowDefinition).nodes ?? []).some((n) => n.type === 'connect_flow' && n.data.flowId === id))
       .map((f) => ({ id: f.id, name: f.name }));
@@ -99,7 +99,7 @@ export class FlowsService {
       assertOwnFlowMedia(u.tenantId, dto.definition);
       await assertOwnContactFields(this.prisma, u.tenantId, dto.definition);
     }
-    const current = await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
+    const current = await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId, system: null } });
     await assertOwnCompany(this.prisma, u, dto.companyId);
     // ativar pela lista não passa pelo editor: o desenho salvo (cópia, importado) precisa estar válido
     if (dto.isActive && !current.isActive && !dto.definition) validateDefinition(current.definition as unknown as FlowDefinition);
@@ -118,7 +118,7 @@ export class FlowsService {
   }
 
   async remove(u: AuthUser, id: string) {
-    await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
+    await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId, system: null } });
     await this.prisma.flow.delete({ where: { id } });
     return { ok: true };
   }
@@ -314,7 +314,7 @@ export class FlowsService {
 
   /** Estatísticas de execução: quantas rodaram, terminaram, falharam; últimas execuções. */
   async runs(u: AuthUser, id: string) {
-    await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId } });
+    await this.prisma.flow.findFirstOrThrow({ where: { id, tenantId: u.tenantId, system: null } });
     const [byStatus, recent] = await Promise.all([
       this.prisma.flowRun.groupBy({ by: ['status'], where: { flowId: id }, _count: { _all: true } }),
       this.prisma.flowRun.findMany({ where: { flowId: id }, orderBy: { startedAt: 'desc' }, take: 20, include: { conversation: { include: { contact: { select: { name: true, phone: true } } } } } }),

@@ -61,7 +61,47 @@ function toolLines(stage: AgentStage, agent: AiAgentConfig, catalog: AgentCatalo
   return out;
 }
 
-type AgentPromptInput = { agent: AiAgentConfig; stage: AgentStage; businessName: string; catalog: AgentCatalog; contactName?: string | null; sources?: KnowledgeHit[] | null; fullDocs?: { name: string; text: string }[] };
+type AgentPromptInput = {
+  agent: AiAgentConfig; stage: AgentStage; businessName: string; catalog: AgentCatalog; contactName?: string | null; sources?: KnowledgeHit[] | null; fullDocs?: { name: string; text: string }[];
+  /** leitura do cliente pela IA de vendas (temperatura, objeção, perfil), só no agente vendedor */
+  clientReading?: string | null;
+  /** o vendedor passou a conversa para a IA no meio do atendimento (botão "Deixar a IA vender") */
+  takeover?: boolean;
+};
+
+/**
+ * Técnicas de venda do agente vendedor (docs/ia-vendedora.md#técnicas-de-venda). Ficam no prefixo
+ * estável (cache). O dono escreve só os fatos (fichas de produto); o "como vender" vem daqui.
+ * Limites éticos fixos: nada de urgência ou escassez falsa, nada de pressão (CDC, art. 37 e 39).
+ */
+export const SALES_PLAYBOOK = [
+  'COMO VENDER (técnicas que você sempre usa):',
+  '- Sondagem antes de oferta: entenda para quem é, para que vai usar e o que é importante para o cliente antes de falar preço. Uma pergunta por vez. Se ele já disse, não pergunte de novo.',
+  '- Valor antes de preço: ligue cada benefício ao que o cliente disse ("como você dirige à noite, o antirreflexo..."). Ao dizer o preço, diga junto o que ele recebe e a forma de pagamento mais leve (parcelamento) que estiver na base.',
+  '- No máximo 2 opções por vez, com uma recomendação clara e o porquê. Opção demais trava a decisão.',
+  '- Objeção em 4 passos: (1) ouça, (2) reconheça sem discutir ("faz sentido querer pagar bem"), (3) pergunte o motivo real se não estiver claro ("é o valor total ou a parcela?"), (4) responda com o argumento da base para aquela objeção. Alternativa (modelo mais simples, parcelar) antes de desconto. Desconto você nunca concede: diga que vai ver com o vendedor e chame um atendente.',
+  '- "Vou pensar": pergunte com leveza o que falta para decidir e resolva esse ponto. Não insista mais de uma vez.',
+  '- Prova e segurança: use garantia, troca, avaliações ou números só se estiverem na base de conhecimento.',
+  '- Fechamento: quando o cliente mostrar interesse (pergunta forma de pagamento, prazo, "gostei"), conduza sem esperar ele pedir: resuma o que ele vai levar e o valor e faça uma pergunta de escolha ("prefere retirar na loja ou receber em casa?").',
+  '- Ritmo do cliente: com pressa, seja direto; técnico, dê detalhes; indeciso, dê segurança e uma recomendação só; sensível a preço, mostre o custo-benefício e o parcelamento.',
+  '- Quando o cliente quiser fechar (pagar, mandar endereço, pedir o Pix ou o link), chame um atendente com handoff e escreva no motivo um resumo para o vendedor: o que o cliente quer levar, o valor combinado e o que falta (ex.: "quer a multifocal em 10x; falta endereço").',
+  'LIMITES DA VENDA (nunca quebre):',
+  '- Nada de urgência ou escassez que não seja verdade ("só hoje", "últimas unidades") e nada de pressão. Se a base disser que uma promoção acaba em certa data, pode dizer a data.',
+  '- Não fale mal de concorrente. Não invente benefício, prazo, garantia nem condição de pagamento.',
+  '- Se o cliente disser que não quer, respeite, agradeça e deixe a porta aberta.',
+];
+
+/** Leitura do cliente pela IA de vendas, para o agente vendedor ajustar o tom. */
+export function clientReadingLine(s: { temperature?: string | null; intent?: string | null; objection?: string | null; profile?: string | null; reason?: string | null }, labels: { temperature: Record<string, string>; intent: Record<string, string>; objection: Record<string, string>; profile: Record<string, string> }): string | null {
+  const partes = [
+    s.temperature && labels.temperature[s.temperature] ? `temperatura ${labels.temperature[s.temperature].toLowerCase()}` : '',
+    s.intent && labels.intent[s.intent] ? `intenção: ${labels.intent[s.intent].toLowerCase()}` : '',
+    s.profile && labels.profile[s.profile] ? `perfil: ${labels.profile[s.profile].toLowerCase()}` : '',
+    s.objection && labels.objection[s.objection] ? `objeção em aberto: ${labels.objection[s.objection].toLowerCase()}` : '',
+  ].filter(Boolean);
+  if (!partes.length) return null;
+  return `${partes.join('; ')}${s.reason ? `. Motivo: ${s.reason}` : ''}`;
+}
 
 const squeeze = (lines: string[]) => lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
 
@@ -88,6 +128,7 @@ export function agentSystemParts(input: AgentPromptInput): { stable: string; var
     '- Áudio do contato aparece como "(áudio) o que ele falou". Se aparecer que ele mandou um áudio que não foi transcrito, peça com gentileza que escreva a mensagem.',
     agent.rules.trim() ? `- ${agent.rules.trim().split('\n').filter(Boolean).join('\n- ')}` : '',
     '',
+    ...(agent.isSeller ? [...SALES_PLAYBOOK, ''] : []),
     'BASE DE CONHECIMENTO:',
     agent.knowledge.trim() || (fullDocs ? '(veja os documentos abaixo)' : sources ? '(veja os trechos dos documentos abaixo)' : '(vazia — não afirme nenhum fato sobre a empresa)'),
     '',
@@ -95,6 +136,8 @@ export function agentSystemParts(input: AgentPromptInput): { stable: string; var
   ]).trimEnd();
   const variable = squeeze([
     input.contactName ? `O contato se chama ${input.contactName}.` : '',
+    input.takeover ? 'Um vendedor da equipe estava atendendo e passou a conversa para você agora. As mensagens anteriores da equipe foram dele: continue de onde ele parou, sem se apresentar de novo e sem repetir o que já foi dito.' : '',
+    input.clientReading ? `LEITURA DO CLIENTE (análise automática da conversa, use para ajustar o tom): ${input.clientReading}.` : '',
     '',
     ...(fullDocs ? [] : documentLines(sources)),
     `ETAPA ATUAL: ${stage.name} (id ${stage.id})`,

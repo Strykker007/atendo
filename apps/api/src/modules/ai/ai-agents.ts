@@ -11,7 +11,7 @@ import { QUERY_EXPANSION_SYSTEM, keywordTerms, parseExpansion, queryFromHistory 
 import { AgentDto } from './ai-agents.dto';
 import { cleanStages, clipField as clip } from './agent-stages';
 
-const agentSelect = { id: true, name: true, persona: true, tone: true, rules: true, knowledge: true, stages: true, targets: true, maxReplies: true, isActive: true, docsMode: true, createdAt: true, updatedAt: true } as const;
+const agentSelect = { id: true, name: true, persona: true, tone: true, rules: true, knowledge: true, stages: true, targets: true, maxReplies: true, isActive: true, docsMode: true, isSeller: true, createdAt: true, updatedAt: true } as const;
 
 /** Agentes de IA com etapas (docs/agente-ia.md): cadastro, catálogo de alvos e a rodada com o modelo. */
 @Injectable()
@@ -71,20 +71,35 @@ export class AiAgentsService {
       ...(dto.maxReplies !== undefined && { maxReplies: dto.maxReplies }),
       ...(dto.isActive !== undefined && { isActive: dto.isActive }),
       ...(dto.docsMode !== undefined && { docsMode: dto.docsMode }),
+      ...(dto.isSeller !== undefined && { isSeller: dto.isSeller }),
     };
+  }
+
+  /** Um vendedor por empresa: marcar este desmarca os outros (docs/ia-vendedora.md). */
+  private async oneSeller(tenantId: string, keepId: string, dto: AgentDto) {
+    if (dto.isSeller) await this.prisma.aiAgent.updateMany({ where: { tenantId, isSeller: true, id: { not: keepId } }, data: { isSeller: false } });
+  }
+
+  /** O agente vendedor da empresa, ou null. */
+  async seller(tenantId: string) {
+    return this.prisma.aiAgent.findFirst({ where: { tenantId, isSeller: true }, select: { id: true, name: true, isActive: true } });
   }
 
   async create(tenantId: string, dto: AgentDto) {
     const stages = dto.stages?.length ? dto.stages : [{ id: 'inicio', name: 'Atendimento', goal: 'Entenda o que o contato precisa e ajude com base na base de conhecimento.', transitions: [], tools: [] }];
-    return this.prisma.aiAgent.create({
+    const a = await this.prisma.aiAgent.create({
       data: { tenantId, maxReplies: AGENT_DEFAULT_MAX_REPLIES, ...(await this.data(tenantId, { ...dto, stages })), name: clip(dto.name, 80) || 'Novo agente' },
       select: agentSelect,
     });
+    await this.oneSeller(tenantId, a.id, dto);
+    return a;
   }
 
   async update(tenantId: string, id: string, dto: AgentDto) {
     await this.get(tenantId, id);
-    return this.prisma.aiAgent.update({ where: { id }, data: await this.data(tenantId, dto), select: agentSelect });
+    const a = await this.prisma.aiAgent.update({ where: { id }, data: await this.data(tenantId, dto), select: agentSelect });
+    await this.oneSeller(tenantId, id, dto);
+    return a;
   }
 
   async remove(tenantId: string, id: string) {
@@ -104,7 +119,7 @@ export class AiAgentsService {
    * e confere a resposta. Lança se a IA falhar ou devolver algo ilegível — quem chama entrega
    * para humano.
    */
-  async turn(input: { tenantId: string; agent: AiAgentConfig & { id?: string }; stageId?: string | null; history: HistoryItem[]; contactName?: string | null; conversationId?: string; userId?: string }): Promise<AgentTurn & { catalog: AgentCatalog }> {
+  async turn(input: { tenantId: string; agent: AiAgentConfig & { id?: string }; stageId?: string | null; history: HistoryItem[]; contactName?: string | null; conversationId?: string; userId?: string; clientReading?: string | null; takeover?: boolean }): Promise<AgentTurn & { catalog: AgentCatalog }> {
     const stage = stageOf(input.agent, input.stageId);
     if (!stage) throw new BadRequestException('O agente não tem etapas.');
     const messages = toMessages(input.history);
@@ -114,7 +129,7 @@ export class AiAgentsService {
       this.catalog(input.tenantId),
       this.docsFor(input.tenantId, input.agent, input.history, input.conversationId),
     ]);
-    const prompt = agentSystemParts({ agent: input.agent, stage, businessName: tenant.name, catalog, contactName: input.contactName, sources: docs?.sources ?? null, fullDocs: docs?.full });
+    const prompt = agentSystemParts({ agent: input.agent, stage, businessName: tenant.name, catalog, contactName: input.contactName, sources: docs?.sources ?? null, fullDocs: docs?.full, clientReading: input.clientReading, takeover: input.takeover });
     const raw = await this.ai.run({
       tenantId: input.tenantId,
       kind: 'flow_agent',

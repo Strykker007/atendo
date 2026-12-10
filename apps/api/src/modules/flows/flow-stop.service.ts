@@ -25,7 +25,7 @@ export class FlowStopService {
 
   /** Fluxo da conversa: rodando, esperando ou pausado (`paused`, com `pausedFrom`). */
   async active(u: AuthUser, id: string) {
-    const run = await this.prisma.flowRun.findFirst({ where: { conversationId: id, tenantId: u.tenantId, status: { in: ['running', 'waiting', 'paused'] } }, include: { flow: { select: { id: true, name: true } } } });
+    const run = await this.prisma.flowRun.findFirst({ where: { conversationId: id, tenantId: u.tenantId, status: { in: ['running', 'waiting', 'paused'] } }, include: { flow: { select: { id: true, name: true, system: true } } } });
     return run ? { id: run.id, status: run.status, pausedFrom: run.pausedFrom, currentNodeId: run.currentNodeId, flow: run.flow, startedAt: run.startedAt, waitUntil: run.waitUntil } : null;
   }
 }
