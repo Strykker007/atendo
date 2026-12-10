@@ -3,6 +3,35 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.34.1 — 2026-12-10
+
+- fix(build): fontes no repositório em vez de baixar do Google no build
+- docs(ia): manual em PDF para configurar a IA que argumenta pelo vendedor
+- feat(ia): cache de prompt no agente e custo do cache no ledger
+- feat(ia): uso de IA além do incluído só com saldo pré-pago, inclusive na empresa de dono
+- feat(planos): transcrição de áudio vira feature própria (ai_transcribe)
+- feat(chat): transcrição acende a palavra que está tocando no áudio
+- refactor(ia-vendas): análise em JSON e uma migration só
+- chore(redis): 4 GB e sem snapshot RDB (o AOF já persiste)
+- fix(chat): atalho da nota interna vira Ctrl+Alt+N (⌃⌥N no Mac)
+- fix(chat): fragmento em volta do formulário do modelo e do campo de envio
+- fix(leitura): abrir a conversa marca como lida no WhatsApp e Evolution aceita chat @lid
+- fix(horarios): resposta da faixa de atendimento não cumprimenta no meio da conversa
+- fix(respostas): formulário do modelo no próprio chat e "Usar numa resposta" na prévia de imagem
+- fix(conversas): ticks da prévia na lista seguem o status real da última enviada
+- perf(ia-vendas): prompt da análise enxuto (-42% de tokens) e trava do momento
+- feat(ia-vendas): cota de análises no plano, saldo de IA ao passar e modo econômico
+- fix(ia-vendas): avalia o vendedor no momento, régua objetiva de quanto fala e mensagem sem cara de robô
+- fix(ia-vendas): faixa de uma linha e Perguntar à IA flutuante, sem tomar a conversa
+- feat(ia-vendas): análise ao vivo, mensagem pronta, Perguntar à IA em conversa e consumo do mês
+- feat(ia-vendas): avaliação do vendedor, etapas da venda e botão Pedir ajuda
+- feat(demo): envio e status simulados para as instâncias demo-loja fora de produção
+- fix(ia-vendas): cliente simulado pausa a checagem de saúde local enquanto aberto
+- fix(ia-vendas): cliente simulado mantém os números da demo conectados
+- feat(ia-vendas): cliente simulado para testar como vendedor no banco local
+- feat(ia-vendas): avaliação com conversas simuladas e ajustes no prompt
+- feat(ia-vendas): classificar o cliente e conferir o "comprou" do encerramento
+
 ## 1.34.0 — 2026-12-09
 
 - chore(redis): 4 GB e sem snapshot RDB (o AOF já persiste)
