@@ -51,17 +51,23 @@ export type RewriteTone = keyof typeof REWRITE_TONES;
 export interface AiModelPrice {
   inputPer1k: number;
   outputPer1k: number;
+  /** entrada lida do cache do fornecedor; sem valor = preço cheio (nunca subestimar) */
+  cachedInputPer1k?: number;
+  /** entrada gravada no cache (só Anthropic cobra a mais); sem valor = preço cheio */
+  cacheWritePer1k?: number;
 }
 export const AI_MODEL_PRICE: Record<string, AiModelPrice> = {
   // Anthropic
-  'claude-haiku-4-5-20251001': { inputPer1k: 0.001, outputPer1k: 0.005 },
-  'claude-sonnet-5': { inputPer1k: 0.003, outputPer1k: 0.015 },
-  // OpenAI
-  'gpt-4o-mini': { inputPer1k: 0.00015, outputPer1k: 0.0006 },
-  'gpt-4o': { inputPer1k: 0.0025, outputPer1k: 0.01 },
-  // Google (Gemini) — no plano grátis do AI Studio não há cobrança; o valor fica só de referência
-  'gemini-2.5-flash': { inputPer1k: 0.0003, outputPer1k: 0.0025 },
-  'gemini-2.5-flash-lite': { inputPer1k: 0.0001, outputPer1k: 0.0004 },
+  // cache: leitura 0,1× e gravação 1,25× da entrada
+  'claude-haiku-4-5-20251001': { inputPer1k: 0.001, outputPer1k: 0.005, cachedInputPer1k: 0.0001, cacheWritePer1k: 0.00125 },
+  'claude-sonnet-5': { inputPer1k: 0.002, outputPer1k: 0.01, cachedInputPer1k: 0.0002, cacheWritePer1k: 0.0025 },
+  // OpenAI — cache automático (prefixo de 1.024+ tokens), leitura pela metade
+  'gpt-4o-mini': { inputPer1k: 0.00015, outputPer1k: 0.0006, cachedInputPer1k: 0.000075 },
+  'gpt-4o': { inputPer1k: 0.0025, outputPer1k: 0.01, cachedInputPer1k: 0.00125 },
+  // Google (Gemini) — no plano grátis do AI Studio não há cobrança; o valor fica só de referência.
+  // Cache implícito: leitura a 25% da entrada.
+  'gemini-2.5-flash': { inputPer1k: 0.0003, outputPer1k: 0.0025, cachedInputPer1k: 0.000075 },
+  'gemini-2.5-flash-lite': { inputPer1k: 0.0001, outputPer1k: 0.0004, cachedInputPer1k: 0.000025 },
 };
 /**
  * Fornecedores aceitos na **chave própria do cliente** (feature `ai_own_key`). Sempre o endpoint
@@ -99,16 +105,41 @@ export interface AiOwnKeyStatus {
   updatedAt?: string;
 }
 
-/** Preço de um modelo desconhecido: assume o mais caro da tabela, para nunca subestimar custo. */
+/**
+ * Preço de um modelo desconhecido: fixo e alto, sem desconto de cache, para nunca subestimar
+ * custo (o valor que valia antes da correção do Sonnet 5 para US$ 2/10 por milhão).
+ */
+export const UNKNOWN_MODEL_PRICE: AiModelPrice = { inputPer1k: 0.003, outputPer1k: 0.015 };
+
 export function priceOf(model: string): AiModelPrice {
-  return (
-    AI_MODEL_PRICE[model] ??
-    Object.values(AI_MODEL_PRICE).reduce((worst, p) => (p.outputPer1k > worst.outputPer1k ? p : worst))
-  );
+  return AI_MODEL_PRICE[model] ?? UNKNOWN_MODEL_PRICE;
 }
 
-/** Custo em USD de uma chamada. */
-export function aiCostUsd(model: string, tokensIn: number, tokensOut: number) {
-  const p = priceOf(model);
-  return (tokensIn / 1000) * p.inputPer1k + (tokensOut / 1000) * p.outputPer1k;
+/** Tokens de entrada que vieram do cache do fornecedor (contidos em `tokensIn`). */
+export interface AiCacheTokens {
+  /** lidos do cache */
+  read?: number;
+  /** gravados no cache nesta chamada */
+  write?: number;
+}
+
+/**
+ * Custo em USD de uma chamada. `tokensIn` é a entrada **toda**; a parte que veio do cache (ou
+ * foi gravada nele) sai pelo preço próprio, o resto pelo cheio.
+ */
+export function aiCostUsd(model: string, tokensIn: number, tokensOut: number, cache?: AiCacheTokens) {
+  return costWithPrice(priceOf(model), tokensIn, tokensOut, cache);
+}
+
+/** Mesma conta de `aiCostUsd` com um preço dado (ex.: preço do ambiente para endpoint alternativo). */
+export function costWithPrice(p: AiModelPrice, tokensIn: number, tokensOut: number, cache?: AiCacheTokens) {
+  const read = Math.max(0, Math.min(cache?.read ?? 0, tokensIn));
+  const write = Math.max(0, Math.min(cache?.write ?? 0, tokensIn - read));
+  const plain = tokensIn - read - write;
+  return (
+    (plain / 1000) * p.inputPer1k +
+    (read / 1000) * (p.cachedInputPer1k ?? p.inputPer1k) +
+    (write / 1000) * (p.cacheWritePer1k ?? p.inputPer1k) +
+    (tokensOut / 1000) * p.outputPer1k
+  );
 }

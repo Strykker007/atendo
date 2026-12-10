@@ -20,6 +20,8 @@ export interface RunInput {
   tenantId: string;
   kind: AiTaskKind;
   system: string;
+  /** ver `AiRequest.cachePrefixChars` */
+  cachePrefixChars?: number;
   messages: AiMessage[];
   maxTokens?: number;
   temperature?: number;
@@ -178,13 +180,14 @@ export class AiService {
     try {
       const out = await provider.complete({
         system: input.system,
+        cachePrefixChars: input.cachePrefixChars,
         messages: input.messages,
         maxTokens: input.maxTokens ?? env.AI_MAX_TOKENS,
         temperature: input.temperature,
         timeoutMs: env.AI_TIMEOUT_MS,
         ...(own && { apiKey: own.apiKey, model }),
       });
-      await this.aiUsage.record({ ...base, model: out.model, tokensIn: out.tokensIn, tokensOut: out.tokensOut, latencyMs: Date.now() - started, creditMarkupPct: opts.creditMarkupPct });
+      await this.aiUsage.record({ ...base, model: out.model, tokensIn: out.tokensIn, tokensOut: out.tokensOut, tokensCacheRead: out.tokensCacheRead ?? 0, tokensCacheWrite: out.tokensCacheWrite ?? 0, latencyMs: Date.now() - started, creditMarkupPct: opts.creditMarkupPct });
       if (own?.hadError) await this.ownKeys.markError(input.tenantId, null);
       if (!out.text) throw new BadRequestException('A IA não devolveu resposta.');
       return out.text;

@@ -61,15 +61,24 @@ function toolLines(stage: AgentStage, agent: AiAgentConfig, catalog: AgentCatalo
   return out;
 }
 
-/** Instruções de sistema da rodada: quem a IA é, regras, base, a etapa atual e o formato da resposta. */
-export function agentSystemPrompt(input: { agent: AiAgentConfig; stage: AgentStage; businessName: string; catalog: AgentCatalog; contactName?: string | null; sources?: KnowledgeHit[] | null; fullDocs?: { name: string; text: string }[] }): string {
+type AgentPromptInput = { agent: AiAgentConfig; stage: AgentStage; businessName: string; catalog: AgentCatalog; contactName?: string | null; sources?: KnowledgeHit[] | null; fullDocs?: { name: string; text: string }[] };
+
+const squeeze = (lines: string[]) => lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
+
+/**
+ * Instruções de sistema em duas partes, para o cache de prompt (docs/15-ia.md#cache-de-prompt):
+ * - `stable`: igual em toda rodada do agente — quem a IA é, regras, base e documentos inteiros.
+ *   É o prefixo que o fornecedor guarda em cache (leitura bem mais barata).
+ * - `variable`: muda por conversa/mensagem — nome do contato, trechos buscados, etapa, ferramentas.
+ * Nada que varie pode entrar em `stable`: um caractere diferente invalida o cache dali em diante.
+ */
+export function agentSystemParts(input: AgentPromptInput): { stable: string; variable: string } {
   const { agent, stage, catalog, sources, fullDocs } = input;
   const nomes = new Map(agent.stages.map((s) => [s.id, s.name]));
   const transicoes = stage.transitions.filter((t) => nomes.has(t.to));
-  return [
+  const stable = squeeze([
     `${agent.persona.trim() || `Você é atendente da empresa ${input.businessName}.`} Você conversa pelo WhatsApp com clientes de ${input.businessName}, como uma pessoa da equipe.`,
     `Tom: ${AGENT_TONES[agent.tone] ?? AGENT_TONES.friendly}. Mensagens curtas, naturais, em português do Brasil. Uma pergunta por vez. Para mandar mais de uma mensagem, separe-as no reply com uma linha em branco: cada uma sai como mensagem própria no WhatsApp.`,
-    input.contactName ? `O contato se chama ${input.contactName}.` : '',
     '',
     'REGRAS QUE NUNCA MUDAM:',
     '- Nunca invente preço, prazo, endereço, horário, estoque ou política. Só use o que está na BASE DE CONHECIMENTO. Se não souber, diga que vai verificar e use a ferramenta handoff.',
@@ -81,7 +90,12 @@ export function agentSystemPrompt(input: { agent: AiAgentConfig; stage: AgentSta
     'BASE DE CONHECIMENTO:',
     agent.knowledge.trim() || (fullDocs ? '(veja os documentos abaixo)' : sources ? '(veja os trechos dos documentos abaixo)' : '(vazia — não afirme nenhum fato sobre a empresa)'),
     '',
-    ...(fullDocs ? fullDocumentLines(fullDocs) : documentLines(sources)),
+    ...(fullDocs ? fullDocumentLines(fullDocs) : []),
+  ]).trimEnd();
+  const variable = squeeze([
+    input.contactName ? `O contato se chama ${input.contactName}.` : '',
+    '',
+    ...(fullDocs ? [] : documentLines(sources)),
     `ETAPA ATUAL: ${stage.name} (id ${stage.id})`,
     `O que fazer nesta etapa: ${stage.goal.trim()}`,
     transicoes.length
@@ -94,7 +108,14 @@ export function agentSystemPrompt(input: { agent: AiAgentConfig; stage: AgentSta
     'RESPONDA SOMENTE com um objeto JSON, sem texto antes ou depois, no formato:',
     '{"reply": "mensagem para o contato (pode ser vazia se só for transferir)", "next_stage": "id da etapa seguinte ou vazio para continuar nesta", "actions": [{"tool": "nome", ...campos}], "done": false}',
     '"done": true só quando o atendimento terminou e não há mais nada a fazer.',
-  ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
+  ]).replace(/^\n+/, '');
+  return { stable, variable };
+}
+
+/** Instruções de sistema da rodada inteiras (o prefixo estável + o resto). */
+export function agentSystemPrompt(input: AgentPromptInput): string {
+  const { stable, variable } = agentSystemParts(input);
+  return `${stable}\n\n${variable}`;
 }
 
 /**

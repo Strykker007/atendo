@@ -12,7 +12,7 @@ import type { AiKeyProvider, AiOwnKeyStatus } from '@atendo/shared';
 
 // ---- IA ----
 export type RewriteTone = 'formal' | 'friendly' | 'short' | 'clear';
-export interface AiUsageSummary { period: string; interactions: number; costBrl: number; failed: number; ownKeyInteractions?: number; byKind: { kind: string; count: number; costBrl: number; tokensIn: number; tokensOut: number }[] }
+export interface AiUsageSummary { period: string; interactions: number; costBrl: number; failed: number; ownKeyInteractions?: number; byKind: { kind: string; count: number; costBrl: number; tokensIn: number; tokensOut: number; tokensCacheRead?: number }[] }
 
 /** IA configurada neste ambiente? Sem chave, o front esconde os botões em vez de dar erro. */
 export const useAiStatus = () => {

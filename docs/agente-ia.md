@@ -187,7 +187,9 @@ chamada de reescrita.
 - **Quando usar:** quando a busca ainda erra e o cliente aceita o custo — cada resposta leva o
   documento inteiro (regimento de 62 páginas ≈ 143 mil caracteres ≈ 36 mil tokens; com o Gemini
   flash-lite, frações de centavo por resposta). Indicado com chave própria e modelo de contexto
-  grande. A tela mostra a estimativa de tokens.
+  grande. A tela mostra a estimativa de tokens. Os documentos vão no prefixo estável do
+  prompt, então as respostas seguidas leem do [cache](15-ia.md#cache-de-prompt): na Anthropic
+  o regimento sai a 0,1× do preço de entrada.
 - **Teto:** `KNOWLEDGE_FULL_MAX_CHARS` = 250 mil caracteres somados. Acima disso a opção fica
   desligada na tela e, se já estava ligada, o agente volta para a busca (com aviso no log).
 - O simulador mostra "📄 leu o documento inteiro (N mil caracteres)". Vai no export/import do

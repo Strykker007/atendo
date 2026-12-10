@@ -4,7 +4,7 @@ import { AGENT_DEFAULT_MAX_REPLIES, AGENT_DOCS_MODES, AGENT_TONES, type AgentDoc
 import { AppLogger } from '../../common/observability/app-logger';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AiService } from './ai.service';
-import { agentSystemPrompt, parseAgentReply, stageOf, type AgentCatalog } from './agent-prompt';
+import { agentSystemParts, parseAgentReply, stageOf, type AgentCatalog } from './agent-prompt';
 import { toMessages, type HistoryItem } from './prompts';
 import { KnowledgeService } from './knowledge.service';
 import { QUERY_EXPANSION_SYSTEM, keywordTerms, parseExpansion, queryFromHistory } from './knowledge-text';
@@ -114,12 +114,15 @@ export class AiAgentsService {
       this.catalog(input.tenantId),
       this.docsFor(input.tenantId, input.agent, input.history, input.conversationId),
     ]);
+    const prompt = agentSystemParts({ agent: input.agent, stage, businessName: tenant.name, catalog, contactName: input.contactName, sources: docs?.sources ?? null, fullDocs: docs?.full });
     const raw = await this.ai.run({
       tenantId: input.tenantId,
       kind: 'flow_agent',
       conversationId: input.conversationId,
       userId: input.userId,
-      system: agentSystemPrompt({ agent: input.agent, stage, businessName: tenant.name, catalog, contactName: input.contactName, sources: docs?.sources ?? null, fullDocs: docs?.full }),
+      // prefixo estável primeiro: cache de prompt (docs/15-ia.md#cache-de-prompt)
+      system: `${prompt.stable}\n\n${prompt.variable}`,
+      cachePrefixChars: prompt.stable.length,
       messages,
       maxTokens: 600,
       temperature: 0.3,

@@ -147,6 +147,8 @@ const schema = z.object({
    */
   AI_PRICE_IN_PER_1K: optionalNumber,
   AI_PRICE_OUT_PER_1K: optionalNumber,
+  /** entrada lida do cache (Groq/OpenAI: metade); sem valor = preço cheio de entrada */
+  AI_PRICE_CACHED_IN_PER_1K: optionalNumber,
   /**
    * Orçamento mensal de IA da **plataforma inteira** (todos os tenants somados), em BRL.
    * Alerta por e-mail em 50/80/100% e, ao atingir, desliga a IA até virar o mês — os fluxos

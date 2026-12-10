@@ -18,13 +18,24 @@ export interface AiRequest {
    * ignorando `AI_BASE_URL` (que é configuração da plataforma, não do cliente).
    */
   apiKey?: string;
+  /**
+   * Os primeiros N caracteres de `system` são iguais em toda rodada (persona, regras, base,
+   * documentos): a Anthropic marca esse trecho para o cache; os outros fornecedores fazem cache
+   * de prefixo sozinhos e ignoram o campo.
+   */
+  cachePrefixChars?: number;
 }
 
 export interface AiCompletion {
   text: string;
   model: string;
+  /** entrada **toda**, inclusive o que veio do cache */
   tokensIn: number;
   tokensOut: number;
+  /** parte de `tokensIn` lida do cache do fornecedor */
+  tokensCacheRead?: number;
+  /** parte de `tokensIn` gravada no cache nesta chamada (só Anthropic informa/cobra) */
+  tokensCacheWrite?: number;
 }
 
 export interface AiProvider {

@@ -2431,6 +2431,10 @@ model AiUsage {
   model          String
   tokensIn       Int        @default(0)
   tokensOut      Int        @default(0)
+  /// parte de tokensIn lida do cache de prompt do fornecedor (mais barata)
+  tokensCacheRead  Int      @default(0)
+  /// parte de tokensIn gravada no cache nesta chamada (Anthropic cobra 1,25×)
+  tokensCacheWrite Int      @default(0)
   /// custo calculado no momento da chamada, com a tabela vigente
   costUsd        Decimal    @default(0) @db.Decimal(12, 6)
   costBrl        Decimal    @default(0) @db.Decimal(12, 6)
