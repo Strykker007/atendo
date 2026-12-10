@@ -1,13 +1,15 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
-import { Sora, Source_Sans_3, IBM_Plex_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { Providers } from './providers';
 import { brandCss, envBrandId, getBrand, resolveBrand } from '@/lib/brand';
 
-const display = Sora({ subsets: ['latin'], weight: ['500', '600', '700'], variable: '--font-display' });
-const body = Source_Sans_3({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-body' });
-const mono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['500'], variable: '--font-mono' });
+// fontes no repositório (woff2, só latin): o build não baixa nada do Google — no docker build a
+// rede falhava e derrubava a publicação (10/12/2026)
+const display = localFont({ src: './fonts/sora.woff2', weight: '500 700', variable: '--font-display', display: 'swap' });
+const body = localFont({ src: './fonts/source-sans-3.woff2', weight: '400 700', variable: '--font-body', display: 'swap' });
+const mono = localFont({ src: './fonts/ibm-plex-mono-500.woff2', weight: '500', variable: '--font-mono', display: 'swap' });
 
 /** Marca da requisição. Com `NEXT_PUBLIC_BRAND_ID` nem lê o host (a página pode continuar estática). */
 async function currentBrand() {
