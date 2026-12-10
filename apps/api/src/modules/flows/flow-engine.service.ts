@@ -660,10 +660,13 @@ export class FlowEngineService {
         where: { conversationId: run.conversationId, deletedAt: null },
         orderBy: { createdAt: 'desc' },
         take: 20,
-        select: { direction: true, text: true, internal: true },
+        select: { id: true, direction: true, text: true, internal: true, type: true, transcript: true },
       });
+      // áudio do cliente vira texto antes de o agente ler (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia)
+      const lidas = await this.ai.autoTranscribe(run.tenantId, run.conversationId, history);
       const turn = await this.aiAgents.turn({
-        tenantId: run.tenantId, agent, stageId: vars._agentStage, history: [...history].reverse(),
+        tenantId: run.tenantId, agent, stageId: vars._agentStage,
+        history: [...history].reverse().map((m) => (lidas.has(m.id) ? { ...m, transcript: lidas.get(m.id)! } : m)),
         contactName: run.conversation.contact.name, conversationId: run.conversationId,
       });
       if (turn.rejected.length) this.log.warn(`agente ${node.data.aiAgentId} (run ${runId}) pediu e foi recusado: ${turn.rejected.join('; ')}`);

@@ -10,6 +10,7 @@ import { SkeletonRows } from '@/components/ui/Skeleton';
 import { toast } from '@/components/ui/Toast';
 import { useUI } from '@/lib/store';
 import { FeatureLocked } from '@/components/billing/FeatureLocked';
+import { AutoTranscribeNotice } from '@/components/settings/AutoTranscribe';
 import { useHasFeature, useReviewSaleCheck, useSaleChecks, useSaleSummary, useSalesUsage, type SaleCheckFilter } from '@/lib/hooks';
 
 /**
@@ -41,6 +42,7 @@ export default function VendasIaPage() {
   return (
     <PageShell>
       <PageHeader title="IA de vendas" subtitle="Conferência das vendas declaradas no encerramento — últimos 30 dias" />
+      <AutoTranscribeNotice />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Numero label="Vendas declaradas" valor={declaradas} />
         <Numero label="Confirmadas" valor={r?.confirmed} cls="text-ok" sub={declaradas ? `${Math.round(((r?.confirmed ?? 0) / declaradas) * 100)}%` : undefined} />

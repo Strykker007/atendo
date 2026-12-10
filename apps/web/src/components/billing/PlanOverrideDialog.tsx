@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { OVERRIDABLE_LIMITS, OVERRIDABLE_LIMIT_LABEL, PLAN_FEATURES, PLAN_FEATURE_LABEL, type OverridableLimit, type PlanFeature, type PlanLimits, type PlanLimitsOverride } from '@atendo/shared';
+import { OVERRIDABLE_LIMITS, OVERRIDABLE_LIMIT_LABEL, PLAN_FEATURES, PLAN_FEATURE_LABEL, featureRequiredBy, withRequiredFeatures, type OverridableLimit, type PlanFeature, type PlanLimits, type PlanLimitsOverride } from '@atendo/shared';
 import { cn } from '@/lib/utils';
 import { Modal, Field, inputCls } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -199,8 +199,9 @@ export function PlanOverrideDialog({ tenantId, tenantName, onClose }: { tenantId
               <div className="grid sm:grid-cols-2 gap-1.5 rounded-lg border border-line px-3 py-2">
                 {PLAN_FEATURES.map((f) => (
                   <label key={f} className="flex items-center gap-2 text-[13px]">
-                    <input type="checkbox" checked={features.includes(f)} onChange={(e) => setFeatures((l) => (e.target.checked ? [...l, f] : l.filter((x) => x !== f)))} />
+                    <input type="checkbox" checked={features.includes(f)} disabled={features.includes(f) && featureRequiredBy(f, features).length > 0} onChange={(e) => setFeatures((l) => (e.target.checked ? withRequiredFeatures([...l, f]) : l.filter((x) => x !== f)))} />
                     {PLAN_FEATURE_LABEL[f]}
+                    {features.includes(f) && featureRequiredBy(f, features).length > 0 && <span className="text-[11px] text-faint">(exigido pela IA)</span>}
                     {plano.limits.features?.includes(f) && <span className="text-[11px] text-faint">(no plano)</span>}
                   </label>
                 ))}

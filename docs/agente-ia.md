@@ -64,7 +64,9 @@ regra toda do nosso lado. Alvos de outro cliente são descartados ao salvar o ag
 ## Execução no fluxo
 
 `FlowEngineService.agentStep`: confere a feature, carrega o agente, para no `maxReplies`, lê as
-últimas 20 mensagens (nota interna nunca entra), chama `AiAgentsService.turn`, envia a resposta,
+últimas 20 mensagens (nota interna nunca entra; áudio entra pela transcrição, e com a
+[transcrição automática](transcricao-de-audio.md#transcrição-automática-para-a-ia) ligada os áudios
+sem texto são transcritos antes), chama `AiAgentsService.turn`, envia a resposta,
 grava `vars._agentStage` e `vars._aiTurns` no `FlowRun` e executa as ações, cada uma com **nota
 interna** "🤖 Agente "Ana" transferiu para Vendas — quer comprar" (mudança de etapa também).
 Uma rodada por vez por conversa: a mensagem que chega durante a rodada entra no histórico da

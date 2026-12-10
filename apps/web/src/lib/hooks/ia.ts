@@ -26,6 +26,14 @@ export const useAiTranscribeStatus = () => {
   const q = useQuery({ queryKey: ['ai-transcribe-status'], enabled: feature.has, retry: false, staleTime: 5 * 60_000, queryFn: () => api<{ available: boolean }>('/ai/transcribe/status') });
   return { enabled: feature.has && !!q.data?.available };
 };
+/** Transcrição automática dos áudios que a IA lê (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia). */
+export interface AutoTranscribeSetting { autoTranscribe: boolean; available: boolean }
+export const useAutoTranscribe = () => {
+  const feature = useHasFeature('ai_transcribe');
+  const q = useQuery({ queryKey: ['ai-auto-transcribe'], enabled: feature.has, staleTime: 60_000, queryFn: () => api<AutoTranscribeSetting>('/ai/transcribe/settings') });
+  return { feature: feature.has, data: q.data };
+};
+export const useSaveAutoTranscribe = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (autoTranscribe: boolean) => api<AutoTranscribeSetting>('/ai/transcribe/settings', { method: 'PUT', body: JSON.stringify({ autoTranscribe }) }), onSuccess: (d) => qc.setQueryData(['ai-auto-transcribe'], d) }); };
 /** Transcrever um áudio (docs/transcricao-de-audio.md): o texto fica na mensagem, pedir de novo não cobra. */
 export const useAiTranscribe = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (b: { conversationId: string; messageId: string }) => api<{ transcript: string; transcriptWords: ([number, number] | null)[] | null; cached: boolean }>('/ai/transcribe', { method: 'POST', body: JSON.stringify(b) }), onSuccess: (r) => { if (!r.cached) invAi(qc)(); } }); };
 /** Consumo de IA do mês. Plano só com transcrição não abre `/ai/usage` (rota do copiloto): usa a da transcrição. */

@@ -58,6 +58,9 @@ model Tenant {
   /// a partir de `partnerAttributedAt`. Só o dono do sistema troca
   partnerId           String?
   partnerAttributedAt DateTime?
+  /// transcreve sozinho os áudios que a IA (agente do fluxo, IA de vendas) vai ler; exige a
+  /// feature ai_transcribe (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia)
+  aiAutoTranscribe    Boolean            @default(false)
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
 

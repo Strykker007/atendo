@@ -106,7 +106,7 @@ function servico(opts: { evento?: any; pago?: any; msgs?: any[]; ia?: string; ja
     budget: { findFirst: vi.fn(async () => opts.pago ?? null) },
     conversation: { findUnique: vi.fn(async () => ({ tenant: { name: 'Farmácia X' }, messages: opts.msgs ?? [] })) },
   };
-  const ai: any = { available: vi.fn(async () => true), run: vi.fn(async () => opts.ia ?? '') };
+  const ai: any = { available: vi.fn(async () => true), run: vi.fn(async () => opts.ia ?? ''), autoTranscribe: vi.fn(async () => new Map()) };
   const usage: any = { limits: vi.fn(async () => ({ status: 'active', limits: { features: ['sales_ai'] } })) };
   const queue: any = { add: vi.fn() };
   const aiUsage: any = { current: vi.fn(async () => ({ interactions: 12, costBrl: 3.5 })), summary: vi.fn(async () => ({ byKind: [{ kind: 'sales_signal', count: 40, costBrl: 0.8, tokensIn: 60000, tokensOut: 8000 }] })) };

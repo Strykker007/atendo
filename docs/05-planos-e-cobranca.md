@@ -46,7 +46,7 @@ Seed cria três: Starter (fixo, `hardLimit: true`), Pro e Business (híbridos co
 
 Incluído ilimitado (`null`) nunca bloqueia nem gera excedente (`quota.ts`, `reconcile`) e não dispara alerta de 80%/100%. Na tela de Planos, conversas/mês, mensagens/mês e templates/mês têm o mesmo marcador "Ilimitado" dos limites de quantidade; templates ilimitados mostram aviso de custo.
 
-IA não tem um `aiEnabled` à parte: liga/desliga pelas funcionalidades `ai_copilot` (sugestão, reescrita, resumo), `ai_transcribe` (transcrição de áudio) e `ai_flows` (IA no robô), como qualquer recurso cobrado à parte.
+IA não tem um `aiEnabled` à parte: liga/desliga pelas funcionalidades `ai_copilot` (sugestão, reescrita, resumo), `ai_transcribe` (transcrição de áudio) e `ai_flows` (IA no robô), como qualquer recurso cobrado à parte. **`ai_flows` e `sales_ai` exigem `ai_transcribe`** (`PLAN_FEATURE_REQUIRES`, desde 10/12/2026): a IA precisa entender os áudios do cliente ([transcrição automática](transcricao-de-audio.md#transcrição-automática-para-a-ia)).
 
 ### Modalidade de cobrança e planos gratuitos
 

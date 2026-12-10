@@ -15,6 +15,7 @@ import { toast } from '@/components/ui/Toast';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/Confirm';
 import { AgentDocs, Trecho } from '@/components/agents/AgentDocs';
+import { AutoTranscribeNotice } from '@/components/settings/AutoTranscribe';
 import { useAgentCatalog, useAiAgent, useCan, useDeleteAiAgent, useSaveAiAgent, useSimulateAgent, type AgentCatalog } from '@/lib/hooks';
 
 const novoId = () => Math.random().toString(36).slice(2, 10);
@@ -78,6 +79,7 @@ export default function AgenteIaPage() {
         <Button variant="subtle" onClick={() => setApagar(true)} aria-label="Apagar agente"><Trash2 size={14} /></Button>
         <Button onClick={salvar} loading={save.isPending} disabled={!sujo}>{sujo ? 'Salvar' : 'Salvo'}</Button>
       </div>
+      <AutoTranscribeNotice />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
         <div className="space-y-4 min-w-0">

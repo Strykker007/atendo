@@ -47,6 +47,12 @@ export class SalesAiService {
     @InjectQueue(QUEUE_SALES_AI) private readonly queue: Queue,
   ) {}
 
+  /** Áudios viram texto antes de a IA ler (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia). */
+  private async withAudioText<M extends { id: string; type: string; transcript: string | null; internal: boolean }>(tenantId: string, conversationId: string, msgs: M[]): Promise<M[]> {
+    const lidas = await this.ai.autoTranscribe(tenantId, conversationId, msgs);
+    return lidas.size ? msgs.map((m) => (lidas.has(m.id) ? { ...m, transcript: lidas.get(m.id)! } : m)) : msgs;
+  }
+
   async enabledFor(tenantId: string): Promise<boolean> {
     const c = this.ligado.get(tenantId);
     if (c && Date.now() - c.at < 60_000) return c.on;
@@ -137,11 +143,12 @@ export class SalesAiService {
     const ultima = conv.messages[0];
     // sem mensagem nova desde a última leitura: não chama (nem cobra) a IA de novo
     if (!ultima || conv.salesSignal?.lastMessageId === ultima.id) return;
-    const msgs = [...conv.messages].reverse();
+    let msgs = [...conv.messages].reverse();
     if (!msgs.some((m) => m.direction === 'in')) return;
+    if (!(await this.enabledFor(conv.tenantId))) return;
+    msgs = await this.withAudioText(conv.tenantId, conversationId, msgs);
     const transcript = salesTranscript(msgs.map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })), SIGNAL_HISTORY);
     if (!transcript) return;
-    if (!(await this.enabledFor(conv.tenantId))) return;
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
     // tenantId + occurredAt usa o índice do ledger; só as linhas de hoje da loja
@@ -199,7 +206,7 @@ export class SalesAiService {
       },
     });
     if (!conv) throw new NotFoundException('Conversa não encontrada');
-    const msgs = [...conv.messages].reverse().map((m) => ({ ...m, direction: m.direction as 'in' | 'out' }));
+    const msgs = await this.withAudioText(u.tenantId, conversationId, [...conv.messages].reverse().map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })));
     const transcript = salesTranscript(msgs, HELP_HISTORY);
     if (!transcript) throw new BadRequestException('A conversa ainda não tem mensagens para a IA ler.');
     const agora = new Date();
@@ -303,7 +310,8 @@ export class SalesAiService {
       },
     });
     if (!conv) return;
-    const transcript = salesTranscript([...conv.messages].reverse().map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })), CHECK_HISTORY);
+    const lidas = await this.withAudioText(ev.tenantId, conversationId, [...conv.messages].reverse());
+    const transcript = salesTranscript(lidas.map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })), CHECK_HISTORY);
     if (!transcript) {
       await this.salvar({ ...base, verdict: 'doubtful', source: 'ai', reason: 'O atendimento não tem conversa escrita para confirmar a compra.', evidence: null });
       return;

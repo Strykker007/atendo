@@ -1,11 +1,16 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
-import { IsUUID } from 'class-validator';
+import { Body, Controller, Get, Post, Put, UseGuards } from '@nestjs/common';
+import { IsBoolean, IsUUID } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TenantGuard } from '../auth/tenant.guard';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { FeatureGuard, RequireFeature } from '../billing/feature.guard';
+import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
 import { AiService } from './ai.service';
 import { transcribeOn } from './providers/transcribe';
+
+class AutoTranscribeDto {
+  @IsBoolean() autoTranscribe: boolean;
+}
 
 class TranscribeDto {
   @IsUUID() conversationId: string;
@@ -32,6 +37,20 @@ export class AiTranscribeController {
   @Get('usage')
   usage(@CurrentUser() u: AuthUser) {
     return this.ai.summaryOfUsage(u.tenantId);
+  }
+
+  /** Transcrição automática dos áudios que a IA lê (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia). */
+  @Get('settings')
+  settings(@CurrentUser() u: AuthUser) {
+    return this.ai.autoTranscribeSetting(u.tenantId);
+  }
+
+  /** Liga/desliga: cada áudio transcrito gasta 1 interação de IA, por isso é de quem cuida da cobrança. */
+  @Put('settings')
+  @UseGuards(PermissionsGuard)
+  @RequirePermission('billing.manage')
+  saveSettings(@CurrentUser() u: AuthUser, @Body() dto: AutoTranscribeDto) {
+    return this.ai.setAutoTranscribe(u.tenantId, dto.autoTranscribe);
   }
 
   /** Transcrever um áudio. Já transcrito: devolve o texto sem cobrar. */

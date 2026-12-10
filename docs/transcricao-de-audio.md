@@ -1,7 +1,8 @@
 # Transcrição de áudio
 
-Botão **Transcrever** embaixo de cada áudio do chat, como no WhatsApp. **Só a pedido**: não há
-transcrição automática, porque cada áudio transcrito custa (113 mil áudios por mês em produção em
+Botão **Transcrever** embaixo de cada áudio do chat, como no WhatsApp. Para o atendente é **só a
+pedido**; para a IA existe a [transcrição automática](#transcrição-automática-para-a-ia), ligada por
+empresa. Não transcrevemos todo áudio que chega porque cada áudio transcrito custa (113 mil áudios por mês em produção em
 nov/2026; transcrever todos sairia ~US$ 90/mês, e sob demanda fica em poucos dólares).
 
 O WhatsApp não entrega transcrição pela API (nem a oficial, nem a Evolution): a do app é feita no
@@ -35,6 +36,42 @@ IA do mês, para plano sem copiloto) e `POST /ai/transcribe`; no front,
 `useAiTranscribeStatus`. Até a v1 com essa feature, a transcrição vinha junto do `ai_copilot`:
 plano que deve manter o botão precisa ganhar `ai_transcribe` em **Planos** (ou por cliente).
 Chave própria do cliente (`ai_own_key`) não é usada aqui: a transcrição sempre vai pela chave da plataforma.
+
+## Transcrição automática para a IA
+
+Desde 10/12/2026. O agente de IA do fluxo, o bloco IA "Responder" e a IA de vendas leem a conversa
+em texto. Antes, áudio sumia do histórico do agente (a IA respondia como se ele não existisse) e na
+IA de vendas aparecia "[áudio sem transcrição]". Quem usa a IA para argumentar precisa que ela
+entenda o que o cliente falou.
+
+- **Opção por empresa** (`tenants.aiAutoTranscribe`, migration
+  `20270313000000_tenant_ai_auto_transcribe`, só acrescenta coluna com padrão `false`):
+  **Configurações → Empresa → Transcrição automática para a IA**. Liga/desliga quem tem
+  `billing.manage`, porque cada áudio custa. Desligada por padrão: ninguém passa a pagar sem saber.
+- **Só os áudios que a IA lê** (decisão de 10/12/2026): `AiService.autoTranscribe` roda logo antes
+  de a IA ler a conversa (agente: `FlowEngineService.agentStep`; bloco Responder:
+  `FlowStepsService`; IA de vendas: análise, Perguntar à IA e conferência do "comprou"). Pega os
+  áudios ainda sem texto no histórico que vai para a IA, no máximo os **3** mais recentes
+  (`AUTO_TRANSCRIBE_MAX`). Conversa sem IA não transcreve nada.
+- **Exige a feature `ai_transcribe`** no plano (decisão de 10/12/2026). Para o cliente não descobrir
+  isso tentando, IA nos fluxos e IA de vendas **puxam** a transcrição: `PLAN_FEATURE_REQUIRES`
+  (`packages/shared/src/plans.ts`), aplicado ao ler os limites (`effectiveLimits`, vale para plano
+  gravado antes da regra), ao salvar plano (`normalizePlan`) e plano personalizado, e na tela de
+  Planos (a caixa fica marcada e travada, com 🔒).
+- **Aviso na tela:** com a opção desligada, o editor do agente e a tela IA de vendas mostram "A IA não
+  entende áudios", com o botão **Ligar transcrição** (ou "peça ao administrador", sem permissão).
+- **Arquivo ainda baixando:** espera até 10 s o áudio chegar ao storage; não chegou, segue sem.
+- **Uma vez por áudio:** trava no Redis (`ai:transcribe:lock:<messageId>`, 90 s). Agente e IA de
+  vendas pedindo o mesmo áudio juntos: um transcreve, o outro espera o texto (até 30 s).
+- **Nunca derruba a IA:** falhou (sem saldo, fornecedor fora), a IA lê "[o cliente mandou um áudio
+  que não foi transcrito]" e o agente pede, com gentileza, que o cliente escreva.
+- **Cobrança:** igual ao botão: 1 interação de IA por áudio (incluído no plano → saldo de IA →
+  não transcreve). O texto fica na mensagem e aparece para o atendente também.
+- **Como a IA lê:** `aiText` (`apps/api/src/modules/ai/prompts.ts`): "(áudio) texto falado";
+  sem fala, "[áudio sem fala reconhecida]". A busca nos documentos usa só o texto falado.
+
+API: `GET /ai/transcribe/settings` → `{ autoTranscribe, available }`;
+`PUT /ai/transcribe/settings { autoTranscribe }` (`billing.manage`). Ambas com feature `ai_transcribe`.
 
 ## Cobrança
 

@@ -105,6 +105,28 @@ export const PLAN_FEATURE_LABEL: Record<PlanFeature, string> = {
   ai_transcribe: 'Transcrição de áudio',
 };
 
+/**
+ * Recurso que exige outro no mesmo plano. A IA que lê a conversa (agente no fluxo, IA de vendas)
+ * precisa entender áudio: sem a transcrição ela fica surda ao cliente que manda áudio, e o cliente
+ * só descobriria tentando (decisão de 10/12/2026, docs/transcricao-de-audio.md#transcrição-automática-para-a-ia).
+ */
+export const PLAN_FEATURE_REQUIRES: Partial<Record<PlanFeature, PlanFeature[]>> = {
+  ai_flows: ['ai_transcribe'],
+  sales_ai: ['ai_transcribe'],
+};
+
+/** Lista de recursos com os exigidos incluídos (vale para o plano, o personalizado e a tela de planos). */
+export function withRequiredFeatures(features: readonly PlanFeature[] = []): PlanFeature[] {
+  const out = new Set(features);
+  for (const f of features) for (const r of PLAN_FEATURE_REQUIRES[f] ?? []) out.add(r);
+  return [...out];
+}
+
+/** Recursos marcados que exigem `feature` (para travar a caixa na tela de planos). */
+export function featureRequiredBy(feature: PlanFeature, features: readonly PlanFeature[]): PlanFeature[] {
+  return features.filter((f) => PLAN_FEATURE_REQUIRES[f]?.includes(feature));
+}
+
 /** Limites de quantidade checados na criação/ativação (ver `PlanLimitGuard` na API). */
 export type CountLimit = 'maxNumbers' | 'maxAgents' | 'maxFlows' | 'maxQuickReplies' | 'maxCompanies';
 export const COUNT_LIMIT_LABEL: Record<CountLimit, string> = { maxNumbers: 'números de WhatsApp', maxAgents: 'usuários', maxFlows: 'fluxos ativos', maxQuickReplies: 'respostas rápidas', maxCompanies: 'empresas' };

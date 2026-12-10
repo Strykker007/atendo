@@ -69,7 +69,7 @@ para a empresa toda; o conteúdo vem da API, que filtra quem pode ver. A consult
   foi a 12 s em 07/12 (a faixa parecia parada) e voltou a 20 s em 08/12 com o socket avisando na hora e a fala do
   vendedor atualizando sem IA — a espera maior junta mais mensagens numa análise só.
 - Sem mensagem nova desde a última leitura (`lastMessageId`): não chama a IA.
-- A IA lê as **últimas 30 mensagens** (áudio pela [transcrição](transcricao-de-audio.md), se houver; nota interna
+- A IA lê as **últimas 30 mensagens** (áudio pela [transcrição](transcricao-de-audio.md); com a [transcrição automática](transcricao-de-audio.md#transcrição-automática-para-a-ia) ligada, os áudios sem texto são transcritos antes da leitura; nota interna
   fora; mídia vira marcador), há quanto tempo o cliente espera resposta (`awaitingSince`), os últimos 3
   orçamentos da conversa e os **números do vendedor** (`replyStats`, contados sem IA). Cada fala vem marcada
   `CLIENTE`, `VENDEDOR` (mensagem com `authorId`, escrita por uma pessoa) ou `LOJA (automática)` (fluxo,

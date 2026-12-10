@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException,
 import { Prisma, type AiTaskKind } from '@prisma/client';
 import { PLAN_FEATURE_LABEL, type PlanFeature, type RewriteTone } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { RedisService } from '../../common/redis/redis.service';
 import { StorageService } from '../../common/storage/storage.service';
 import { AppLogger } from '../../common/observability/app-logger';
 import { UsageService } from '../billing/usage.service';
@@ -29,6 +30,22 @@ export interface RunInput {
   userId?: string;
 }
 
+/** áudios sem texto transcritos por leitura da IA (os mais recentes) */
+export const AUTO_TRANSCRIBE_MAX = 3;
+const AUTO_TRANSCRIBE_MEDIA_WAIT_MS = 10_000;
+const AUTO_TRANSCRIBE_PEER_WAIT_MS = 30_000;
+
+/** Tenta `fn` a cada segundo até devolver algo diferente de null ou o prazo acabar. */
+async function pollUntil<T>(fn: () => Promise<T | null>, ms: number): Promise<T | null> {
+  const fim = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v !== null) return v;
+    if (Date.now() >= fim) return null;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
 @Injectable()
 export class AiService {
   private readonly log = new AppLogger(AiService.name);
@@ -41,6 +58,7 @@ export class AiService {
     private readonly ownKeys: AiOwnKeyService,
     private readonly credits: AiCreditsService,
     private readonly storage: StorageService,
+    private readonly redis: RedisService,
   ) {}
 
   /** IA utilizável por este tenant: a da plataforma ou a chave própria dele. */
@@ -140,7 +158,7 @@ export class AiService {
    * plataforma (`AI_TRANSCRIBE_*`), contando na quota de IA do plano como uma interação. O texto
    * fica na mensagem: pedir de novo (ou outro atendente abrir) não cobra outra vez.
    */
-  async transcribe(tenantId: string, conversationId: string, messageId: string, userId: string): Promise<{ transcript: string; transcriptWords: TranscriptWords | null; cached: boolean }> {
+  async transcribe(tenantId: string, conversationId: string, messageId: string, userId?: string): Promise<{ transcript: string; transcriptWords: TranscriptWords | null; cached: boolean }> {
     const m = await this.prisma.message.findFirst({
       where: { id: messageId, conversationId, deletedAt: null, conversation: { tenantId } },
       select: { type: true, mediaUrl: true, mediaMime: true, transcript: true, transcriptWords: true },
@@ -170,6 +188,69 @@ export class AiService {
       this.log.warn(`transcrição falhou: ${reason}`, { kind: 'transcribe' });
       throw new BadRequestException('Não foi possível transcrever este áudio agora. Tente de novo.');
     }
+  }
+
+  // ---------- transcrição automática para a IA ----------
+
+  /** Liga/desliga a transcrição automática (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia). */
+  async autoTranscribeSetting(tenantId: string) {
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { aiAutoTranscribe: true } });
+    return { autoTranscribe: t.aiAutoTranscribe, available: transcribeOn() };
+  }
+
+  async setAutoTranscribe(tenantId: string, on: boolean) {
+    await this.prisma.tenant.update({ where: { id: tenantId }, data: { aiAutoTranscribe: on } });
+    return this.autoTranscribeSetting(tenantId);
+  }
+
+  /**
+   * Antes de a IA ler a conversa: transcreve os áudios recentes ainda sem texto, se a empresa
+   * ligou a opção e tem a feature `ai_transcribe`. Só os áudios que a IA vai ler (decisão de
+   * 10/12/2026), no máximo `AUTO_TRANSCRIBE_MAX`. Devolve o texto por id da mensagem.
+   * **Nunca lança**: o que falhar, a IA lê como "áudio que não foi transcrito".
+   */
+  async autoTranscribe(tenantId: string, conversationId: string, items: { id: string; type?: string | null; transcript?: string | null; internal?: boolean }[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const pend = items.filter((m) => m.type === 'audio' && m.transcript == null && !m.internal).slice(-AUTO_TRANSCRIBE_MAX);
+    if (!pend.length || !transcribeOn()) return out;
+    try {
+      const [t, plan] = await Promise.all([
+        this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { aiAutoTranscribe: true } }),
+        this.usage.limits(tenantId),
+      ]);
+      if (!t?.aiAutoTranscribe || !plan?.limits.features?.includes('ai_transcribe')) return out;
+    } catch { return out; }
+    for (const m of pend) {
+      try {
+        const text = await this.transcribeOnce(tenantId, conversationId, m.id);
+        if (text !== null) out.set(m.id, text);
+      } catch (err) {
+        this.log.warn(`transcrição automática falhou (${m.id}): ${err instanceof Error ? err.message : err}`, { kind: 'transcribe' });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Um áudio é transcrito uma vez só, mesmo com o agente e a IA de vendas pedindo juntos: quem
+   * pega a trava transcreve; o outro espera o texto aparecer no banco.
+   */
+  private async transcribeOnce(tenantId: string, conversationId: string, messageId: string): Promise<string | null> {
+    const lock = `ai:transcribe:lock:${messageId}`;
+    if (await this.redis.set(lock, '1', 'PX', 90_000, 'NX')) {
+      try {
+        // o áudio chega antes do arquivo: espera o download para o nosso storage
+        const ready = await pollUntil(async () => {
+          const m = await this.prisma.message.findUnique({ where: { id: messageId }, select: { mediaUrl: true } });
+          return m?.mediaUrl?.startsWith(`media/${tenantId}/`) ? true : null;
+        }, AUTO_TRANSCRIBE_MEDIA_WAIT_MS);
+        if (!ready) return null;
+        return (await this.transcribe(tenantId, conversationId, messageId)).transcript;
+      } finally {
+        await this.redis.del(lock).catch(() => undefined);
+      }
+    }
+    return pollUntil(async () => (await this.prisma.message.findUnique({ where: { id: messageId }, select: { transcript: true } }))?.transcript ?? null, AUTO_TRANSCRIBE_PEER_WAIT_MS);
   }
 
   /** Chamada + ledger (sucesso e falha). */
@@ -212,7 +293,7 @@ export class AiService {
         tenant: { select: { name: true } },
         contact: { select: { name: true, phone: true } },
         // apagada não entra no contexto da IA (docs/apagar-mensagens.md)
-        messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: HISTORY_LIMIT, select: { direction: true, text: true, internal: true } },
+        messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: HISTORY_LIMIT, select: { id: true, direction: true, text: true, internal: true, type: true, transcript: true } },
       },
     });
     if (!conv) throw new BadRequestException('Conversa não encontrada');
