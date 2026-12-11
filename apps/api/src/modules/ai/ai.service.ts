@@ -33,6 +33,17 @@ export interface RunInput {
 /** áudios sem texto transcritos por leitura da IA (os mais recentes) */
 export const AUTO_TRANSCRIBE_MAX = 3;
 const AUTO_TRANSCRIBE_MEDIA_WAIT_MS = 10_000;
+/** fotos do cliente descritas por leitura da IA (as mais recentes) — docs/agente-ia.md#fotos-do-cliente */
+export const AUTO_VISION_MAX = 2;
+/** acima disso a foto não vai ao modelo (custo e limite dos fornecedores) */
+const VISION_MAX_BYTES = 5 * 1024 * 1024;
+const VISION_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const VISION_SYSTEM = [
+  'Você descreve, para um atendente de loja, a foto que o cliente mandou no WhatsApp.',
+  'Em até 3 frases, objetivo: o que aparece (produto, marca, modelo, embalagem, receita, documento, defeito, lugar), cores e textos legíveis importantes (nome de remédio, dosagem, preço, código).',
+  'Não identifique pessoas pelo rosto nem descreva características físicas delas. Não invente o que não dá para ver; se a foto estiver ruim, diga isso.',
+  'Responda só a descrição, sem comentários.',
+].join('\n');
 const AUTO_TRANSCRIBE_PEER_WAIT_MS = 30_000;
 
 /** Tenta `fn` a cada segundo até devolver algo diferente de null ou o prazo acabar. */
@@ -209,17 +220,29 @@ export class AiService {
    * 10/12/2026), no máximo `AUTO_TRANSCRIBE_MAX`. Devolve o texto por id da mensagem.
    * **Nunca lança**: o que falhar, a IA lê como "áudio que não foi transcrito".
    */
-  async autoTranscribe(tenantId: string, conversationId: string, items: { id: string; type?: string | null; transcript?: string | null; internal?: boolean }[]): Promise<Map<string, string>> {
+  async autoTranscribe(tenantId: string, conversationId: string, items: { id: string; type?: string | null; transcript?: string | null; internal?: boolean; direction?: string }[]): Promise<Map<string, string>> {
     const out = new Map<string, string>();
-    const pend = items.filter((m) => m.type === 'audio' && m.transcript == null && !m.internal).slice(-AUTO_TRANSCRIBE_MAX);
-    if (!pend.length || !transcribeOn()) return out;
+    let pend = transcribeOn() ? items.filter((m) => m.type === 'audio' && m.transcript == null && !m.internal).slice(-AUTO_TRANSCRIBE_MAX) : [];
+    // fotos do cliente (as da equipe a IA já sabe o que são)
+    let fotos = items.filter((m) => m.type === 'image' && m.transcript == null && !m.internal && m.direction !== 'out').slice(-AUTO_VISION_MAX);
+    if (!pend.length && !fotos.length) return out;
     try {
       const [t, plan] = await Promise.all([
-        this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { aiAutoTranscribe: true } }),
+        this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { aiAutoTranscribe: true, aiReadImages: true } }),
         this.usage.limits(tenantId),
       ]);
-      if (!t?.aiAutoTranscribe || !plan?.limits.features?.includes('ai_transcribe')) return out;
+      const feats = plan?.limits.features ?? [];
+      if (!t?.aiAutoTranscribe || !feats.includes('ai_transcribe')) pend = [];
+      if (!t?.aiReadImages || !feats.includes('ai_vision')) fotos = [];
     } catch { return out; }
+    for (const m of fotos) {
+      try {
+        const text = await this.describeOnce(tenantId, conversationId, m.id);
+        if (text !== null) out.set(m.id, text);
+      } catch (err) {
+        this.log.warn(`leitura de foto falhou (${m.id}): ${err instanceof Error ? err.message : err}`, { kind: 'vision' });
+      }
+    }
     for (const m of pend) {
       try {
         const text = await this.transcribeOnce(tenantId, conversationId, m.id);
@@ -251,6 +274,59 @@ export class AiService {
       }
     }
     return pollUntil(async () => (await this.prisma.message.findUnique({ where: { id: messageId }, select: { transcript: true } }))?.transcript ?? null, AUTO_TRANSCRIBE_PEER_WAIT_MS);
+  }
+
+  /** Mesma trava da transcrição: agente e IA de vendas pedindo juntos descrevem a foto uma vez só. */
+  private async describeOnce(tenantId: string, conversationId: string, messageId: string): Promise<string | null> {
+    const lock = `ai:vision:lock:${messageId}`;
+    if (await this.redis.set(lock, '1', 'PX', 90_000, 'NX')) {
+      try {
+        const ready = await pollUntil(async () => {
+          const m = await this.prisma.message.findUnique({ where: { id: messageId }, select: { mediaUrl: true } });
+          return m?.mediaUrl?.startsWith(`media/${tenantId}/`) ? true : null;
+        }, AUTO_TRANSCRIBE_MEDIA_WAIT_MS);
+        if (!ready) return null;
+        return await this.describeImage(tenantId, conversationId, messageId);
+      } finally {
+        await this.redis.del(lock).catch(() => undefined);
+      }
+    }
+    return pollUntil(async () => (await this.prisma.message.findUnique({ where: { id: messageId }, select: { transcript: true } }))?.transcript ?? null, AUTO_TRANSCRIBE_PEER_WAIT_MS);
+  }
+
+  /**
+   * Foto do cliente → descrição curta guardada em `messages.transcript` (docs/agente-ia.md#fotos-do-cliente).
+   * Uma vez por foto: já descrita, devolve o texto sem chamar a IA. 1 interação de IA (`vision`).
+   */
+  async describeImage(tenantId: string, conversationId: string, messageId: string): Promise<string | null> {
+    const m = await this.prisma.message.findFirst({ where: { id: messageId, conversation: { tenantId } }, select: { type: true, mediaUrl: true, mediaMime: true, transcript: true } });
+    if (!m || m.type !== 'image' || !m.mediaUrl) return null;
+    if (m.transcript != null) return m.transcript;
+    const obj = await this.storage.get(m.mediaUrl);
+    const mime = (m.mediaMime || obj.mimeType || '').split(';')[0].trim().toLowerCase();
+    if (!VISION_MIMES.includes(mime) || obj.data.length > VISION_MAX_BYTES) return null;
+    const text = (await this.run({
+      tenantId,
+      kind: 'vision',
+      conversationId,
+      system: VISION_SYSTEM,
+      messages: [{ role: 'user', content: 'Descreva a foto que o cliente mandou.', images: [{ mimeType: mime, data: obj.data.toString('base64') }] }],
+      maxTokens: 250,
+      temperature: 0,
+    })).trim().slice(0, 1000);
+    await this.prisma.message.update({ where: { id: messageId }, data: { transcript: text } });
+    return text;
+  }
+
+  /** Liga/desliga a leitura de fotos (feature `ai_vision`). */
+  async readImagesSetting(tenantId: string) {
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { aiReadImages: true } });
+    return { readImages: t.aiReadImages };
+  }
+
+  async setReadImages(tenantId: string, on: boolean) {
+    await this.prisma.tenant.update({ where: { id: tenantId }, data: { aiReadImages: on } });
+    return this.readImagesSetting(tenantId);
   }
 
   /** Chamada + ledger (sucesso e falha). */

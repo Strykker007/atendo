@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AI_KEY_PROVIDERS } from '@atendo/shared';
 import { RedisService } from '../../../common/redis/redis.service';
-import type { AiCompletion, AiProvider, AiRequest } from '../ai.types';
+import { chatMessages, type AiCompletion, type AiProvider, type AiRequest } from '../ai.types';
 import { AiBusyError, modelChain, parseGeminiQuota } from '../ai-busy';
 import { postWithRetry, providerError } from './retry';
 
@@ -56,7 +56,7 @@ export class GeminiProvider implements AiProvider {
           `${OFFICIAL}/chat/completions`,
           {
             headers: { Authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
-            body: JSON.stringify({ model, max_tokens: req.maxTokens, temperature: req.temperature, messages: [{ role: 'system', content: req.system }, ...req.messages] }),
+            body: JSON.stringify({ model, max_tokens: req.maxTokens, temperature: req.temperature, messages: chatMessages(req.system, req.messages) }),
           },
           i < chain.length - 1 ? Math.min(left, SLOW_MODEL_MS) : left,
           RETRYABLE,

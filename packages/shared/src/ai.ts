@@ -23,6 +23,8 @@ export const AiTask = {
   TRANSCRIBE: 'transcribe',
   /** copiloto: "Argumentar" — a ideia do vendedor vira argumento de venda (docs/ia-vendedora.md#argumentar) */
   ARGUE: 'argue',
+  /** foto do cliente descrita para a IA ler (docs/agente-ia.md#fotos-do-cliente) */
+  VISION: 'vision',
 } as const;
 export type AiTask = (typeof AiTask)[keyof typeof AiTask];
 
@@ -36,6 +38,7 @@ export const AI_TASK_LABEL: Record<AiTask, string> = {
   knowledge: 'Leitura de documentos do agente',
   transcribe: 'Transcrição de áudio',
   argue: 'Argumentar (copiloto de venda)',
+  vision: 'Leitura de foto',
 };
 
 export const REWRITE_TONES = {

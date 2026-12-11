@@ -255,6 +255,36 @@ Quando passar a valer a pena (dezenas de milhares de trechos num agente), o cami
 separado com pgvector — não trocar a imagem do banco principal (Alpine → Debian muda a ordenação
 de texto e pede reindexação).
 
+## Arquivos
+
+(11/12/2026) Seção **Arquivos que a IA pode enviar** no editor: foto, vídeo, documento ou áudio
+(limites do WhatsApp, até 30), cada um com **o que é e quando enviar** e legenda opcional. Fica em
+`ai_agents.files` (JSON `AgentFile[]`, migration `20270317000000_ai_agent_files`). Ao salvar,
+`cleanFiles` descarta chave de outro tenant, formato desconhecido e arquivo sem descrição.
+
+- A lista vai no **prefixo estável** do prompt (cache) e a IA pede `{"tool": "send_file", "fileId"}`.
+  Vale em todas as etapas, sem marcar ferramenta; no máximo 3 por resposta; repetido sai uma vez.
+- O motor envia o texto do `reply` primeiro e depois o arquivo (`FlowOutputService.sendItem`, como
+  o bloco Conteúdo), com nota interna "enviou o arquivo: X". Falhou o envio: nota e segue.
+- Para não reenviar: foto, vídeo e documento entram no histórico que a IA lê como "[a equipe enviou
+  um vídeo] legenda" (`aiText`), antes ignorados quando não tinham legenda.
+- Exportar agente (modelo de perfil) não leva os arquivos: as chaves são do storage da empresa.
+
+## Fotos do cliente
+
+(11/12/2026) Feature **`ai_vision`** ("Leitura de fotos pela IA") + chave em Configurações
+(`tenants.aiReadImages`, `billing.manage`; `GET/PUT /ai/vision/settings`). Ligada, antes de a IA ler
+a conversa (agente, IA de vendas, Argumentar — o mesmo ponto da transcrição automática,
+`AiService.autoTranscribe`), as **2 fotos mais recentes do cliente** ainda sem descrição vão ao
+modelo da empresa com a imagem (`AiMessage.images`: data URL no formato Chat Completions, bloco
+`image` na Anthropic) e voltam como descrição curta guardada em `messages.transcript`. A IA lê
+"[o cliente mandou uma foto (o que aparece: …)] legenda". Uma vez por foto (trava no Redis), 1
+interação (`kind = 'vision'`). JPG, PNG, WebP e GIF até 5 MB; o resto fica como "mandou uma foto".
+O prompt de descrição não identifica pessoas pelo rosto.
+
+Requer modelo com visão (gpt-4o-mini, Claude Haiku, Gemini). Modelo só de texto (ex.: Llama no
+Groq): a chamada falha, fica no diagnóstico e a IA segue sem a descrição.
+
 ## Simulador
 
 No editor, ao lado: conversa de teste com o agente **salvo** (`POST /ai/agents/:id/simulate`).

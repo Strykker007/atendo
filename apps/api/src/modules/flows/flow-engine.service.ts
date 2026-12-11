@@ -721,6 +721,13 @@ export class FlowEngineService {
           case 'handoff':
             await this.handoff(runId, `agente de IA chamou um atendente${a.reason ? `: ${a.reason}` : ''}`);
             return 'ended';
+          case 'send_file': {
+            // arquivo do agente (docs/agente-ia.md#arquivos): falhou o envio, avisa a equipe e segue
+            const f = agent.files?.find((x) => x.id === a.fileId);
+            if (f) await this.output.sendItem(run.conversationId, { id: f.id, kind: f.kind, mediaKey: f.mediaKey, mediaName: f.mediaName, mimeType: f.mimeType, text: f.caption }, null, 1200)
+              .catch((e) => nota(`🤖 Agente "${agent.name}" não conseguiu enviar o arquivo "${a.name}": ${e instanceof Error ? e.message : e}`));
+            break;
+          }
           case 'close':
             await acao({ kind: 'set_status', status: 'closed', outcome: a.outcome, closeReasonId: a.closeReasonId });
             await this.finish(runId, 'done', 'agente de IA encerrou');

@@ -59,3 +59,30 @@ export class AiTranscribeController {
     return this.ai.transcribe(u.tenantId, dto.conversationId, dto.messageId, u.id);
   }
 }
+
+class ReadImagesDto {
+  @IsBoolean() readImages: boolean;
+}
+
+/**
+ * Leitura de fotos pela IA (docs/agente-ia.md#fotos-do-cliente): feature própria (`ai_vision`).
+ * Ligada, a foto do cliente vira descrição antes de a IA ler a conversa; 1 interação por foto.
+ */
+@Controller('ai/vision')
+@UseGuards(JwtAuthGuard, TenantGuard, FeatureGuard)
+@RequireFeature('ai_vision')
+export class AiVisionController {
+  constructor(private readonly ai: AiService) {}
+
+  @Get('settings')
+  settings(@CurrentUser() u: AuthUser) {
+    return this.ai.readImagesSetting(u.tenantId);
+  }
+
+  @Put('settings')
+  @UseGuards(PermissionsGuard)
+  @RequirePermission('billing.manage')
+  saveSettings(@CurrentUser() u: AuthUser, @Body() dto: ReadImagesDto) {
+    return this.ai.setReadImages(u.tenantId, dto.readImages);
+  }
+}

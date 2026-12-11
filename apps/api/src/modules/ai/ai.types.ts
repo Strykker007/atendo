@@ -2,6 +2,18 @@
 export interface AiMessage {
   role: 'user' | 'assistant';
   content: string;
+  /** fotos junto do texto (leitura de foto, docs/agente-ia.md#fotos-do-cliente): base64 sem prefixo */
+  images?: { mimeType: string; data: string }[];
+}
+
+/** Mensagens no formato Chat Completions (OpenAI, Groq, Gemini compatível): foto vira `image_url` em data URL. */
+export function chatMessages(system: string, messages: AiMessage[]) {
+  return [
+    { role: 'system', content: system },
+    ...messages.map((m) => (m.images?.length
+      ? { role: m.role, content: [{ type: 'text', text: m.content }, ...m.images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mimeType};base64,${i.data}` } }))] }
+      : { role: m.role, content: m.content })),
+  ];
 }
 
 export interface AiRequest {

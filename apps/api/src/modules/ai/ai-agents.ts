@@ -1,6 +1,6 @@
 import { parsePortableAiAgentFile, toBundle, SALES_INTENT_LABEL, SALES_OBJECTION_LABEL, SALES_PROFILE_LABEL, SALES_TEMPERATURE_LABEL } from '@atendo/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { AGENT_DEFAULT_MAX_REPLIES, AGENT_DOCS_MODES, AGENT_TONES, type AgentDocsMode, type AgentStage, type AgentToolTargets, type AgentTurn, type AiAgentConfig, type AgentTone, type KnowledgeHit } from '@atendo/shared';
+import { AGENT_DEFAULT_MAX_REPLIES, AGENT_DOCS_MODES, AGENT_TONES, type AgentDocsMode, type AgentStage, type AgentToolTargets, type AgentTurn, type AiAgentConfig, type AgentTone, type KnowledgeHit, type AgentFile, AGENT_MAX_FILES, CONTENT_MEDIA_RULES } from '@atendo/shared';
 import { AppLogger } from '../../common/observability/app-logger';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AiService } from './ai.service';
@@ -11,7 +11,33 @@ import { QUERY_EXPANSION_SYSTEM, keywordTerms, parseExpansion, queryFromHistory 
 import { AgentDto } from './ai-agents.dto';
 import { cleanStages, clipField as clip } from './agent-stages';
 
-const agentSelect = { id: true, name: true, persona: true, tone: true, rules: true, knowledge: true, stages: true, targets: true, maxReplies: true, isActive: true, docsMode: true, isSeller: true, createdAt: true, updatedAt: true } as const;
+const agentSelect = { id: true, name: true, persona: true, tone: true, rules: true, knowledge: true, stages: true, targets: true, maxReplies: true, isActive: true, docsMode: true, isSeller: true, files: true, createdAt: true, updatedAt: true } as const;
+
+/**
+ * Arquivos do agente (docs/agente-ia.md#arquivos): só chaves do próprio tenant (vindas do upload),
+ * formato que o WhatsApp aceita e descrição preenchida — é por ela que a IA decide.
+ */
+export function cleanFiles(tenantId: string, raw: unknown): AgentFile[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AgentFile[] = [];
+  for (const o of raw.slice(0, AGENT_MAX_FILES) as Record<string, unknown>[]) {
+    if (!o || typeof o !== 'object') continue;
+    const kind = String(o.kind ?? '') as AgentFile['kind'];
+    const mediaKey = String(o.mediaKey ?? '');
+    const description = clip(String(o.description ?? ''), 500);
+    if (!(kind in CONTENT_MEDIA_RULES) || !mediaKey.startsWith(`media/${tenantId}/`) || !description) continue;
+    const id = clip(String(o.id ?? ''), 40).replace(/[^\w-]/g, '') || Math.random().toString(36).slice(2, 10);
+    if (out.some((f) => f.id === id)) continue;
+    out.push({
+      id, kind, mediaKey, description,
+      ...(o.mediaName ? { mediaName: clip(String(o.mediaName), 120) } : {}),
+      ...(o.mimeType ? { mimeType: clip(String(o.mimeType), 120) } : {}),
+      ...(typeof o.size === 'number' ? { size: o.size } : {}),
+      ...(o.caption && kind !== 'audio' ? { caption: clip(String(o.caption), 1000) } : {}),
+    });
+  }
+  return out;
+}
 
 /** Agentes de IA com etapas (docs/agente-ia.md): cadastro, catálogo de alvos e a rodada com o modelo. */
 @Injectable()
@@ -72,6 +98,7 @@ export class AiAgentsService {
       ...(dto.isActive !== undefined && { isActive: dto.isActive }),
       ...(dto.docsMode !== undefined && { docsMode: dto.docsMode }),
       ...(dto.isSeller !== undefined && { isSeller: dto.isSeller }),
+      ...(dto.files !== undefined && { files: cleanFiles(tenantId, dto.files) as never }),
     };
   }
 
@@ -111,7 +138,7 @@ export class AiAgentsService {
   /** Config do agente lida do banco, no formato do shared. */
   async config(tenantId: string, id: string): Promise<AiAgentConfig & { id: string }> {
     const a = await this.get(tenantId, id);
-    return { ...a, tone: (a.tone in AGENT_TONES ? a.tone : 'friendly') as AgentTone, docsMode: (a.docsMode in AGENT_DOCS_MODES ? a.docsMode : 'search') as AgentDocsMode, stages: a.stages as unknown as AgentStage[], targets: (a.targets ?? {}) as AgentToolTargets };
+    return { ...a, tone: (a.tone in AGENT_TONES ? a.tone : 'friendly') as AgentTone, docsMode: (a.docsMode in AGENT_DOCS_MODES ? a.docsMode : 'search') as AgentDocsMode, stages: a.stages as unknown as AgentStage[], targets: (a.targets ?? {}) as AgentToolTargets, files: Array.isArray(a.files) ? (a.files as unknown as AgentFile[]) : [] };
   }
 
   /**

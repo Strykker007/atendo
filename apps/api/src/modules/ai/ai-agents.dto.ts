@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { AGENT_DOCS_MODES, AGENT_MAX_STAGES, AGENT_TONES, type AgentDocsMode, type AgentStage, type AgentToolTargets, type AgentTone } from '@atendo/shared';
+import { AGENT_DOCS_MODES, AGENT_MAX_FILES, AGENT_MAX_STAGES, AGENT_TONES, type AgentDocsMode, type AgentFile, type AgentStage, type AgentToolTargets, type AgentTone } from '@atendo/shared';
 
 export class AgentDto {
   @IsOptional() @IsString() @MaxLength(80) name?: string;
@@ -14,6 +14,8 @@ export class AgentDto {
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsIn(Object.keys(AGENT_DOCS_MODES)) docsMode?: AgentDocsMode;
   @IsOptional() @IsBoolean() isSeller?: boolean;
+  /** conferidos e limpos no service (`cleanFiles`) */
+  @IsOptional() @IsArray() @ArrayMaxSize(AGENT_MAX_FILES) files?: AgentFile[];
 }
 
 class SimMessage {

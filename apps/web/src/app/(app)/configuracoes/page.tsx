@@ -23,7 +23,7 @@ import { AutoReassignSection } from '@/components/settings/AutoReassignSection';
 import { QueueSection } from '@/components/settings/QueueSection';
 import { PixGatewaySection } from '@/components/settings/PixGatewaySection';
 import { AiOwnKeySection } from '@/components/settings/AiOwnKeySection';
-import { AutoTranscribeSection } from '@/components/settings/AutoTranscribe';
+import { AutoTranscribeSection, ReadImagesSection } from '@/components/settings/AutoTranscribe';
 import { AiSellerFlowSection } from '@/components/settings/AiSellerFlowSection';
 import { PublicPagesSection } from '@/components/settings/PublicPagesSection';
 import Link from 'next/link';
@@ -118,6 +118,7 @@ export default function ConfiguracoesPage() {
             {podeConfigurar && <PixGatewaySection />}
             {podeCobranca && <AiOwnKeySection />}
             {podeCobranca && <AutoTranscribeSection />}
+            {podeCobranca && <ReadImagesSection />}
             <AiSellerFlowSection />
             {podeConfigurar && <PublicPagesSection />}
             {podeAuditar && (

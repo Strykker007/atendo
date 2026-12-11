@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { env } from '../../../config/env';
-import type { AiCompletion, AiProvider, AiRequest } from '../ai.types';
+import { chatMessages, type AiCompletion, type AiProvider, type AiRequest } from '../ai.types';
 import { baseUrlOr } from './base-url';
 import { postWithRetry, providerError } from './retry';
 
@@ -27,7 +27,7 @@ export class OpenAiProvider implements AiProvider {
           model,
           max_tokens: req.maxTokens,
           temperature: req.temperature,
-          messages: [{ role: 'system', content: req.system }, ...req.messages],
+          messages: chatMessages(req.system, req.messages),
         }),
       },
       req.timeoutMs,

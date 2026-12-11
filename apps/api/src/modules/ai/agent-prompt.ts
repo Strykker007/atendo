@@ -7,7 +7,7 @@
  * JSON em vez de tool use nativo de propósito: uma chamada por resposta (custo), funciona igual
  * na Anthropic e na OpenAI, e a regra fica toda deste lado.
  */
-import { AGENT_TONES, AGENT_TOOLS, CONTACT_FIELD_LABEL, type KnowledgeHit, type AgentAction, type AgentStage, type AgentToolKey, type AgentTurn, type AiAgentConfig, type ContactField } from '@atendo/shared';
+import { AGENT_MAX_FILES_PER_TURN, AGENT_TONES, AGENT_TOOLS, CONTACT_FIELD_LABEL, type AgentFile, type KnowledgeHit, type AgentAction, type AgentStage, type AgentToolKey, type AgentTurn, type AiAgentConfig, type ContactField } from '@atendo/shared';
 
 /** Nomes dos alvos, para a IA escolher por nome e o código conferir por id. */
 export interface AgentCatalog {
@@ -123,6 +123,21 @@ export function argueSystemPrompt(input: { agent: Pick<AiAgentConfig, 'tone' | '
   ]);
 }
 
+/**
+ * Arquivos do agente (docs/agente-ia.md#arquivos): no prefixo estável (mudam só quando o dono edita).
+ * A IA decide pelo "quando enviar" de cada um e pede `send_file`; quem envia é o código.
+ */
+export function fileLines(files?: AgentFile[] | null): string[] {
+  if (!files?.length) return [];
+  return [
+    '',
+    'ARQUIVOS QUE VOCÊ PODE ENVIAR (fotos, vídeos e documentos prontos da empresa):',
+    ...files.map((f) => `- id ${f.id} | ${FILE_KIND_LABEL[f.kind] ?? f.kind}${f.mediaName ? ` "${f.mediaName}"` : ''} | ${f.description.trim()}`),
+    'Envie um arquivo (ferramenta send_file) quando a conversa pedir exatamente o que a descrição diz, ou quando ele ajudar o cliente a decidir. No "reply", escreva a frase que acompanha ("Olha o vídeo da cachoeira:"). Não diga que vai mandar sem pedir o send_file. Não reenvie um arquivo que você já mandou nesta conversa, a não ser que o cliente peça de novo. Se o cliente pedir algo que não está na lista, não invente: diga que vai verificar.',
+  ];
+}
+const FILE_KIND_LABEL: Record<string, string> = { image: 'foto', video: 'vídeo', document: 'documento', audio: 'áudio' };
+
 /** Leitura do cliente pela IA de vendas, para o agente vendedor ajustar o tom. */
 export function clientReadingLine(s: { temperature?: string | null; intent?: string | null; objection?: string | null; profile?: string | null; reason?: string | null }, labels: { temperature: Record<string, string>; intent: Record<string, string>; objection: Record<string, string>; profile: Record<string, string> }): string | null {
   const partes = [
@@ -165,6 +180,7 @@ export function agentSystemParts(input: AgentPromptInput): { stable: string; var
     agent.knowledge.trim() || (fullDocs ? '(veja os documentos abaixo)' : sources ? '(veja os trechos dos documentos abaixo)' : '(vazia — não afirme nenhum fato sobre a empresa)'),
     '',
     ...(fullDocs ? fullDocumentLines(fullDocs) : []),
+    ...fileLines(agent.files),
   ]).trimEnd();
   const variable = squeeze([
     input.contactName ? `O contato se chama ${input.contactName}.` : '',
@@ -180,6 +196,7 @@ export function agentSystemParts(input: AgentPromptInput): { stable: string; var
     '',
     'FERRAMENTAS QUE VOCÊ PODE USAR NESTA ETAPA (use só se precisar; os ids são exatos):',
     ...toolLines(stage, agent, catalog),
+    ...(agent.files?.length ? [`- send_file: envia um dos ARQUIVOS QUE VOCÊ PODE ENVIAR. Campo: "fileId". No máximo ${AGENT_MAX_FILES_PER_TURN} por resposta.`] : []),
     '',
     'RESPONDA SOMENTE com um objeto JSON, sem texto antes ou depois, no formato:',
     '{"reply": "mensagem para o contato (pode ser vazia se só for transferir)", "next_stage": "id da etapa seguinte ou vazio para continuar nesta", "actions": [{"tool": "nome", ...campos}], "done": false}',
@@ -308,6 +325,15 @@ export function parseAgentReply(raw: string, input: { agent: AiAgentConfig; stag
     if (!a || typeof a !== 'object') continue;
     const o = a as Record<string, unknown>;
     const tool = str(o.tool, 40) as AgentToolKey;
+    // arquivos do agente: valem em todas as etapas, só os cadastrados (docs/agente-ia.md#arquivos)
+    if ((tool as string) === 'send_file') {
+      const id = str(o.fileId, 60);
+      const f = agent.files?.find((x) => x.id === id);
+      if (!f) { rejected.push(`arquivo "${id || '?'}" não existe no agente`); continue; }
+      if (actions.filter((x) => x.tool === 'send_file').length >= AGENT_MAX_FILES_PER_TURN) { rejected.push(`arquivo "${f.mediaName ?? id}": mais de ${AGENT_MAX_FILES_PER_TURN} na mesma resposta`); continue; }
+      if (!actions.some((x) => x.tool === 'send_file' && x.fileId === id)) actions.push({ tool: 'send_file', fileId: id, name: f.mediaName || f.description.slice(0, 60) });
+      continue;
+    }
     if (!liberadas.includes(tool)) { rejected.push(`ferramenta "${tool || '?'}" não liberada nesta etapa`); continue; }
     if (TERMINAL.includes(tool) && terminal) { rejected.push(`"${tool}" ignorada: a conversa já saiu do agente nesta rodada`); continue; }
     switch (tool) {
@@ -348,7 +374,7 @@ export function parseAgentReply(raw: string, input: { agent: AiAgentConfig; stag
     if (TERMINAL.includes(tool)) terminal = true;
   }
   // ações que mudam dados antes; a que tira a conversa do agente por último
-  actions.sort((a, b) => Number(TERMINAL.includes(a.tool)) - Number(TERMINAL.includes(b.tool)));
+  actions.sort((a, b) => Number(TERMINAL.includes(a.tool as AgentToolKey)) - Number(TERMINAL.includes(b.tool as AgentToolKey)));
   return { reply, stageId, actions, rejected, done: json.done === true };
 }
 
@@ -361,5 +387,6 @@ export function describeAction(a: AgentAction, catalog: AgentCatalog): string {
     case 'add_tag': return `etiquetou: ${nome(catalog.tags, a.tagId)}`;
     case 'set_contact_field': return `salvou ${fieldLabel(a.field)}: ${a.value}`;
     case 'close': return `encerrou${a.outcome === 'won' ? ' (venda)' : a.outcome === 'lost' ? ' (perda)' : ''}${a.closeReasonId ? ` — ${nome(catalog.closeReasons, a.closeReasonId)}` : ''}`;
+    case 'send_file': return `enviou o arquivo: ${a.name}`;
   }
 }

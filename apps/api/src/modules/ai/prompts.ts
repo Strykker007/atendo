@@ -15,7 +15,18 @@ export interface HistoryItem {
  * houve um áudio, para a IA não responder como se ele não existisse
  * (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia).
  */
+/** foto, vídeo e documento: a IA precisa saber que existiram (senão reenvia o mesmo arquivo do agente) */
+const MEDIA_NAME: Record<string, string> = { image: 'uma foto', video: 'um vídeo', document: 'um documento', sticker: 'uma figurinha' };
+
 export function aiText(m: HistoryItem): string | null {
+  const midia = m.type ? MEDIA_NAME[m.type] : undefined;
+  if (midia) {
+    const legenda = m.text?.trim();
+    // foto do cliente lida pela IA (docs/agente-ia.md#fotos-do-cliente): a descrição fica em `transcript`
+    const vista = m.type === 'image' && m.transcript?.trim() ? ` (o que aparece: ${m.transcript.trim()})` : '';
+    const quem = m.direction === 'in' ? `[o cliente mandou ${midia}${vista}]` : `[a equipe enviou ${midia}]`;
+    return legenda ? `${quem} ${legenda}` : quem;
+  }
   if (m.type !== 'audio') return m.text;
   const t = m.transcript?.trim();
   if (t) return `(áudio) ${t}`;

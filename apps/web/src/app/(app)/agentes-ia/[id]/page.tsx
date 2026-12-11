@@ -15,6 +15,7 @@ import { toast } from '@/components/ui/Toast';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/Confirm';
 import { AgentDocs, Trecho } from '@/components/agents/AgentDocs';
+import { AgentFiles } from '@/components/agents/AgentFiles';
 import { AutoTranscribeNotice } from '@/components/settings/AutoTranscribe';
 import { useAgentCatalog, useAiAgent, useCan, useDeleteAiAgent, useSaveAiAgent, useSimulateAgent, type AgentCatalog } from '@/lib/hooks';
 
@@ -115,6 +116,10 @@ export default function AgenteIaPage() {
 
           <Secao titulo="Documentos" texto="Regimento interno, manual, tabela de preços. O agente responde só com o que está neles, citando a fonte. O documento vale assim que é enviado; o modo de leitura, ao salvar.">
             <AgentDocs agentId={id} mode={f.docsMode ?? 'search'} onMode={(m) => set({ docsMode: m })} />
+          </Secao>
+
+          <Secao titulo="Arquivos que a IA pode enviar" texto="Fotos, vídeos e documentos prontos (catálogo, foto do produto, vídeo da pousada). Para cada um, diga o que é e quando enviar: a IA decide o momento na conversa e o sistema envia o arquivo. Vale ao salvar.">
+            <AgentFiles files={f.files ?? []} onChange={(files) => set({ files })} />
           </Secao>
 
           <Secao titulo="Roteiro em etapas" texto="Cada etapa é um bloco: o que a IA faz ali, quando passa para a próxima e o que pode fazer no sistema. A conversa começa na primeira.">
@@ -289,6 +294,7 @@ function descreve(a: AgentAction, cat: AgentCatalog) {
     case 'add_tag': return `Etiquetar: ${nome(cat.tags, a.tagId)}`;
     case 'set_contact_field': return `Salvar ${(CONTACT_FIELD_LABEL as Record<string, string>)[a.field] ?? a.field.replace(/^attribute:/, '')}: ${a.value}`;
     case 'close': return `Encerrar${a.closeReasonId ? ` (${nome(cat.closeReasons, a.closeReasonId)})` : ''}`;
+    case 'send_file': return `Enviar arquivo: ${a.name}`;
   }
 }
 

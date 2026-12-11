@@ -34,6 +34,13 @@ export const useAutoTranscribe = () => {
   return { feature: feature.has, data: q.data };
 };
 export const useSaveAutoTranscribe = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (autoTranscribe: boolean) => api<AutoTranscribeSetting>('/ai/transcribe/settings', { method: 'PUT', body: JSON.stringify({ autoTranscribe }) }), onSuccess: (d) => qc.setQueryData(['ai-auto-transcribe'], d) }); };
+/** Leitura de fotos pela IA (feature `ai_vision`, docs/agente-ia.md#fotos-do-cliente). */
+export const useReadImages = () => {
+  const feature = useHasFeature('ai_vision');
+  const q = useQuery({ queryKey: ['ai-read-images'], enabled: feature.has, staleTime: 60_000, queryFn: () => api<{ readImages: boolean }>('/ai/vision/settings') });
+  return { feature: feature.has, data: q.data };
+};
+export const useSaveReadImages = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (readImages: boolean) => api<{ readImages: boolean }>('/ai/vision/settings', { method: 'PUT', body: JSON.stringify({ readImages }) }), onSuccess: (d) => qc.setQueryData(['ai-read-images'], d) }); };
 /** Transcrever um áudio (docs/transcricao-de-audio.md): o texto fica na mensagem, pedir de novo não cobra. */
 export const useAiTranscribe = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (b: { conversationId: string; messageId: string }) => api<{ transcript: string; transcriptWords: ([number, number] | null)[] | null; cached: boolean }>('/ai/transcribe', { method: 'POST', body: JSON.stringify(b) }), onSuccess: (r) => { if (!r.cached) invAi(qc)(); } }); };
 /** Consumo de IA do mês. Plano só com transcrição não abre `/ai/usage` (rota do copiloto): usa a da transcrição. */

@@ -3,7 +3,7 @@
  * tem o seu prompt (o que a IA busca nela), para onde avança e quando, e quais ferramentas do
  * sistema a IA pode usar ali. A IA PEDE as ações; quem confere e executa é o código.
  */
-import type { ContactField } from './flows.js';
+import type { ContactField, ContentMediaKind } from './flows.js';
 
 /** Ferramentas do sistema que a IA pode pedir. Cada uma só vale com os alvos liberados no agente. */
 export const AGENT_TOOLS = {
@@ -63,7 +63,30 @@ export interface AiAgentConfig {
   docsMode?: AgentDocsMode;
   /** o vendedor da empresa: botão "Deixar a IA vender" + técnicas de venda (docs/ia-vendedora.md) */
   isSeller?: boolean;
+  /** fotos, vídeos e documentos que a IA envia na hora certa (docs/agente-ia.md#arquivos) */
+  files?: AgentFile[];
 }
+
+/**
+ * Arquivo do agente (docs/agente-ia.md#arquivos): a descrição diz à IA o que é e quando enviar
+ * ("vídeo da cachoeira da pousada Serra Azul; enviar quando perguntarem da cachoeira").
+ */
+export interface AgentFile {
+  id: string;
+  kind: ContentMediaKind;
+  /** chave no storage (`media/<tenant>/…`) */
+  mediaKey: string;
+  mediaName?: string;
+  mimeType?: string;
+  size?: number;
+  /** o que é e quando enviar: é o que a IA lê para decidir */
+  description: string;
+  /** legenda que vai junto (foto, vídeo, documento) */
+  caption?: string;
+}
+export const AGENT_MAX_FILES = 30;
+/** no máximo por resposta: a IA não despeja o catálogo inteiro */
+export const AGENT_MAX_FILES_PER_TURN = 3;
 
 export interface AiAgent extends AiAgentConfig {
   id: string;
@@ -80,7 +103,9 @@ export type AgentAction =
   | { tool: 'handoff'; reason?: string }
   | { tool: 'add_tag'; tagId: string }
   | { tool: 'set_contact_field'; field: ContactField; value: string }
-  | { tool: 'close'; closeReasonId?: string; outcome?: 'won' | 'lost' };
+  | { tool: 'close'; closeReasonId?: string; outcome?: 'won' | 'lost' }
+  /** arquivo do agente (docs/agente-ia.md#arquivos); `name` para a nota interna */
+  | { tool: 'send_file'; fileId: string; name: string };
 
 /** Resultado de uma rodada do agente (também o que o simulador mostra). */
 export interface AgentTurn {

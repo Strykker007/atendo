@@ -61,6 +61,8 @@ model Tenant {
   /// transcreve sozinho os áudios que a IA (agente do fluxo, IA de vendas) vai ler; exige a
   /// feature ai_transcribe (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia)
   aiAutoTranscribe    Boolean            @default(false)
+  /// a IA descreve as fotos do cliente antes de ler a conversa (feature ai_vision, docs/agente-ia.md#fotos-do-cliente)
+  aiReadImages        Boolean            @default(false)
   /// IA de vendas ligada nesta empresa (docs/ia-vendas.md#ligar-e-desligar); o plano decide se existe
   salesAiOn           Boolean            @default(true)
   /// fluxo que o botão "Deixar a IA vender" dispara (docs/ia-vendedora.md#fluxo-próprio); nulo = fluxo interno
@@ -2308,6 +2310,8 @@ enum AiTaskKind {
   sales_help
   /// copiloto: "Argumentar" — a ideia do vendedor vira argumento de venda com a base do agente vendedor (docs/ia-vendedora.md#argumentar). Conta como interação
   argue
+  /// foto do cliente descrita para a IA ler (docs/agente-ia.md#fotos-do-cliente). Conta como interação
+  vision
 }
 
 /// Agente de IA com etapas (docs/agente-ia.md): persona, regras, base e o roteiro em blocos.
@@ -2333,6 +2337,8 @@ model AiAgent {
   /// o vendedor da empresa: usado pelo botão "Deixar a IA vender" no chat e com as técnicas de
   /// venda no prompt (docs/ia-vendedora.md). No máximo um por empresa (o serviço garante)
   isSeller   Boolean  @default(false)
+  /// fotos, vídeos e documentos que a IA envia na hora certa (AgentFile[], docs/agente-ia.md#arquivos)
+  files      Json     @default("[]")
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

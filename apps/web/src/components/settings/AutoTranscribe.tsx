@@ -1,8 +1,8 @@
 'use client';
-import { AudioLines, AlertTriangle } from 'lucide-react';
+import { AudioLines, AlertTriangle, ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
-import { useAutoTranscribe, useCan, useSaveAutoTranscribe } from '@/lib/hooks';
+import { useAutoTranscribe, useCan, useReadImages, useSaveAutoTranscribe, useSaveReadImages } from '@/lib/hooks';
 
 /**
  * Transcrição automática dos áudios que a IA lê (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia).
@@ -64,5 +64,36 @@ export function AutoTranscribeNotice() {
       </p>
       {podeLigar && <Button onClick={ligar} disabled={save.isPending}>Ligar transcrição</Button>}
     </div>
+  );
+}
+
+/** Leitura de fotos pela IA (docs/agente-ia.md#fotos-do-cliente): a foto do cliente vira descrição antes de a IA ler. */
+export function ReadImagesSection() {
+  const { feature, data } = useReadImages();
+  const save = useSaveReadImages();
+  if (!feature || !data) return null;
+  const on = data.readImages;
+
+  async function alternar() {
+    try {
+      await save.mutateAsync(!on);
+      toast.ok(on ? 'Leitura de fotos desligada' : 'Leitura de fotos ligada: a IA passa a entender as fotos dos clientes');
+    } catch (err) { toast.err(err); }
+  }
+
+  return (
+    <section className="rounded-2xl bg-panel border border-line p-5 space-y-3">
+      <div>
+        <h2 className="font-display font-semibold text-ink flex items-center gap-2"><ImageIcon size={16} className="text-accent" /> Leitura de fotos pela IA</h2>
+        <p className="text-xs text-muted mt-0.5">
+          Quando o cliente manda foto (produto, receita, defeito), a IA descreve o que aparece antes de o agente, a IA de vendas ou o Argumentar lerem a conversa. Sem isso, a IA só sabe que chegou uma foto.
+          Só as fotos que a IA vai ler (as 2 mais recentes). Cada foto gasta 1 interação de IA (incluída no plano; depois, do saldo de IA).
+        </p>
+      </div>
+      <label className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 cursor-pointer">
+        <input type="checkbox" checked={on} disabled={save.isPending} onChange={alternar} />
+        <span className="text-sm text-ink">{on ? 'Ligada: a IA entende as fotos dos clientes' : 'Desligada: a IA não vê as fotos dos clientes'}</span>
+      </label>
+    </section>
   );
 }
