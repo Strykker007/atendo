@@ -166,7 +166,7 @@ function BotaoIaVendedora({ conversationId }: { conversationId: string }) {
   const start = useStartAiSeller();
   const cancelar = useCancelFlow();
   if (!feature.has || !seller.data?.available || !conv || conv.status === 'closed') return null;
-  const vendendo = run?.flow.system === 'ai_seller';
+  const vendendo = run?.flow.system === 'ai_seller' || (!!seller.data.flowId && run?.flow.id === seller.data.flowId);
 
   async function clicar() {
     try {

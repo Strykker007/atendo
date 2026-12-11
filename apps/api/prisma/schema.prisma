@@ -63,6 +63,8 @@ model Tenant {
   aiAutoTranscribe    Boolean            @default(false)
   /// IA de vendas ligada nesta empresa (docs/ia-vendas.md#ligar-e-desligar); o plano decide se existe
   salesAiOn           Boolean            @default(true)
+  /// fluxo que o botão "Deixar a IA vender" dispara (docs/ia-vendedora.md#fluxo-próprio); nulo = fluxo interno
+  aiSellerFlowId      String?
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
 
@@ -2304,6 +2306,8 @@ enum AiTaskKind {
   sale_check
   /// IA de vendas: "Pedir ajuda" do vendedor (docs/ia-vendas.md#pedir-ajuda). Conta como interação
   sales_help
+  /// copiloto: "Argumentar" — a ideia do vendedor vira argumento de venda com a base do agente vendedor (docs/ia-vendedora.md#argumentar). Conta como interação
+  argue
 }
 
 /// Agente de IA com etapas (docs/agente-ia.md): persona, regras, base e o roteiro em blocos.

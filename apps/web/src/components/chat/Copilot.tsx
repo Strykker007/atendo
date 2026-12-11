@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, Wand2, ListChecks, X, RefreshCw } from 'lucide-react';
+import { Sparkles, Wand2, ListChecks, X, RefreshCw, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
-import { useAiRewrite, useAiSuggest, useAiSummary, type AiSummary, type RewriteTone } from '@/lib/hooks';
+import { useAiArgue, useAiRewrite, useAiSuggest, useAiSummary, type AiSummary, type RewriteTone } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 
 const TONES: { id: RewriteTone; label: string }[] = [
@@ -17,9 +17,10 @@ const TONES: { id: RewriteTone; label: string }[] = [
  * Copiloto no campo de digitação. **Nada é enviado ao cliente por aqui**: a IA escreve
  * no composer e o atendente revisa, edita e clica em enviar.
  */
-export function CopilotBar({ conversationId, text, onText }: { conversationId: string; text: string; onText: (t: string) => void }) {
+export function CopilotBar({ conversationId, text, onText, argue = false }: { conversationId: string; text: string; onText: (t: string) => void; argue?: boolean }) {
   const suggest = useAiSuggest();
   const rewrite = useAiRewrite();
+  const argumentar = useAiArgue();
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -30,7 +31,7 @@ export function CopilotBar({ conversationId, text, onText }: { conversationId: s
     return () => document.removeEventListener('mousedown', close);
   }, [menu]);
 
-  const busy = suggest.isPending || rewrite.isPending;
+  const busy = suggest.isPending || rewrite.isPending || argumentar.isPending;
 
   return (
     <div className="flex items-center gap-1.5 text-[11px]" ref={ref}>
@@ -46,6 +47,22 @@ export function CopilotBar({ conversationId, text, onText }: { conversationId: s
       >
         Sugerir resposta
       </Button>
+
+      {/* agente vendedor ligado: a ideia do vendedor vira argumento com a base e as técnicas de venda */}
+      {argue && (
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-6 px-2 text-[11px] gap-1 text-accent border-accent/30"
+          loading={argumentar.isPending}
+          disabled={busy || text.trim().length < 2}
+          icon={<Megaphone size={12} />}
+          title={text.trim().length < 2 ? 'Escreva a ideia (ex.: "cliente achou caro") e clique: a IA escreve o argumento de venda' : 'A IA transforma o que você digitou em argumento de venda, com a base do agente vendedor. Você revisa e envia.'}
+          onClick={() => argumentar.mutateAsync({ text, conversationId }).then((r) => onText(r.text)).catch(toast.err)}
+        >
+          Argumentar
+        </Button>
+      )}
 
       <div className="relative">
         <Button

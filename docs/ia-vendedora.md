@@ -1,7 +1,7 @@
 # IA vendedora ("Deixar a IA vender")
 
 > **Status:** fase 1 implementada em 10/12/2026 (botão no chat, agente vendedor, técnicas de venda,
-> devolução ao vendedor). Fase 2 (a IA aprender com as vendas confirmadas) planejada no fim.
+> devolução ao vendedor); fluxo próprio do botão e "Argumentar" no copiloto em 11/12/2026. Fase 2 (a IA aprender com as vendas confirmadas) planejada no fim.
 > Relacionados: [Agente de IA com etapas](agente-ia.md), [IA de vendas](ia-vendas.md),
 > [Transcrição automática](transcricao-de-audio.md#transcrição-automática-para-a-ia), [IA de negociação (plano)](ia-negociacao.md).
 
@@ -43,13 +43,45 @@ Regras no motor (`FlowEngineService.agentStep`/`agentTurn`/`handoff`):
   próxima mensagem do cliente.
 - **Continuação:** o prompt avisa que um vendedor passou a conversa agora: continuar de onde ele
   parou, sem se apresentar nem repetir.
-- **Concluiu / não conseguiu / limite:** no modo vendedor, em vez de seguir o fluxo, `handoff`
-  devolve ao vendedor (online e ativo) ou à fila.
+- **Fim sem próxima saída:** em qualquer fluxo disparado pelo botão (`vars._handBackTo`), quando o
+  fluxo chega a uma saída sem continuação (IA concluiu, não conseguiu, limite, ou o último bloco),
+  `next` chama `handoff`, que devolve ao vendedor (online e ativo) ou à fila. Saída ligada a outro
+  bloco segue o fluxo normalmente.
 
 API: `GET /ai-seller` → `{ available, agentName, inactive }` (o chat só mostra o botão com
 `available`); `POST /ai-seller/start { conversationId }`. Ambas com feature `ai_flows`. Conversa
 encerrada, sem agente vendedor ou com ele desligado: 400 com o que fazer. Fluxos pausados na
 conversa: o clique retoma (apertar o botão é pedir que o robô atue).
+
+## Fluxo próprio
+
+(11/12/2026) Em **Configurações → IA vendedora: o que o botão dispara** (`flows.manage`, feature
+`ai_flows`), a empresa troca o fluxo interno por um fluxo seu com gatilho **Manual**
+(`tenants.aiSellerFlowId`, migration `20270316000000_ai_argue_seller_flow`). Dentro dele vale tudo
+do editor: agente (o vendedor ou outro), Requisição HTTP para consultar estoque ou sistema externo,
+mensagens, etiquetas. O botão continua igual no chat ("IA vendendo · Assumir" reconhece o fluxo
+escolhido), as variáveis do vendedor vão junto e o fim sem saída devolve ao vendedor.
+
+- Fluxo desligado: o botão some do chat e o início responde 400 dizendo onde ligar.
+- Fluxo apagado: volta ao fluxo interno sozinho (a escolha só vale para fluxo existente).
+- Limite: a consulta HTTP roda **como bloco do fluxo** (antes ou depois do agente), não como
+  ferramenta que o agente chama no meio da resposta. Isso seria uma ferramenta "consultar API" no
+  agente (não feita).
+
+API: `GET /ai-seller` devolve também `flowId`/`flowName`; `PUT /ai-seller/settings { flowId | null }`.
+
+## Argumentar
+
+(11/12/2026) No copiloto do campo de digitar (feature `ai_copilot`), o botão **Argumentar** aparece
+quando a empresa tem agente vendedor ligado (`GET /ai/status` → `argue`). O vendedor digita a ideia
+("cliente achou caro", "falar da garantia e do parcelamento"), clica, e o campo recebe a mensagem de
+venda pronta: base de conhecimento e documentos do agente vendedor (busca pelos trechos da conversa
+e da ideia), regras da empresa, técnicas de venda (`argueSystemPrompt`) e a leitura do cliente da
+IA de vendas. O vendedor revisa e envia; nada sai sozinho.
+
+`POST /ai/argue { conversationId, text }` → `{ text }`. Ledger: `kind = 'argue'` (conta como 1
+interação), separado de "Reescrever" para medir o custo do argumento. Sem agente vendedor ou com ele
+desligado: 400 com onde marcar.
 
 ## Técnicas de venda
 

@@ -73,6 +73,13 @@ const contentCursor = (vars: Record<string, string>, nodeId: string) => {
 /** vendedor que apertou "Deixar a IA vender": a conversa volta para ele (docs/ia-vendedora.md) */
 export const SELLER_HAND_BACK_VAR = '_handBackTo';
 
+/** Motivo da devolução ao vendedor, pela saída em que o fluxo parou. */
+export function handBackReason(handle?: string) {
+  if (handle === 'done') return 'IA vendedora concluiu o atendimento';
+  if (handle === 'fallback') return 'IA vendedora não conseguiu seguir';
+  return 'o fluxo da IA vendedora terminou';
+}
+
 @Injectable()
 export class FlowEngineService {
   private readonly log = new Logger(FlowEngineService.name);
@@ -391,7 +398,12 @@ export class FlowEngineService {
   private async next(runId: string, handle?: string) {
     const { run, def } = await this.load(runId);
     const edge = run.currentNodeId ? this.edgeFrom(def, run.currentNodeId, handle) : undefined;
-    if (!edge) return this.finish(runId, 'done');
+    if (!edge) {
+      // disparado pelo botão "Deixar a IA vender" (interno ou fluxo próprio): sem próxima saída, a
+      // conversa volta para o vendedor (offline: fila) em vez de ficar sem ninguém (docs/ia-vendedora.md)
+      if ((run.vars as Record<string, string>)[SELLER_HAND_BACK_VAR]) return this.handoff(runId, handBackReason(handle));
+      return this.finish(runId, 'done');
+    }
     await this.prisma.flowRun.update({ where: { id: runId }, data: { currentNodeId: edge.target, retries: 0 } });
     await this.advance(runId);
   }
@@ -643,20 +655,8 @@ export class FlowEngineService {
    * respostas, agente desligado) ou 'ended' (transferiu/encerrou: o run acabou aqui).
    * **Nunca lança**: qualquer erro vira 'fallback', que o fluxo liga a um humano.
    */
-  /**
-   * Agente no fluxo. No modo vendedor (botão "Deixar a IA vender", `vars._handBackTo`), concluir ou
-   * não conseguir devolve a conversa para o vendedor em vez de seguir o fluxo (docs/ia-vendedora.md).
-   */
+  /** Agente no fluxo. No modo vendedor (`vars._handBackTo`), o fim sem saída devolve ao vendedor: ver `next`. */
   private async agentStep(runId: string, node: Extract<FlowNode, { type: 'ai' }>): Promise<'wait' | 'done' | 'fallback' | 'ended'> {
-    const out = await this.agentTurn(runId, node);
-    if (out !== 'done' && out !== 'fallback') return out;
-    const run = await this.prisma.flowRun.findUnique({ where: { id: runId }, select: { vars: true, status: true } });
-    if (!(run?.vars as Record<string, string> | undefined)?.[SELLER_HAND_BACK_VAR] || run?.status !== 'running') return out;
-    await this.handoff(runId, out === 'done' ? 'IA vendedora concluiu o atendimento' : 'IA vendedora não conseguiu seguir');
-    return 'ended';
-  }
-
-  private async agentTurn(runId: string, node: Extract<FlowNode, { type: 'ai' }>): Promise<'wait' | 'done' | 'fallback' | 'ended'> {
     const run = await this.prisma.flowRun.findUniqueOrThrow({ where: { id: runId }, include: { flow: true, conversation: { include: { contact: true } } } });
     const nota = (t: string) => this.notes.systemNote(run.conversationId, t).catch(() => undefined);
     // a rodada que roda agora consome a nova tentativa pendente (o job antigo fica sem efeito)

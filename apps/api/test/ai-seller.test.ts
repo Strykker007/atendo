@@ -45,11 +45,13 @@ describe('fluxo interno do botão', () => {
 
 describe('AiSellerService.start', () => {
   const u = { id: 'vend1', tenantId: 't1' } as any;
-  function make(opts: { seller?: { id: string; name: string; isActive: boolean } | null; conv?: object | null } = {}) {
+  function make(opts: { seller?: { id: string; name: string; isActive: boolean } | null; conv?: object | null; flow?: { id: string; name: string; isActive: boolean } } = {}) {
     const prisma = {
       conversation: { findFirst: vi.fn().mockResolvedValue(opts.conv === undefined ? { id: 'c1', status: 'in_progress', botPausedAt: null, botPausedUntil: null } : opts.conv) },
       flow: { findFirst: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({ id: 'f1' }), update: vi.fn() },
+      tenant: { findUnique: vi.fn().mockResolvedValue({ aiSellerFlowId: opts.flow ? 'fp1' : null }), update: vi.fn() },
     };
+    if (opts.flow) prisma.flow.findFirst.mockResolvedValue(opts.flow);
     const agents = { seller: vi.fn().mockResolvedValue(opts.seller === undefined ? { id: 'ag1', name: 'Ana', isActive: true } : opts.seller) };
     const engine = { start: vi.fn().mockResolvedValue({}), resumeBot: vi.fn() };
     return { svc: new AiSellerService(prisma as any, agents as any, engine as any), prisma, engine };
@@ -59,6 +61,15 @@ describe('AiSellerService.start', () => {
     await expect(svc.start(u, 'c1')).resolves.toEqual({ ok: true, agentName: 'Ana' });
     expect(prisma.flow.create.mock.calls[0][0].data).toMatchObject({ system: 'ai_seller', showInChat: false, trigger: { type: 'manual' } });
     expect(engine.start).toHaveBeenCalledWith('f1', 'c1', 'vend1', { vars: { [SELLER_HAND_BACK_VAR]: 'vend1' } });
+  });
+  it('fluxo próprio escolhido: o botão dispara ele, mesmo sem agente vendedor', async () => {
+    const { svc, prisma, engine } = make({ seller: null, flow: { id: 'fp1', name: 'Venda com estoque', isActive: true } });
+    await expect(svc.start(u, 'c1')).resolves.toEqual({ ok: true, agentName: 'Venda com estoque' });
+    expect(prisma.flow.create).not.toHaveBeenCalled();
+    expect(engine.start).toHaveBeenCalledWith('fp1', 'c1', 'vend1', { vars: { [SELLER_HAND_BACK_VAR]: 'vend1' } });
+  });
+  it('fluxo próprio desligado: recusa dizendo onde ligar', async () => {
+    await expect(make({ flow: { id: 'fp1', name: 'Venda', isActive: false } }).svc.start(u, 'c1')).rejects.toThrow(/desligado/);
   });
   it('sem agente vendedor: diz onde marcar', async () => {
     const { svc } = make({ seller: null });
@@ -100,20 +111,66 @@ describe('devolver a conversa para o vendedor', () => {
     expect(e.prisma.conversation.update).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { assigneeId: null, status: 'waiting' } });
     expect(e.notes.systemNote.mock.calls[0][1]).toContain('offline');
   });
-  it('IA concluiu ou não conseguiu no modo vendedor: devolve em vez de seguir o fluxo', async () => {
+  function seguir(vars: Record<string, string>, edge?: object) {
     const e = Object.create(FlowEngineService.prototype) as any;
-    e.agentTurn = vi.fn().mockResolvedValue('fallback');
-    e.prisma = { flowRun: { findUnique: vi.fn().mockResolvedValue({ status: 'running', vars: { [SELLER_HAND_BACK_VAR]: 'vend1' } }) } };
+    e.load = vi.fn().mockResolvedValue({ run: { currentNodeId: 'ia', vars }, def: {} });
+    e.edgeFrom = vi.fn().mockReturnValue(edge);
     e.handoff = vi.fn();
-    await expect(e.agentStep('r1', {} as any)).resolves.toBe('ended');
+    e.finish = vi.fn();
+    e.advance = vi.fn();
+    e.prisma = { flowRun: { update: vi.fn() } };
+    return e;
+  }
+  it('botão do vendedor: saída sem continuação devolve ao vendedor, com o motivo', async () => {
+    const e = seguir({ [SELLER_HAND_BACK_VAR]: 'vend1' });
+    await e.next('r1', 'fallback');
     expect(e.handoff).toHaveBeenCalledWith('r1', 'IA vendedora não conseguiu seguir');
+    expect(e.finish).not.toHaveBeenCalled();
   });
-  it('fluxo comum: segue a saída normal', async () => {
-    const e = Object.create(FlowEngineService.prototype) as any;
-    e.agentTurn = vi.fn().mockResolvedValue('done');
-    e.prisma = { flowRun: { findUnique: vi.fn().mockResolvedValue({ status: 'running', vars: {} }) } };
-    e.handoff = vi.fn();
-    await expect(e.agentStep('r1', {} as any)).resolves.toBe('done');
+  it('fluxo próprio do botão: saída ligada segue o fluxo normalmente', async () => {
+    const e = seguir({ [SELLER_HAND_BACK_VAR]: 'vend1' }, { target: 'estoque' });
+    await e.next('r1', 'done');
     expect(e.handoff).not.toHaveBeenCalled();
+    expect(e.advance).toHaveBeenCalledWith('r1');
+  });
+  it('fluxo comum: fim sem saída só termina', async () => {
+    const e = seguir({});
+    await e.next('r1', 'done');
+    expect(e.handoff).not.toHaveBeenCalled();
+    expect(e.finish).toHaveBeenCalledWith('r1', 'done');
+  });
+});
+
+describe('Argumentar (copiloto)', () => {
+  it('prompt: técnicas de venda, base do agente, leitura do cliente, só a mensagem', async () => {
+    const { argueSystemPrompt } = await import('../src/modules/ai/agent-prompt');
+    const p = argueSystemPrompt({ agent: { tone: 'friendly', rules: 'Não aceitamos cheque.', knowledge: 'Multifocal R$ 1.290 em 10x.' }, businessName: 'Ótica Visão', sellerName: 'Carla', contactName: 'João', clientReading: 'perfil: sensível a preço' });
+    expect(p).toContain('Você ajuda Carla');
+    expect(p).toContain('Multifocal R$ 1.290 em 10x.');
+    expect(p).toContain('Não aceitamos cheque.');
+    expect(p).toContain('Nunca ofereça desconto que o vendedor não escreveu');
+    expect(p).toContain('LEITURA DO CLIENTE');
+    expect(p).toContain('Responda APENAS com a mensagem pronta');
+  });
+  it('sem agente vendedor: recusa sem gastar IA', async () => {
+    const { AiAgentsService } = await import('../src/modules/ai/ai-agents');
+    const ai = { run: vi.fn() };
+    const svc = new AiAgentsService({ aiAgent: { findFirst: vi.fn().mockResolvedValue(null) } } as any, ai as any, {} as any);
+    await expect(svc.argue('t1', 'c1', 'cliente achou caro', { id: 'u1', name: 'Carla' })).rejects.toThrow(/Vendedor da empresa/);
+    expect(ai.run).not.toHaveBeenCalled();
+  });
+  it('lê a conversa e a ideia, grava como "argue" e devolve o texto limpo', async () => {
+    const { AiAgentsService } = await import('../src/modules/ai/ai-agents');
+    const prisma = {
+      aiAgent: { findFirst: vi.fn().mockResolvedValue({ ...agent, id: 'ag1', isSeller: true }) },
+      conversation: { findFirst: vi.fn().mockResolvedValue({ tenant: { name: 'Ótica Visão' }, contact: { name: 'João' }, salesSignal: null, messages: [{ id: 'm1', direction: 'in', text: 'quanto é a multifocal?', internal: false, type: 'text', transcript: null }] }) },
+    };
+    const ai = { run: vi.fn().mockResolvedValue('"Ela sai por R$ 1.290 em 10x. Quer que eu reserve?"'), autoTranscribe: vi.fn(async () => new Map()) };
+    const svc = new AiAgentsService(prisma as any, ai as any, { hasDocs: vi.fn().mockResolvedValue(false) } as any);
+    await expect(svc.argue('t1', 'c1', 'cliente achou caro', { id: 'u1', name: 'Carla' })).resolves.toBe('Ela sai por R$ 1.290 em 10x. Quer que eu reserve?');
+    const req = ai.run.mock.calls[0][0];
+    expect(req).toMatchObject({ kind: 'argue', userId: 'u1', conversationId: 'c1' });
+    expect(req.messages[0].content).toContain('quanto é a multifocal?');
+    expect(req.messages[0].content).toContain('<ideia_do_vendedor>\ncliente achou caro');
   });
 });

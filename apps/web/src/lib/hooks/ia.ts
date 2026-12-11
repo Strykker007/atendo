@@ -17,8 +17,8 @@ export interface AiUsageSummary { period: string; interactions: number; costBrl:
 /** IA configurada neste ambiente? Sem chave, o front esconde os botões em vez de dar erro. */
 export const useAiStatus = () => {
   const feature = useHasFeature('ai_copilot');
-  const q = useQuery({ queryKey: ['ai-status'], enabled: feature.has, retry: false, staleTime: 5 * 60_000, queryFn: () => api<{ available: boolean }>('/ai/status') });
-  return { enabled: feature.has && !!q.data?.available };
+  const q = useQuery({ queryKey: ['ai-status'], enabled: feature.has, retry: false, staleTime: 5 * 60_000, queryFn: () => api<{ available: boolean; argue?: boolean }>('/ai/status') });
+  return { enabled: feature.has && !!q.data?.available, argue: feature.has && !!q.data?.available && !!q.data?.argue };
 };
 /** Transcrição de áudio: feature própria do plano (`ai_transcribe`) + chave configurada no ambiente. */
 export const useAiTranscribeStatus = () => {
@@ -44,6 +44,8 @@ export const useAiUsage = () => {
 };
 const invAi = (qc: ReturnType<typeof useQueryClient>) => () => qc.invalidateQueries({ queryKey: ['ai-usage'] });
 export const useAiSuggest = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (conversationId: string) => api<{ text: string }>('/ai/suggest', { method: 'POST', body: JSON.stringify({ conversationId }) }), onSuccess: invAi(qc) }); };
+/** "Argumentar" (docs/ia-vendedora.md#argumentar): a ideia digitada vira argumento de venda no campo. */
+export const useAiArgue = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (b: { text: string; conversationId: string }) => api<{ text: string }>('/ai/argue', { method: 'POST', body: JSON.stringify(b) }), onSuccess: invAi(qc) }); };
 export const useAiRewrite = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (b: { text: string; tone: RewriteTone; conversationId?: string }) => api<{ text: string }>('/ai/rewrite', { method: 'POST', body: JSON.stringify(b) }), onSuccess: invAi(qc) }); };
 export interface AiSummary { text: string; updatedAt: string; cached: boolean }
 /** Resumo vem do cache enquanto não há mensagem nova; `force` gera de novo (e cobra). */

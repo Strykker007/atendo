@@ -1,11 +1,11 @@
-import { parsePortableAiAgentFile, toBundle } from '@atendo/shared';
+import { parsePortableAiAgentFile, toBundle, SALES_INTENT_LABEL, SALES_OBJECTION_LABEL, SALES_PROFILE_LABEL, SALES_TEMPERATURE_LABEL } from '@atendo/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AGENT_DEFAULT_MAX_REPLIES, AGENT_DOCS_MODES, AGENT_TONES, type AgentDocsMode, type AgentStage, type AgentToolTargets, type AgentTurn, type AiAgentConfig, type AgentTone, type KnowledgeHit } from '@atendo/shared';
 import { AppLogger } from '../../common/observability/app-logger';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AiService } from './ai.service';
-import { agentSystemParts, parseAgentReply, stageOf, type AgentCatalog } from './agent-prompt';
-import { toMessages, type HistoryItem } from './prompts';
+import { agentSystemParts, argueSystemPrompt, clientReadingLine, parseAgentReply, stageOf, type AgentCatalog } from './agent-prompt';
+import { toMessages, toTranscript, type HistoryItem } from './prompts';
 import { KnowledgeService } from './knowledge.service';
 import { QUERY_EXPANSION_SYSTEM, keywordTerms, parseExpansion, queryFromHistory } from './knowledge-text';
 import { AgentDto } from './ai-agents.dto';
@@ -151,6 +151,49 @@ export class AiAgentsService {
       ...(docs?.full && { readFull: { docs: docs.full.length, chars: docs.full.reduce((n, d) => n + d.text.length, 0) } }),
       catalog,
     };
+  }
+
+  /**
+   * "Argumentar" (docs/ia-vendedora.md#argumentar): a ideia que o vendedor digitou vira a mensagem de
+   * venda, com a base do agente vendedor e as técnicas de venda. Volta para o campo: o vendedor revisa
+   * e envia. Conta como 1 interação de IA (`argue`).
+   */
+  async argue(tenantId: string, conversationId: string, text: string, user: { id: string; name: string }): Promise<string> {
+    const ideia = text.trim();
+    if (ideia.length < 2) throw new BadRequestException('Escreva a ideia (ex.: "cliente achou caro") antes de pedir o argumento.');
+    const agente = await this.prisma.aiAgent.findFirst({ where: { tenantId, isSeller: true }, select: agentSelect });
+    if (!agente) throw new BadRequestException('Nenhum agente está marcado como vendedor. Em Fluxos → Agentes de IA, abra o agente e marque "Vendedor da empresa".');
+    if (!agente.isActive) throw new BadRequestException(`O agente vendedor "${agente.name}" está desligado. Ligue-o em Fluxos → Agentes de IA.`);
+    const agent = agente as unknown as AiAgentConfig & { id: string };
+    const conv = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, tenantId },
+      select: {
+        tenant: { select: { name: true } },
+        contact: { select: { name: true } },
+        salesSignal: { select: { temperature: true, intent: true, details: true } },
+        messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, direction: true, text: true, internal: true, type: true, transcript: true } },
+      },
+    });
+    if (!conv) throw new BadRequestException('Conversa não encontrada');
+    const msgs = [...conv.messages].reverse();
+    const lidas = await this.ai.autoTranscribe(tenantId, conversationId, msgs);
+    const history = msgs.map((m) => (lidas.has(m.id) ? { ...m, transcript: lidas.get(m.id)! } : m)) as HistoryItem[];
+    // a busca nos documentos usa a conversa e a ideia do vendedor ("garantia", "parcelamento")
+    const docs = await this.docsFor(tenantId, agent, [...history, { direction: 'in', text: ideia } as HistoryItem], conversationId);
+    const det = (conv.salesSignal?.details ?? {}) as { objection?: string | null; profile?: string | null; reason?: string | null };
+    const clientReading = conv.salesSignal ? clientReadingLine({ temperature: conv.salesSignal.temperature, intent: conv.salesSignal.intent, ...det }, { temperature: SALES_TEMPERATURE_LABEL, intent: SALES_INTENT_LABEL, objection: SALES_OBJECTION_LABEL, profile: SALES_PROFILE_LABEL }) : null;
+    const transcript = toTranscript(history);
+    const out = await this.ai.run({
+      tenantId,
+      kind: 'argue',
+      conversationId,
+      userId: user.id,
+      system: argueSystemPrompt({ agent, businessName: conv.tenant.name, sellerName: user.name, contactName: conv.contact.name, clientReading, sources: docs?.sources ?? null, fullDocs: docs?.full ?? null }),
+      messages: [{ role: 'user', content: `${transcript ? `<conversa>\n${transcript}\n</conversa>\n\n` : ''}<ideia_do_vendedor>\n${ideia.slice(0, 2000)}\n</ideia_do_vendedor>\n\nEscreva a mensagem pronta para o vendedor enviar.` }],
+      maxTokens: 500,
+      temperature: 0.4,
+    });
+    return out.trim().replace(/^"(.*)"$/s, '$1');
   }
 
   /**

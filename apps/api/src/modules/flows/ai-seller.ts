@@ -1,5 +1,6 @@
-import { BadRequestException, Body, Controller, Get, Injectable, Post, UseGuards } from '@nestjs/common';
-import { IsUUID } from 'class-validator';
+import { BadRequestException, Body, Controller, Get, Injectable, Post, Put, UseGuards } from '@nestjs/common';
+import { IsOptional, IsUUID } from 'class-validator';
+import { PermissionsGuard, RequirePermission } from '../auth/permissions.guard';
 import type { FlowDefinition } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -37,9 +38,32 @@ export class AiSellerService {
     private readonly engine: FlowEngineService,
   ) {}
 
+  /** Fluxo próprio escolhido em Configurações (docs/ia-vendedora.md#fluxo-próprio), se ainda vale. */
+  private async customFlow(tenantId: string) {
+    const t = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { aiSellerFlowId: true } });
+    if (!t?.aiSellerFlowId) return null;
+    return this.prisma.flow.findFirst({ where: { id: t.aiSellerFlowId, tenantId, system: null }, select: { id: true, name: true, isActive: true } });
+  }
+
   async status(tenantId: string) {
-    const a = await this.agents.seller(tenantId);
-    return { available: !!a?.isActive, agentName: a?.name ?? null, inactive: !!a && !a.isActive };
+    const [a, f] = await Promise.all([this.agents.seller(tenantId), this.customFlow(tenantId)]);
+    return {
+      available: f ? f.isActive : !!a?.isActive,
+      agentName: a?.name ?? null,
+      inactive: f ? !f.isActive : !!a && !a.isActive,
+      flowId: f?.id ?? null,
+      flowName: f?.name ?? null,
+    };
+  }
+
+  /** Escolher o fluxo do botão (null = fluxo interno com o agente vendedor). */
+  async setFlow(tenantId: string, flowId: string | null) {
+    if (flowId) {
+      const f = await this.prisma.flow.findFirst({ where: { id: flowId, tenantId, system: null }, select: { id: true } });
+      if (!f) throw new BadRequestException('Fluxo não encontrado.');
+    }
+    await this.prisma.tenant.update({ where: { id: tenantId }, data: { aiSellerFlowId: flowId } });
+    return this.status(tenantId);
   }
 
   /** O fluxo interno do tenant, apontando para o vendedor atual (cria ou corrige). */
@@ -60,18 +84,34 @@ export class AiSellerService {
   }
 
   async start(u: AuthUser, conversationId: string) {
+    const proprio = await this.customFlow(u.tenantId);
+    if (proprio && !proprio.isActive) throw new BadRequestException(`O fluxo "${proprio.name}", escolhido para o botão, está desligado. Ligue-o em Fluxos ou troque em Configurações → IA vendedora.`);
+    const conv = await this.conversa(u, conversationId);
+    if (proprio) {
+      if (botPaused(conv)) await this.engine.resumeBot(u.tenantId, conv.id, u);
+      await this.engine.start(proprio.id, conv.id, u.id, { vars: { [SELLER_HAND_BACK_VAR]: u.id } });
+      return { ok: true, agentName: proprio.name };
+    }
     const agent = await this.agents.seller(u.tenantId);
     if (!agent) throw new BadRequestException('Nenhum agente está marcado como vendedor. Em Fluxos → Agentes de IA, abra o agente e marque "Vendedor da empresa".');
     if (!agent.isActive) throw new BadRequestException(`O agente vendedor "${agent.name}" está desligado. Ligue-o em Fluxos → Agentes de IA.`);
-    const conv = await this.prisma.conversation.findFirst({ where: { id: conversationId, tenantId: u.tenantId }, select: { id: true, status: true, botPausedAt: true, botPausedUntil: true } });
-    if (!conv) throw new BadRequestException('Conversa não encontrada');
-    if (conv.status === 'closed') throw new BadRequestException('A conversa está encerrada.');
     const flowId = await this.ensureFlow(u.tenantId, agent.id);
     // apertar o botão é pedir que o robô atue: fluxos pausados nesta conversa voltam
     if (botPaused(conv)) await this.engine.resumeBot(u.tenantId, conv.id, u);
     await this.engine.start(flowId, conv.id, u.id, { vars: { [SELLER_HAND_BACK_VAR]: u.id } });
     return { ok: true, agentName: agent.name };
   }
+
+  private async conversa(u: AuthUser, conversationId: string) {
+    const conv = await this.prisma.conversation.findFirst({ where: { id: conversationId, tenantId: u.tenantId }, select: { id: true, status: true, botPausedAt: true, botPausedUntil: true } });
+    if (!conv) throw new BadRequestException('Conversa não encontrada');
+    if (conv.status === 'closed') throw new BadRequestException('A conversa está encerrada.');
+    return conv;
+  }
+}
+
+class SellerFlowDto {
+  @IsOptional() @IsUUID() flowId: string | null;
 }
 
 class StartSellerDto {
@@ -88,6 +128,14 @@ export class AiSellerController {
   @Get()
   status(@CurrentUser() u: AuthUser) {
     return this.svc.status(u.tenantId);
+  }
+
+  /** Fluxo próprio do botão: quem monta fluxos escolhe (docs/ia-vendedora.md#fluxo-próprio). */
+  @Put('settings')
+  @UseGuards(PermissionsGuard)
+  @RequirePermission('flows.manage')
+  setFlow(@CurrentUser() u: AuthUser, @Body() dto: SellerFlowDto) {
+    return this.svc.setFlow(u.tenantId, dto.flowId ?? null);
   }
 
   @Post('start')
