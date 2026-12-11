@@ -243,8 +243,12 @@ export function fuse(keyword: string[], semantic: string[] | string[][], k = 60)
 }
 
 /** Pergunta para a busca: as últimas mensagens do contato (a última sozinha pode ser "e no domingo?"). */
-export function queryFromHistory(history: { direction: 'in' | 'out'; text: string | null; internal?: boolean }[]): string {
-  const ins = history.filter((m) => m.direction === 'in' && !m.internal && m.text?.trim()).map((m) => m.text!.trim());
+export function queryFromHistory(history: { direction: 'in' | 'out'; text: string | null; internal?: boolean; type?: string; transcript?: string | null }[]): string {
+  // áudio busca pelo que foi falado (sem transcrição, não entra na busca)
+  const ins = history
+    .filter((m) => m.direction === 'in' && !m.internal)
+    .map((m) => (m.type === 'audio' ? m.transcript : m.text)?.trim())
+    .filter((t): t is string => !!t);
   return ins.slice(-2).join('\n').slice(-600);
 }
 

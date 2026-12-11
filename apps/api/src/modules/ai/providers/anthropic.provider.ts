@@ -40,7 +40,12 @@ export class AnthropicProvider implements AiProvider {
           max_tokens: req.maxTokens,
           temperature: req.temperature,
           system: systemBlocks(req.system, req.cachePrefixChars),
-          messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
+          messages: req.messages.map((m) => ({
+            role: m.role,
+            content: m.images?.length
+              ? [...m.images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mimeType, data: i.data } })), { type: 'text', text: m.content }]
+              : m.content,
+          })),
         }),
       },
       req.timeoutMs,

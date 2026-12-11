@@ -26,6 +26,7 @@ encerrar). É a fase 1 do plano em [22 — Agente de IA](22-agente-ia.md). O que
 | `maxReplies` | respostas por conversa antes de sair por Não conseguiu (freio de custo; padrão 20) |
 | `isActive` | desligado = o bloco sai por Não conseguiu, com nota interna |
 | `docsMode` | como lê os [documentos](#documentos): `search` (trechos buscados, padrão) ou `full` ([documento inteiro](#documento-inteiro)) |
+| `isSeller` | **Vendedor da empresa** (um por empresa): botão "Deixar a IA vender" no chat e técnicas de venda no prompt ([IA vendedora](ia-vendedora.md)) |
 
 Tipos e rótulos em `packages/shared/src/ai-agent.ts`.
 
@@ -64,7 +65,9 @@ regra toda do nosso lado. Alvos de outro cliente são descartados ao salvar o ag
 ## Execução no fluxo
 
 `FlowEngineService.agentStep`: confere a feature, carrega o agente, para no `maxReplies`, lê as
-últimas 20 mensagens (nota interna nunca entra), chama `AiAgentsService.turn`, envia a resposta,
+últimas 20 mensagens (nota interna nunca entra; áudio entra pela transcrição, e com a
+[transcrição automática](transcricao-de-audio.md#transcrição-automática-para-a-ia) ligada os áudios
+sem texto são transcritos antes), chama `AiAgentsService.turn`, envia a resposta,
 grava `vars._agentStage` e `vars._aiTurns` no `FlowRun` e executa as ações, cada uma com **nota
 interna** "🤖 Agente "Ana" transferiu para Vendas — quer comprar" (mudança de etapa também).
 Uma rodada por vez por conversa: a mensagem que chega durante a rodada entra no histórico da
@@ -251,6 +254,36 @@ com a busca por palavra até ser reprocessado.
 Quando passar a valer a pena (dezenas de milhares de trechos num agente), o caminho é um Postgres
 separado com pgvector — não trocar a imagem do banco principal (Alpine → Debian muda a ordenação
 de texto e pede reindexação).
+
+## Arquivos
+
+(11/12/2026) Seção **Arquivos que a IA pode enviar** no editor: foto, vídeo, documento ou áudio
+(limites do WhatsApp, até 30), cada um com **o que é e quando enviar** e legenda opcional. Fica em
+`ai_agents.files` (JSON `AgentFile[]`, migration `20270317000000_ai_agent_files`). Ao salvar,
+`cleanFiles` descarta chave de outro tenant, formato desconhecido e arquivo sem descrição.
+
+- A lista vai no **prefixo estável** do prompt (cache) e a IA pede `{"tool": "send_file", "fileId"}`.
+  Vale em todas as etapas, sem marcar ferramenta; no máximo 3 por resposta; repetido sai uma vez.
+- O motor envia o texto do `reply` primeiro e depois o arquivo (`FlowOutputService.sendItem`, como
+  o bloco Conteúdo), com nota interna "enviou o arquivo: X". Falhou o envio: nota e segue.
+- Para não reenviar: foto, vídeo e documento entram no histórico que a IA lê como "[a equipe enviou
+  um vídeo] legenda" (`aiText`), antes ignorados quando não tinham legenda.
+- Exportar agente (modelo de perfil) não leva os arquivos: as chaves são do storage da empresa.
+
+## Fotos do cliente
+
+(11/12/2026) Feature **`ai_vision`** ("Leitura de fotos pela IA") + chave em Configurações
+(`tenants.aiReadImages`, `billing.manage`; `GET/PUT /ai/vision/settings`). Ligada, antes de a IA ler
+a conversa (agente, IA de vendas, Argumentar — o mesmo ponto da transcrição automática,
+`AiService.autoTranscribe`), as **2 fotos mais recentes do cliente** ainda sem descrição vão ao
+modelo da empresa com a imagem (`AiMessage.images`: data URL no formato Chat Completions, bloco
+`image` na Anthropic) e voltam como descrição curta guardada em `messages.transcript`. A IA lê
+"[o cliente mandou uma foto (o que aparece: …)] legenda". Uma vez por foto (trava no Redis), 1
+interação (`kind = 'vision'`). JPG, PNG, WebP e GIF até 5 MB; o resto fica como "mandou uma foto".
+O prompt de descrição não identifica pessoas pelo rosto.
+
+Requer modelo com visão (gpt-4o-mini, Claude Haiku, Gemini). Modelo só de texto (ex.: Llama no
+Groq): a chamada falha, fica no diagnóstico e a IA segue sem a descrição.
 
 ## Simulador
 

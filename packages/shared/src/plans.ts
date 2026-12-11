@@ -72,7 +72,7 @@ export interface PlanLimits {
   includedSalesAnalysesMonth?: number;
 }
 
-export const PlanFeature = { FLOWS: 'flows', SCHEDULING: 'scheduling', AI_FLOWS: 'ai_flows', AI_COPILOT: 'ai_copilot', CAMPAIGNS: 'campaigns', PROACTIVE_MESSAGING: 'proactive_messaging', CONSULTANT_RANKING: 'consultant_ranking', SATISFACTION_SURVEYS: 'satisfaction_surveys', PIX_PAYMENTS: 'pix_payments', GROUPS_INBOX: 'groups_inbox', DAILY_REPORT: 'daily_report', TICKETS: 'tickets', AI_OWN_KEY: 'ai_own_key', SALES_AI: 'sales_ai', AI_TRANSCRIBE: 'ai_transcribe' } as const;
+export const PlanFeature = { FLOWS: 'flows', SCHEDULING: 'scheduling', AI_FLOWS: 'ai_flows', AI_COPILOT: 'ai_copilot', CAMPAIGNS: 'campaigns', PROACTIVE_MESSAGING: 'proactive_messaging', CONSULTANT_RANKING: 'consultant_ranking', SATISFACTION_SURVEYS: 'satisfaction_surveys', PIX_PAYMENTS: 'pix_payments', GROUPS_INBOX: 'groups_inbox', DAILY_REPORT: 'daily_report', TICKETS: 'tickets', AI_OWN_KEY: 'ai_own_key', SALES_AI: 'sales_ai', AI_TRANSCRIBE: 'ai_transcribe', AI_VISION: 'ai_vision' } as const;
 export type PlanFeature = (typeof PlanFeature)[keyof typeof PlanFeature];
 /** Lista fechada, para validar o que vem do formulário de planos. */
 export const PLAN_FEATURES = Object.values(PlanFeature);
@@ -103,7 +103,31 @@ export const PLAN_FEATURE_LABEL: Record<PlanFeature, string> = {
   sales_ai: 'IA de vendas',
   /** botão "Transcrever" nos áudios do chat, sob demanda; conta como interação de IA (docs/transcricao-de-audio.md) */
   ai_transcribe: 'Transcrição de áudio',
+  /** a IA (agente, IA de vendas, Argumentar) entende as fotos que o cliente manda; 1 interação por foto (docs/agente-ia.md#fotos-do-cliente) */
+  ai_vision: 'Leitura de fotos pela IA',
 };
+
+/**
+ * Recurso que exige outro no mesmo plano. A IA que lê a conversa (agente no fluxo, IA de vendas)
+ * precisa entender áudio: sem a transcrição ela fica surda ao cliente que manda áudio, e o cliente
+ * só descobriria tentando (decisão de 10/12/2026, docs/transcricao-de-audio.md#transcrição-automática-para-a-ia).
+ */
+export const PLAN_FEATURE_REQUIRES: Partial<Record<PlanFeature, PlanFeature[]>> = {
+  ai_flows: ['ai_transcribe'],
+  sales_ai: ['ai_transcribe'],
+};
+
+/** Lista de recursos com os exigidos incluídos (vale para o plano, o personalizado e a tela de planos). */
+export function withRequiredFeatures(features: readonly PlanFeature[] = []): PlanFeature[] {
+  const out = new Set(features);
+  for (const f of features) for (const r of PLAN_FEATURE_REQUIRES[f] ?? []) out.add(r);
+  return [...out];
+}
+
+/** Recursos marcados que exigem `feature` (para travar a caixa na tela de planos). */
+export function featureRequiredBy(feature: PlanFeature, features: readonly PlanFeature[]): PlanFeature[] {
+  return features.filter((f) => PLAN_FEATURE_REQUIRES[f]?.includes(feature));
+}
 
 /** Limites de quantidade checados na criação/ativação (ver `PlanLimitGuard` na API). */
 export type CountLimit = 'maxNumbers' | 'maxAgents' | 'maxFlows' | 'maxQuickReplies' | 'maxCompanies';

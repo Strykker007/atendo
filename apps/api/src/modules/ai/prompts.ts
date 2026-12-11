@@ -5,6 +5,33 @@ export interface HistoryItem {
   direction: 'in' | 'out';
   text: string | null;
   internal?: boolean;
+  /** tipo da mensagem: áudio entra pela transcrição (`aiText`) */
+  type?: string;
+  transcript?: string | null;
+}
+
+/**
+ * O que a IA lê de uma mensagem. Áudio não tem texto: entra a transcrição, ou um aviso de que
+ * houve um áudio, para a IA não responder como se ele não existisse
+ * (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia).
+ */
+/** foto, vídeo e documento: a IA precisa saber que existiram (senão reenvia o mesmo arquivo do agente) */
+const MEDIA_NAME: Record<string, string> = { image: 'uma foto', video: 'um vídeo', document: 'um documento', sticker: 'uma figurinha' };
+
+export function aiText(m: HistoryItem): string | null {
+  const midia = m.type ? MEDIA_NAME[m.type] : undefined;
+  if (midia) {
+    const legenda = m.text?.trim();
+    // foto do cliente lida pela IA (docs/agente-ia.md#fotos-do-cliente): a descrição fica em `transcript`
+    const vista = m.type === 'image' && m.transcript?.trim() ? ` (o que aparece: ${m.transcript.trim()})` : '';
+    const quem = m.direction === 'in' ? `[o cliente mandou ${midia}${vista}]` : `[a equipe enviou ${midia}]`;
+    return legenda ? `${quem} ${legenda}` : quem;
+  }
+  if (m.type !== 'audio') return m.text;
+  const t = m.transcript?.trim();
+  if (t) return `(áudio) ${t}`;
+  if (m.transcript === '') return '[áudio sem fala reconhecida]';
+  return m.direction === 'in' ? '[o cliente mandou um áudio que não foi transcrito]' : '[áudio enviado pela equipe]';
 }
 
 /** Quanto da conversa vai no prompt. Mais que isso encarece sem melhorar a resposta. */
@@ -18,6 +45,7 @@ const MAX_CHARS = 600;
  */
 export function toMessages(history: HistoryItem[]): AiMessage[] {
   const msgs = history
+    .map((m) => ({ ...m, text: aiText(m) }))
     .filter((m) => !m.internal && m.text?.trim())
     .slice(-HISTORY_LIMIT)
     .map((m) => ({ role: m.direction === 'in' ? ('user' as const) : ('assistant' as const), content: m.text!.trim().slice(0, MAX_CHARS) }));
@@ -37,6 +65,7 @@ export function toMessages(history: HistoryItem[]): AiMessage[] {
  */
 export function toTranscript(history: HistoryItem[]) {
   return history
+    .map((m) => ({ ...m, text: aiText(m) }))
     .filter((m) => !m.internal && m.text?.trim())
     .slice(-HISTORY_LIMIT)
     .map((m) => `${m.direction === 'in' ? 'CLIENTE' : 'ATENDIMENTO'}: ${m.text!.trim().slice(0, MAX_CHARS)}`)

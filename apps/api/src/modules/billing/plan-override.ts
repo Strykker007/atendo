@@ -1,4 +1,4 @@
-import { mergeLimits, type BillingCycle, type PlanLimits, type PlanLimitsOverride } from '@atendo/shared';
+import { mergeLimits, withRequiredFeatures, type BillingCycle, type PlanLimits, type PlanLimitsOverride } from '@atendo/shared';
 
 /**
  * Personalização do plano por cliente (docs/05-planos-e-cobranca.md#personalização-por-cliente).
@@ -24,7 +24,9 @@ export function overrideActive(o: OverrideLike | null | undefined, planId: strin
 
 /** Limites efetivos do cliente: os do plano, com a personalização por cima quando vale. */
 export function effectiveLimits(base: PlanLimits, o: OverrideLike | null | undefined, planId: string, now = new Date()): PlanLimits {
-  return overrideActive(o, planId, now) ? mergeLimits(base, o.limits as PlanLimitsOverride) : base;
+  const merged = overrideActive(o, planId, now) ? mergeLimits(base, o.limits as PlanLimitsOverride) : base;
+  // recurso que exige outro (IA → transcrição): vale mesmo em plano gravado antes da regra
+  return merged.features ? { ...merged, features: withRequiredFeatures(merged.features) } : merged;
 }
 
 /** Mensalidade negociada que vale agora; null = sem valor personalizado (segue o plano). */

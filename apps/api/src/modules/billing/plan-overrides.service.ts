@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import type { Plan, Subscription, SubscriptionStatus } from '@prisma/client';
-import { OVERRIDABLE_LIMITS, mergeLimits, type PlanFeature, type PlanLimits, type PlanLimitsOverride } from '@atendo/shared';
+import { OVERRIDABLE_LIMITS, mergeLimits, withRequiredFeatures, type PlanFeature, type PlanLimits, type PlanLimitsOverride } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AsaasService } from './asaas.service';
 import { addMonths, cycleValue, discounted, overrideActive, overridePrice } from './plan-override';
@@ -216,6 +216,6 @@ function cleanLimits(raw: PlanLimitsOverride | undefined): PlanLimitsOverride {
     if (v !== null && (!Number.isInteger(v) || v < 0)) throw new BadRequestException(`Limite inválido: ${k}`);
     out[k] = v;
   }
-  if (raw.features) out.features = [...new Set(raw.features)] as PlanFeature[];
+  if (raw.features) out.features = withRequiredFeatures([...new Set(raw.features)] as PlanFeature[]);
   return out;
 }

@@ -47,13 +47,49 @@ export class SalesAiService {
     @InjectQueue(QUEUE_SALES_AI) private readonly queue: Queue,
   ) {}
 
+  /** Áudios viram texto antes de a IA ler (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia). */
+  private async withAudioText<M extends { id: string; type: string; transcript: string | null; internal: boolean }>(tenantId: string, conversationId: string, msgs: M[]): Promise<M[]> {
+    const lidas = await this.ai.autoTranscribe(tenantId, conversationId, msgs);
+    return lidas.size ? msgs.map((m) => (lidas.has(m.id) ? { ...m, transcript: lidas.get(m.id)! } : m)) : msgs;
+  }
+
   async enabledFor(tenantId: string): Promise<boolean> {
     const c = this.ligado.get(tenantId);
     if (c && Date.now() - c.at < 60_000) return c.on;
     const plan = await this.usage.limits(tenantId);
-    const on = !!plan?.limits.features?.includes('sales_ai') && (await this.ai.available(tenantId));
+    const t = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { salesAiOn: true } });
+    const on = !!t?.salesAiOn && !!plan?.limits.features?.includes('sales_ai') && (await this.ai.available(tenantId));
     this.ligado.set(tenantId, { at: Date.now(), on });
     return on;
+  }
+
+  // ---------- ligar e desligar (docs/ia-vendas.md#ligar-e-desligar) ----------
+
+  async settings(tenantId: string) {
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { salesAiOn: true } });
+    return { on: t.salesAiOn };
+  }
+
+  /** Empresa que não vende pelo chat (só atendimento): desliga a análise, a faixa e a conferência. */
+  async setOn(tenantId: string, on: boolean) {
+    await this.prisma.tenant.update({ where: { id: tenantId }, data: { salesAiOn: on } });
+    this.ligado.delete(tenantId);
+    return this.settings(tenantId);
+  }
+
+  /**
+   * "Não é venda": a IA para de analisar este contato (agora e nas próximas conversas) e a análise
+   * que já existia some da lista e do chat. Religar volta a analisar na próxima mensagem dele.
+   */
+  async setContactOff(u: AuthUser, conversationId: string, off: boolean) {
+    const conv = await this.prisma.conversation.findFirst({ where: { id: conversationId, tenantId: u.tenantId }, select: { contactId: true } });
+    if (!conv) throw new NotFoundException('Conversa não encontrada');
+    await this.prisma.contact.update({ where: { id: conv.contactId }, data: { salesAiOff: off } });
+    if (off) {
+      await this.prisma.conversationSalesSignal.deleteMany({ where: { tenantId: u.tenantId, conversation: { contactId: conv.contactId } } });
+      this.gateway.emitSalesSignal(u.tenantId, conversationId, false);
+    }
+    return { contactOff: off };
   }
 
   /** Mensagem do cliente: (re)agenda a análise completa. Mensagens seguidas empurram a mesma rodada. */
@@ -127,21 +163,22 @@ export class SalesAiService {
       select: {
         tenantId: true, status: true, awaitingSince: true,
         tenant: { select: { name: true } },
-        contact: { select: { isGroup: true } },
+        contact: { select: { isGroup: true, salesAiOff: true } },
         salesSignal: { select: { lastMessageId: true } },
         messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: SIGNAL_HISTORY, select: MSG_SELECT },
         budgets: { orderBy: { createdAt: 'desc' }, take: 3, select: { status: true, totalValue: true, createdAt: true } },
       },
     });
-    if (!conv || conv.status === 'closed' || conv.contact.isGroup) return;
+    if (!conv || conv.status === 'closed' || conv.contact.isGroup || conv.contact.salesAiOff) return;
     const ultima = conv.messages[0];
     // sem mensagem nova desde a última leitura: não chama (nem cobra) a IA de novo
     if (!ultima || conv.salesSignal?.lastMessageId === ultima.id) return;
-    const msgs = [...conv.messages].reverse();
+    let msgs = [...conv.messages].reverse();
     if (!msgs.some((m) => m.direction === 'in')) return;
+    if (!(await this.enabledFor(conv.tenantId))) return;
+    msgs = await this.withAudioText(conv.tenantId, conversationId, msgs);
     const transcript = salesTranscript(msgs.map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })), SIGNAL_HISTORY);
     if (!transcript) return;
-    if (!(await this.enabledFor(conv.tenantId))) return;
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
     // tenantId + occurredAt usa o índice do ledger; só as linhas de hoje da loja
@@ -199,7 +236,7 @@ export class SalesAiService {
       },
     });
     if (!conv) throw new NotFoundException('Conversa não encontrada');
-    const msgs = [...conv.messages].reverse().map((m) => ({ ...m, direction: m.direction as 'in' | 'out' }));
+    const msgs = await this.withAudioText(u.tenantId, conversationId, [...conv.messages].reverse().map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })));
     const transcript = salesTranscript(msgs, HELP_HISTORY);
     if (!transcript) throw new BadRequestException('A conversa ainda não tem mensagens para a IA ler.');
     const agora = new Date();
@@ -275,6 +312,8 @@ export class SalesAiService {
     if (!ev) return;
     if (await this.prisma.saleCheck.findUnique({ where: { closeEventId: ev.id }, select: { id: true } })) return;
     if (!(await this.enabledFor(ev.tenantId))) return;
+    // contato marcado "Não é venda": nada a conferir
+    if ((await this.prisma.conversation.findUnique({ where: { id: conversationId }, select: { contact: { select: { salesAiOff: true } } } }))?.contact.salesAiOff) return;
     // humano encerrou: o fluxo que encerra como venda não é o vendedor dizendo que vendeu
     if (!ev.actorId) return;
 
@@ -303,7 +342,8 @@ export class SalesAiService {
       },
     });
     if (!conv) return;
-    const transcript = salesTranscript([...conv.messages].reverse().map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })), CHECK_HISTORY);
+    const lidas = await this.withAudioText(ev.tenantId, conversationId, [...conv.messages].reverse());
+    const transcript = salesTranscript(lidas.map((m) => ({ ...m, direction: m.direction as 'in' | 'out' })), CHECK_HISTORY);
     if (!transcript) {
       await this.salvar({ ...base, verdict: 'doubtful', source: 'ai', reason: 'O atendimento não tem conversa escrita para confirmar a compra.', evidence: null });
       return;
@@ -345,10 +385,11 @@ export class SalesAiService {
 
   /** Classificação das conversas abertas que a pessoa pode ver (as dela; gestor: as da equipe dentro do alcance). */
   async signals(u: AuthUser): Promise<SalesSignal[]> {
+    if (!(await this.settings(u.tenantId)).on) return [];
     const rows = await this.prisma.conversationSalesSignal.findMany({
       where: {
         tenantId: u.tenantId,
-        conversation: { status: { not: 'closed' }, ...(this.ehGestor(u) ? this.escopo(u) : { assigneeId: u.id }) },
+        conversation: { status: { not: 'closed' }, contact: { salesAiOff: false }, ...(this.ehGestor(u) ? this.escopo(u) : { assigneeId: u.id }) },
       },
       take: 1000,
       orderBy: { updatedAt: 'desc' },
@@ -360,13 +401,15 @@ export class SalesAiService {
   async conversation(u: AuthUser, conversationId: string) {
     const conv = await this.prisma.conversation.findFirst({
       where: { id: conversationId, tenantId: u.tenantId },
-      select: { assigneeId: true, salesSignal: true, saleChecks: { orderBy: { createdAt: 'desc' }, take: 5 } },
+      select: { assigneeId: true, salesSignal: true, saleChecks: { orderBy: { createdAt: 'desc' }, take: 5 }, contact: { select: { salesAiOff: true } }, tenant: { select: { salesAiOn: true } } },
     });
     if (!conv) throw new NotFoundException('Conversa não encontrada');
+    // desligada na empresa: a faixa some por inteiro
+    if (!conv.tenant.salesAiOn) return { off: true, contactOff: false, signal: null, checks: [] };
     const gestor = this.ehGestor(u);
-    const signal = conv.salesSignal && canSeeSalesSignal(u, conv.assigneeId) ? view(conv.salesSignal) : null;
+    const signal = conv.salesSignal && !conv.contact.salesAiOff && canSeeSalesSignal(u, conv.assigneeId) ? view(conv.salesSignal) : null;
     const checks = conv.saleChecks.filter((c) => gestor || c.sellerId === u.id);
-    return { signal, checks: await this.checkViews(checks) };
+    return { off: false, contactOff: conv.contact.salesAiOff, signal, checks: await this.checkViews(checks) };
   }
 
   /** Conferências para o gestor: por padrão, as divergentes ainda não revisadas. */

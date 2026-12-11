@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Paperclip, Zap, Workflow, Pause, Play, CircleStop, Smile, AtSign, Image as ImageIcon, Video, FileText, Search, AlarmClock, Braces, Sticker, Loader2 } from 'lucide-react';
+import { Paperclip, Zap, Workflow, Pause, Play, CircleStop, Smile, AtSign, Image as ImageIcon, Video, FileText, Search, AlarmClock, Braces, Sticker, Loader2, Bot } from 'lucide-react';
 import { SHORTCUT_VARS, VarSyntaxHint } from '@/components/flows/TextWithVars';
 import { GlobalVarsMenuSection } from '@/components/variables/GlobalVariables';
 import { ScheduleMessageModal } from './ScheduledMessages';
@@ -11,7 +11,7 @@ import { QUICK_REPLY_EVENT, type QuickReplyEventDetail } from './quick-reply-eve
 import { FormBadge, openQuickReplyForm } from './QuickReplyFill';
 import { replyNeedsForm } from '@atendo/shared';
 import {
-  useAgents, useActiveRun, useConversationFlows, useHasFeature, useMe, useConversationQuickReplies, useConversation, usePauseBot, useResumeBot, useCancelFlow, botPaused, useCan, useRecentStickers,
+  useAgents, useActiveRun, useConversationFlows, useHasFeature, useMe, useConversationQuickReplies, useConversation, usePauseBot, useResumeBot, useCancelFlow, botPaused, useCan, useRecentStickers, useAiSeller, useStartAiSeller,
   type QuickReplyItem, type RecentSticker,
 } from '@/lib/hooks';
 
@@ -106,6 +106,7 @@ export function ComposerBar({ conversationId, onInserir, onEscolherArquivo, envi
         onClick={() => { if (!assinaturaObrigatoria) onAssinando(!assinando); }}
       />
       {enviando && <span className="text-[11px] text-muted ml-1">enviando arquivo…</span>}
+      <BotaoIaVendedora conversationId={conversationId} />
       <span className="flex-1" />
       {direita}
 
@@ -151,6 +152,47 @@ export function ComposerBar({ conversationId, onInserir, onEscolherArquivo, envi
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * "Deixar a IA vender" (docs/ia-vendedora.md): um clique e o agente vendedor continua a conversa de
+ * onde ela está; o vendedor vai atender outro cliente. Com a IA vendendo, o mesmo lugar vira
+ * "Assumir" (encerra o fluxo interno e a conversa fica com quem clicou).
+ */
+function BotaoIaVendedora({ conversationId }: { conversationId: string }) {
+  const feature = useHasFeature('ai_flows');
+  const seller = useAiSeller(feature.has);
+  const conv = useConversation(conversationId).data;
+  const run = useActiveRun(conversationId).data;
+  const start = useStartAiSeller();
+  const cancelar = useCancelFlow();
+  if (!feature.has || !seller.data?.available || !conv || conv.status === 'closed') return null;
+  const vendendo = run?.flow.system === 'ai_seller' || (!!seller.data.flowId && run?.flow.id === seller.data.flowId);
+
+  async function clicar() {
+    try {
+      if (vendendo) {
+        await cancelar.mutateAsync(conversationId);
+        toast.ok('Você assumiu a conversa de volta');
+      } else {
+        await start.mutateAsync(conversationId);
+        toast.ok(`${seller.data?.agentName ?? 'A IA'} assumiu a venda. Ela devolve a conversa quando o cliente quiser fechar.`);
+      }
+    } catch (err) { toast.err(err); }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={clicar}
+      disabled={start.isPending || cancelar.isPending}
+      title={vendendo ? 'A IA está vendendo nesta conversa. Clique para assumir de volta.' : `Passar a conversa para ${seller.data.agentName ?? 'a IA vendedora'}: ela continua de onde parou, e você atende outro cliente`}
+      className={cn('ml-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 h-8 text-[12.5px] font-medium transition-colors disabled:opacity-60', vendendo ? 'bg-accent-soft text-accent-ink hover:bg-accent-soft/70' : 'border border-line text-ink hover:bg-field')}
+    >
+      {start.isPending || cancelar.isPending ? <Loader2 size={14} className="animate-spin" /> : <Bot size={14} />}
+      <span className="hidden sm:inline">{vendendo ? 'IA vendendo · Assumir' : 'Deixar a IA vender'}</span>
+    </button>
+  );
+}
 
 function Atalho({ icone, titulo, onClick, ativo, destaque }: { icone: React.ReactNode; titulo: string; onClick: () => void; ativo?: boolean; destaque?: boolean }) {
   return (

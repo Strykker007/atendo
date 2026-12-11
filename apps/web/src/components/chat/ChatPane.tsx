@@ -990,7 +990,7 @@ export function ChatPane({ conversationId: embeddedId }: { conversationId?: stri
               assinando={assinando}
               assinaturaObrigatoria={assinaturaObrigatoria}
               onAssinando={setAssinando}
-              direita={ai.enabled ? <CopilotBar conversationId={conv.id} text={text} onText={setText} /> : null}
+              direita={ai.enabled ? <CopilotBar conversationId={conv.id} text={text} onText={setText} argue={ai.argue} /> : null}
               texto={text}
               onAgendado={() => { setText(''); focarCampo(); }}
               onFigurinha={noteMode ? undefined : enviarFigurinha}

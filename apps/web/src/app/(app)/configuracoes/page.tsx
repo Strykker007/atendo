@@ -23,6 +23,8 @@ import { AutoReassignSection } from '@/components/settings/AutoReassignSection';
 import { QueueSection } from '@/components/settings/QueueSection';
 import { PixGatewaySection } from '@/components/settings/PixGatewaySection';
 import { AiOwnKeySection } from '@/components/settings/AiOwnKeySection';
+import { AutoTranscribeSection, ReadImagesSection } from '@/components/settings/AutoTranscribe';
+import { AiSellerFlowSection } from '@/components/settings/AiSellerFlowSection';
 import { PublicPagesSection } from '@/components/settings/PublicPagesSection';
 import Link from 'next/link';
 import { BellOff, CalendarClock, MessagesSquare, Smartphone, Mail, CreditCard } from 'lucide-react';
@@ -115,6 +117,9 @@ export default function ConfiguracoesPage() {
             {podeVariaveis && <GlobalVariablesSection />}
             {podeConfigurar && <PixGatewaySection />}
             {podeCobranca && <AiOwnKeySection />}
+            {podeCobranca && <AutoTranscribeSection />}
+            {podeCobranca && <ReadImagesSection />}
+            <AiSellerFlowSection />
             {podeConfigurar && <PublicPagesSection />}
             {podeAuditar && (
               <LinkSection href="/configuracoes/chat-interno" icon={<MessagesSquare size={20} />} title="Auditoria do chat interno" text="Leia qualquer conversa do chat interno da equipe. O histórico é permanente: ninguém apaga nem edita mensagens." action="Abrir auditoria" />

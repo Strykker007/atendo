@@ -21,12 +21,12 @@ export const useSaveAiAgent = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...b }: Partial<AiAgentConfig> & { id?: string }) => api<AiAgent>(id ? `/ai/agents/${id}` : '/ai/agents', { method: id ? 'PATCH' : 'POST', body: JSON.stringify(b) }),
-    onSuccess: (a) => { qc.invalidateQueries({ queryKey: ['ai-agents'] }); qc.setQueryData(['ai-agents', a.id], a); },
+    onSuccess: (a) => { qc.invalidateQueries({ queryKey: ['ai-agents'] }); qc.setQueryData(['ai-agents', a.id], a); qc.invalidateQueries({ queryKey: ['ai-seller'] }); },
   });
 };
 export const useDeleteAiAgent = () => {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => api(`/ai/agents/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['ai-agents'] }) });
+  return useMutation({ mutationFn: (id: string) => api(`/ai/agents/${id}`, { method: 'DELETE' }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['ai-agents'] }); qc.invalidateQueries({ queryKey: ['ai-seller'] }); } });
 };
 /** Simulador: resposta, etapa e ações que o agente pediria. Nada é executado. */
 export const useSimulateAgent = () =>

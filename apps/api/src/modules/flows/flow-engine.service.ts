@@ -3,7 +3,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import type { Conversation, FlowRun, Message, WhatsAppNumber } from '@prisma/client';
-import { DEPARTMENT_NONE, MAX_FLOW_HOPS, START_MAX_DELAY_SEC, RETRIES_EXHAUSTED_HANDLE, REPLY_TIMEOUT_HANDLE, WEBHOOK_ERROR_HANDLE, normalizeContent, parseMoneyText, splitAgentReply, tagScopeOf, type FlowDefinition, type FlowNode, type FlowTrigger } from '@atendo/shared';
+import { DEPARTMENT_NONE, MAX_FLOW_HOPS, START_MAX_DELAY_SEC, RETRIES_EXHAUSTED_HANDLE, REPLY_TIMEOUT_HANDLE, WEBHOOK_ERROR_HANDLE, normalizeContent, parseMoneyText, splitAgentReply, tagScopeOf, SALES_INTENT_LABEL, SALES_OBJECTION_LABEL, SALES_PROFILE_LABEL, SALES_TEMPERATURE_LABEL, type FlowDefinition, type FlowNode, type FlowTrigger } from '@atendo/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { InterpolationService } from '../../common/interpolation/interpolation.service';
 import { ConversationsService } from '../conversations/conversations.service';
@@ -17,7 +17,7 @@ import { runHttpRequest } from './http-request';
 import { applyAssignments } from './variables';
 import { AiService } from '../ai/ai.service';
 import { AiAgentsService } from '../ai/ai-agents';
-import { describeAction } from '../ai/agent-prompt';
+import { clientReadingLine, describeAction } from '../ai/agent-prompt';
 import { AiBusyError } from '../ai/ai-busy';
 import { randomUUID } from 'node:crypto';
 import { SurveyRunnerService } from '../satisfaction/survey-runner.service';
@@ -70,6 +70,16 @@ const contentCursor = (vars: Record<string, string>, nodeId: string) => {
  * (pergunta/menu → resposta do contato; aguardar → tempo) ou termina (fim/handoff).
  * Cada mensagem recebida numa conversa com run ativo chama `onInbound`.
  */
+/** vendedor que apertou "Deixar a IA vender": a conversa volta para ele (docs/ia-vendedora.md) */
+export const SELLER_HAND_BACK_VAR = '_handBackTo';
+
+/** Motivo da devolução ao vendedor, pela saída em que o fluxo parou. */
+export function handBackReason(handle?: string) {
+  if (handle === 'done') return 'IA vendedora concluiu o atendimento';
+  if (handle === 'fallback') return 'IA vendedora não conseguiu seguir';
+  return 'o fluxo da IA vendedora terminou';
+}
+
 @Injectable()
 export class FlowEngineService {
   private readonly log = new Logger(FlowEngineService.name);
@@ -292,7 +302,7 @@ export class FlowEngineService {
       if (active.status === 'waiting') await this.deliverAnswer(active, message);
       return true;
     }
-    const flows = await this.prisma.flow.findMany({ where: { tenantId: number.tenantId, isActive: true } });
+    const flows = await this.prisma.flow.findMany({ where: { tenantId: number.tenantId, isActive: true, system: null } });
     const text = (message.text ?? '').toLowerCase();
     for (const f of flows) {
       const t = f.trigger as unknown as FlowTrigger;
@@ -388,7 +398,12 @@ export class FlowEngineService {
   private async next(runId: string, handle?: string) {
     const { run, def } = await this.load(runId);
     const edge = run.currentNodeId ? this.edgeFrom(def, run.currentNodeId, handle) : undefined;
-    if (!edge) return this.finish(runId, 'done');
+    if (!edge) {
+      // disparado pelo botão "Deixar a IA vender" (interno ou fluxo próprio): sem próxima saída, a
+      // conversa volta para o vendedor (offline: fila) em vez de ficar sem ninguém (docs/ia-vendedora.md)
+      if ((run.vars as Record<string, string>)[SELLER_HAND_BACK_VAR]) return this.handoff(runId, handBackReason(handle));
+      return this.finish(runId, 'done');
+    }
     await this.prisma.flowRun.update({ where: { id: runId }, data: { currentNodeId: edge.target, retries: 0 } });
     await this.advance(runId);
   }
@@ -640,6 +655,7 @@ export class FlowEngineService {
    * respostas, agente desligado) ou 'ended' (transferiu/encerrou: o run acabou aqui).
    * **Nunca lança**: qualquer erro vira 'fallback', que o fluxo liga a um humano.
    */
+  /** Agente no fluxo. No modo vendedor (`vars._handBackTo`), o fim sem saída devolve ao vendedor: ver `next`. */
   private async agentStep(runId: string, node: Extract<FlowNode, { type: 'ai' }>): Promise<'wait' | 'done' | 'fallback' | 'ended'> {
     const run = await this.prisma.flowRun.findUniqueOrThrow({ where: { id: runId }, include: { flow: true, conversation: { include: { contact: true } } } });
     const nota = (t: string) => this.notes.systemNote(run.conversationId, t).catch(() => undefined);
@@ -660,11 +676,21 @@ export class FlowEngineService {
         where: { conversationId: run.conversationId, deletedAt: null },
         orderBy: { createdAt: 'desc' },
         take: 20,
-        select: { direction: true, text: true, internal: true },
+        select: { id: true, direction: true, text: true, internal: true, type: true, transcript: true },
       });
+      const takeover = !!vars[SELLER_HAND_BACK_VAR];
+      // o vendedor acabou de falar: a IA não fala por cima, espera a próxima mensagem do cliente
+      if (takeover && turns === 0 && history.find((m) => !m.internal)?.direction === 'out') return 'wait';
+      // agente vendedor: a leitura da IA de vendas (perfil, objeção) ajusta o tom
+      const sinal = agent.isSeller ? await this.prisma.conversationSalesSignal.findUnique({ where: { conversationId: run.conversationId }, select: { temperature: true, intent: true, details: true } }) : null;
+      const det = (sinal?.details ?? {}) as { objection?: string | null; profile?: string | null; reason?: string | null };
+      const clientReading = sinal ? clientReadingLine({ temperature: sinal.temperature, intent: sinal.intent, ...det }, { temperature: SALES_TEMPERATURE_LABEL, intent: SALES_INTENT_LABEL, objection: SALES_OBJECTION_LABEL, profile: SALES_PROFILE_LABEL }) : null;
+      // áudio do cliente vira texto antes de o agente ler (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia)
+      const lidas = await this.ai.autoTranscribe(run.tenantId, run.conversationId, history);
       const turn = await this.aiAgents.turn({
-        tenantId: run.tenantId, agent, stageId: vars._agentStage, history: [...history].reverse(),
-        contactName: run.conversation.contact.name, conversationId: run.conversationId,
+        tenantId: run.tenantId, agent, stageId: vars._agentStage,
+        history: [...history].reverse().map((m) => (lidas.has(m.id) ? { ...m, transcript: lidas.get(m.id)! } : m)),
+        contactName: run.conversation.contact.name, conversationId: run.conversationId, clientReading, takeover,
       });
       if (turn.rejected.length) this.log.warn(`agente ${node.data.aiAgentId} (run ${runId}) pediu e foi recusado: ${turn.rejected.join('; ')}`);
       // várias mensagens juntas na resposta (quebra de linha, `---`): cada uma sai separada,
@@ -695,6 +721,13 @@ export class FlowEngineService {
           case 'handoff':
             await this.handoff(runId, `agente de IA chamou um atendente${a.reason ? `: ${a.reason}` : ''}`);
             return 'ended';
+          case 'send_file': {
+            // arquivo do agente (docs/agente-ia.md#arquivos): falhou o envio, avisa a equipe e segue
+            const f = agent.files?.find((x) => x.id === a.fileId);
+            if (f) await this.output.sendItem(run.conversationId, { id: f.id, kind: f.kind, mediaKey: f.mediaKey, mediaName: f.mediaName, mimeType: f.mimeType, text: f.caption }, null, 1200)
+              .catch((e) => nota(`🤖 Agente "${agent.name}" não conseguiu enviar o arquivo "${a.name}": ${e instanceof Error ? e.message : e}`));
+            break;
+          }
           case 'close':
             await acao({ kind: 'set_status', status: 'closed', outcome: a.outcome, closeReasonId: a.closeReasonId });
             await this.finish(runId, 'done', 'agente de IA encerrou');
@@ -852,6 +885,14 @@ export class FlowEngineService {
   /** Entrega para humano: volta para a fila (ou atribui) e encerra o run. */
   private async handoff(runId: string, reason: string, agentId?: string) {
     const run = await this.prisma.flowRun.findUniqueOrThrow({ where: { id: runId } });
+    // IA vendedora: volta para o vendedor que passou a conversa; offline, vai para a fila
+    const vendedor = !agentId ? (run.vars as Record<string, string>)[SELLER_HAND_BACK_VAR] : undefined;
+    if (vendedor) {
+      const online = await this.gateway.onlineUserIds(run.tenantId).catch(() => new Set<string>());
+      const ativo = online.has(vendedor) && (await this.prisma.user.count({ where: { id: vendedor, tenantId: run.tenantId, isActive: true } })) > 0;
+      if (ativo) agentId = vendedor;
+      await this.notes.systemNote(run.conversationId, ativo ? `🤖 IA vendedora devolveu a conversa para você (${reason}).` : `🤖 IA vendedora terminou (${reason}). O vendedor está offline: a conversa foi para a fila.`).catch(() => undefined);
+    }
     await this.prisma.conversation.update({ where: { id: run.conversationId }, data: agentId ? { assigneeId: agentId, status: 'in_progress' } : { assigneeId: null, status: 'waiting' } });
     await this.finish(runId, 'done', reason);
   }

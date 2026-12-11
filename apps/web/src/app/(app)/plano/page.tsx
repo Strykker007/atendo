@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState, Suspense } from 'react';
 import { ExternalLink, Check, Receipt, CalendarClock } from 'lucide-react';
 import Link from 'next/link';
 import { SectionTabs } from '@/components/layout/SectionTabs';
+import { AI_TASK_LABEL } from '@atendo/shared';
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   trialing: { label: 'Período de teste', cls: 'bg-meta-soft text-meta-ink' },
@@ -214,6 +215,9 @@ function PlanoInner() {
         <AiMeter limits={L} />
       </div>
 
+      {/* consumo de IA do mês por tipo: medir quanto cada uso custa (docs/15-ia.md#consumo-por-tipo) */}
+      <AiByKind />
+
       {/* saldo de IA pré-pago (docs/15-ia.md#saldo-de-ia) */}
       {isAdmin && <AiCreditsSection />}
 
@@ -331,6 +335,38 @@ function AiMeter({ limits }: { limits: { includedAiInteractionsMonth?: number; a
       hard
       hint={`Sugestão, reescrita, resumo, transcrição de áudio e resposta da IA nos fluxos; passou, usa o saldo de IA${cap ? ` · teto de gasto ${brl(cap)}/mês (${brl(custo)} usados)` : ''}${ai.data?.ownKeyInteractions ? ` · ${ai.data.ownKeyInteractions} pela sua chave própria (fora do limite)` : ''}`}
     />
+  );
+}
+
+/** rótulos dos tipos fora de AI_TASK_LABEL (IA de vendas) */
+const KIND_EXTRA: Record<string, string> = { sales_signal: 'IA de vendas: análise automática', sale_check: 'IA de vendas: conferência do "comprou"', sales_help: 'IA de vendas: Perguntar à IA' };
+
+/**
+ * Consumo de IA do mês por tipo (Argumentar, agente, leitura de foto...). Quantidade para o cliente;
+ * o custo em R$ só para o dono da plataforma entrando na conta (é custo do fornecedor, não preço).
+ */
+function AiByKind() {
+  const ai = useAiUsage();
+  const me = useMe();
+  const rows = (ai.data?.byKind ?? []).filter((k) => k.count > 0).sort((a, b) => b.count - a.count);
+  if (!rows.length) return null;
+  const custo = !!me.data?.impersonatorId;
+  return (
+    <div className="rounded-2xl bg-panel border border-line p-4 space-y-2">
+      <p className="text-sm font-medium text-ink flex items-center gap-2"><Sparkles size={16} className="text-faint" /> IA no mês, por tipo de uso</p>
+      <table className="w-full text-sm">
+        <thead><tr className="text-xs text-muted text-left"><th className="font-normal py-1">Uso</th><th className="font-normal py-1 text-right">Vezes</th>{custo && <th className="font-normal py-1 text-right" title="Custo do fornecedor de IA (só você vê, entrando como administrador da plataforma)">Custo</th>}</tr></thead>
+        <tbody>
+          {rows.map((k) => (
+            <tr key={k.kind} className="border-t border-line/60">
+              <td className="py-1.5 text-ink">{(AI_TASK_LABEL as Record<string, string>)[k.kind] ?? KIND_EXTRA[k.kind] ?? k.kind}</td>
+              <td className="py-1.5 text-right tnum">{k.count.toLocaleString('pt-BR')}</td>
+              {custo && <td className="py-1.5 text-right tnum">{brl(k.costBrl)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

@@ -14,7 +14,7 @@ export interface FlowSummary { id: string; name: string; description: string | n
 /** `mediaUrls`: link assinado de cada anexo do Conteúdo (só na leitura de um fluxo). */
 export interface Flow { id: string; name: string; description: string | null; isActive: boolean; showInChat: boolean; showOnClosing: boolean; companyId?: string | null; trigger: FlowTrigger; definition: FlowDefinition; updatedAt: string; mediaUrls?: Record<string, string>; /** optimistic locking: mandar no PATCH do editor */ version: number }
 /** `paused` = congelado pelo atendente; `pausedFrom` é para onde volta ao continuar. */
-export interface ActiveRun { id: string; status: 'running' | 'waiting' | 'paused'; pausedFrom?: 'running' | 'waiting' | null; currentNodeId: string | null; flow: { id: string; name: string }; startedAt: string; waitUntil: string | null }
+export interface ActiveRun { id: string; status: 'running' | 'waiting' | 'paused'; pausedFrom?: 'running' | 'waiting' | null; currentNodeId: string | null; flow: { id: string; name: string; system?: string | null }; startedAt: string; waitUntil: string | null }
 export interface FlowRuns { byStatus: Record<string, number>; recent: { id: string; status: string; startedAt: string; endedAt: string | null; error: string | null; contact: { name: string | null; phone: string }; conversationId: string }[] }
 
 export const useFlows = () => useQuery({ queryKey: ['flows'], queryFn: () => api<FlowSummary[]>('/flows'), retry: false });
@@ -86,6 +86,11 @@ export const useResumeBot = () => { const qc = useQueryClient(); return useMutat
 /** Cancelar: encerra o fluxo (pausado ou não) e libera a automação da conversa. */
 export const useCancelFlow = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (conversationId: string) => api<{ stopped: boolean }>(`/conversations/${conversationId}/flow/cancel`, { method: 'POST' }), onSuccess: (_, id) => { qc.refetchQueries({ queryKey: ['active-run', id] }); invConv(qc, id); qc.invalidateQueries({ queryKey: ['conversation-events', id] }); } }); };
 export const useActiveRun = (conversationId: string | null) => useQuery({ queryKey: ['active-run', conversationId], enabled: !!conversationId, queryFn: () => api<ActiveRun | null>(`/conversations/${conversationId}/flow`), refetchInterval: 60_000 });
+/** "Deixar a IA vender" (docs/ia-vendedora.md): tem agente vendedor ligado? */
+export const useAiSeller = (enabled: boolean) => useQuery({ queryKey: ['ai-seller'], enabled, staleTime: 5 * 60_000, retry: false, queryFn: () => api<AiSellerStatus>('/ai-seller') });
+export interface AiSellerStatus { available: boolean; agentName: string | null; inactive: boolean; /** fluxo próprio do botão (docs/ia-vendedora.md#fluxo-próprio) */ flowId: string | null; flowName: string | null }
+export const useSaveAiSellerFlow = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (flowId: string | null) => api<AiSellerStatus>('/ai-seller/settings', { method: 'PUT', body: JSON.stringify({ flowId }) }), onSuccess: (d) => qc.setQueryData(['ai-seller'], d) }); };
+export const useStartAiSeller = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (conversationId: string) => api<{ ok: boolean; agentName: string }>('/ai-seller/start', { method: 'POST', body: JSON.stringify({ conversationId }) }), onSuccess: (_, id) => { qc.refetchQueries({ queryKey: ['active-run', id] }); invConv(qc, id); } }); };
 /** O plano inclui a funcionalidade? (usa /billing/usage já em cache) */
 export const useHasFeature = (feature: string) => { const u = useUsage(); return { has: !!u.data?.limits?.features?.includes(feature as PlanFeature), loading: u.isLoading }; };
 

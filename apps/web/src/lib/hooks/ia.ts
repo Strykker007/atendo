@@ -17,8 +17,8 @@ export interface AiUsageSummary { period: string; interactions: number; costBrl:
 /** IA configurada neste ambiente? Sem chave, o front esconde os botões em vez de dar erro. */
 export const useAiStatus = () => {
   const feature = useHasFeature('ai_copilot');
-  const q = useQuery({ queryKey: ['ai-status'], enabled: feature.has, retry: false, staleTime: 5 * 60_000, queryFn: () => api<{ available: boolean }>('/ai/status') });
-  return { enabled: feature.has && !!q.data?.available };
+  const q = useQuery({ queryKey: ['ai-status'], enabled: feature.has, retry: false, staleTime: 5 * 60_000, queryFn: () => api<{ available: boolean; argue?: boolean }>('/ai/status') });
+  return { enabled: feature.has && !!q.data?.available, argue: feature.has && !!q.data?.available && !!q.data?.argue };
 };
 /** Transcrição de áudio: feature própria do plano (`ai_transcribe`) + chave configurada no ambiente. */
 export const useAiTranscribeStatus = () => {
@@ -26,6 +26,21 @@ export const useAiTranscribeStatus = () => {
   const q = useQuery({ queryKey: ['ai-transcribe-status'], enabled: feature.has, retry: false, staleTime: 5 * 60_000, queryFn: () => api<{ available: boolean }>('/ai/transcribe/status') });
   return { enabled: feature.has && !!q.data?.available };
 };
+/** Transcrição automática dos áudios que a IA lê (docs/transcricao-de-audio.md#transcrição-automática-para-a-ia). */
+export interface AutoTranscribeSetting { autoTranscribe: boolean; available: boolean }
+export const useAutoTranscribe = () => {
+  const feature = useHasFeature('ai_transcribe');
+  const q = useQuery({ queryKey: ['ai-auto-transcribe'], enabled: feature.has, staleTime: 60_000, queryFn: () => api<AutoTranscribeSetting>('/ai/transcribe/settings') });
+  return { feature: feature.has, data: q.data };
+};
+export const useSaveAutoTranscribe = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (autoTranscribe: boolean) => api<AutoTranscribeSetting>('/ai/transcribe/settings', { method: 'PUT', body: JSON.stringify({ autoTranscribe }) }), onSuccess: (d) => qc.setQueryData(['ai-auto-transcribe'], d) }); };
+/** Leitura de fotos pela IA (feature `ai_vision`, docs/agente-ia.md#fotos-do-cliente). */
+export const useReadImages = () => {
+  const feature = useHasFeature('ai_vision');
+  const q = useQuery({ queryKey: ['ai-read-images'], enabled: feature.has, staleTime: 60_000, queryFn: () => api<{ readImages: boolean }>('/ai/vision/settings') });
+  return { feature: feature.has, data: q.data };
+};
+export const useSaveReadImages = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (readImages: boolean) => api<{ readImages: boolean }>('/ai/vision/settings', { method: 'PUT', body: JSON.stringify({ readImages }) }), onSuccess: (d) => qc.setQueryData(['ai-read-images'], d) }); };
 /** Transcrever um áudio (docs/transcricao-de-audio.md): o texto fica na mensagem, pedir de novo não cobra. */
 export const useAiTranscribe = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (b: { conversationId: string; messageId: string }) => api<{ transcript: string; transcriptWords: ([number, number] | null)[] | null; cached: boolean }>('/ai/transcribe', { method: 'POST', body: JSON.stringify(b) }), onSuccess: (r) => { if (!r.cached) invAi(qc)(); } }); };
 /** Consumo de IA do mês. Plano só com transcrição não abre `/ai/usage` (rota do copiloto): usa a da transcrição. */
@@ -36,6 +51,8 @@ export const useAiUsage = () => {
 };
 const invAi = (qc: ReturnType<typeof useQueryClient>) => () => qc.invalidateQueries({ queryKey: ['ai-usage'] });
 export const useAiSuggest = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (conversationId: string) => api<{ text: string }>('/ai/suggest', { method: 'POST', body: JSON.stringify({ conversationId }) }), onSuccess: invAi(qc) }); };
+/** "Argumentar" (docs/ia-vendedora.md#argumentar): a ideia digitada vira argumento de venda no campo. */
+export const useAiArgue = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (b: { text: string; conversationId: string }) => api<{ text: string }>('/ai/argue', { method: 'POST', body: JSON.stringify(b) }), onSuccess: invAi(qc) }); };
 export const useAiRewrite = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (b: { text: string; tone: RewriteTone; conversationId?: string }) => api<{ text: string }>('/ai/rewrite', { method: 'POST', body: JSON.stringify(b) }), onSuccess: invAi(qc) }); };
 export interface AiSummary { text: string; updatedAt: string; cached: boolean }
 /** Resumo vem do cache enquanto não há mensagem nova; `force` gera de novo (e cobra). */

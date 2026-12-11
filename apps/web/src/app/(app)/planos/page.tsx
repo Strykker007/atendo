@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { Plus, Package, Pencil, Power, Trash2, Users, Gift } from 'lucide-react';
-import { BILLING_CYCLE_LABEL, PLAN_FEATURES, PLAN_FEATURE_LABEL, type BillingCycle, type CountLimit, type PlanFeature, type PlanLimits } from '@atendo/shared';
+import { BILLING_CYCLE_LABEL, PLAN_FEATURES, PLAN_FEATURE_LABEL, featureRequiredBy, withRequiredFeatures, type BillingCycle, type CountLimit, type PlanFeature, type PlanLimits } from '@atendo/shared';
 import { cn } from '@/lib/utils';
 import { PageHeader, PageShell, Empty } from '@/components/ui/Page';
 import { Button } from '@/components/ui/Button';
@@ -450,18 +450,22 @@ function FormularioPlano({ form, setForm, onSubmit, salvando, precoOriginal, ass
         </Field>
         )}
 
-        <Field label="Funcionalidades liberadas" hint="É isto que destrava o módulo na API e no painel (IA inclusive: Copiloto = sugestão, reescrita e resumo; IA nos fluxos = robô). Sem marcar, o cliente nem vê a tela.">
+        <Field label="Funcionalidades liberadas" hint="É isto que destrava o módulo na API e no painel (IA inclusive: Copiloto = sugestão, reescrita e resumo; IA nos fluxos = robô). Sem marcar, o cliente nem vê a tela. IA nos fluxos e IA de vendas levam a Transcrição de áudio junto: a IA precisa entender os áudios do cliente.">
           <div className="flex flex-wrap gap-2">
             {PLAN_FEATURES.map((f) => {
               const on = features.includes(f);
+              // exigido por outro marcado (IA → transcrição): fica marcado e travado
+              const por = featureRequiredBy(f, features);
               return (
                 <button
                   key={f}
                   type="button"
-                  onClick={() => lim({ features: on ? features.filter((x) => x !== f) : [...features, f as PlanFeature] })}
-                  className={cn('rounded-lg border px-3 py-1.5 text-[13px]', on ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line text-muted hover:bg-field')}
+                  disabled={on && por.length > 0}
+                  title={por.length ? `Exigido por: ${por.map((x) => PLAN_FEATURE_LABEL[x]).join(', ')}` : undefined}
+                  onClick={() => lim({ features: on ? features.filter((x) => x !== f) : withRequiredFeatures([...features, f as PlanFeature]) })}
+                  className={cn('rounded-lg border px-3 py-1.5 text-[13px] disabled:cursor-not-allowed', on ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line text-muted hover:bg-field')}
                 >
-                  {PLAN_FEATURE_LABEL[f]}
+                  {PLAN_FEATURE_LABEL[f]}{on && por.length > 0 && ' 🔒'}
                 </button>
               );
             })}

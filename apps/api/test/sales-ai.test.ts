@@ -93,7 +93,7 @@ describe('quem vê a classificação', () => {
   });
 });
 
-function servico(opts: { evento?: any; pago?: any; msgs?: any[]; ia?: string; jaConferido?: boolean }) {
+function servico(opts: { evento?: any; pago?: any; msgs?: any[]; ia?: string; jaConferido?: boolean; empresaDesligada?: boolean; naoVenda?: boolean }) {
   const criados: any[] = [];
   const prisma: any = {
     conversationEvent: {
@@ -104,9 +104,15 @@ function servico(opts: { evento?: any; pago?: any; msgs?: any[]; ia?: string; ja
       create: vi.fn(async (a: any) => { criados.push(a.data); return a.data; }),
     },
     budget: { findFirst: vi.fn(async () => opts.pago ?? null) },
-    conversation: { findUnique: vi.fn(async () => ({ tenant: { name: 'Farmácia X' }, messages: opts.msgs ?? [] })) },
+    conversation: {
+      findUnique: vi.fn(async () => ({ tenant: { name: 'Farmácia X' }, contact: { salesAiOff: !!opts.naoVenda }, messages: opts.msgs ?? [] })),
+      findFirst: vi.fn(async () => ({ contactId: 'ct1' })),
+    },
+    tenant: { findUnique: vi.fn(async () => ({ salesAiOn: !opts.empresaDesligada })), findUniqueOrThrow: vi.fn(async () => ({ salesAiOn: !opts.empresaDesligada })), update: vi.fn() },
+    contact: { update: vi.fn() },
+    conversationSalesSignal: { deleteMany: vi.fn() },
   };
-  const ai: any = { available: vi.fn(async () => true), run: vi.fn(async () => opts.ia ?? '') };
+  const ai: any = { available: vi.fn(async () => true), run: vi.fn(async () => opts.ia ?? ''), autoTranscribe: vi.fn(async () => new Map()) };
   const usage: any = { limits: vi.fn(async () => ({ status: 'active', limits: { features: ['sales_ai'] } })) };
   const queue: any = { add: vi.fn() };
   const aiUsage: any = { current: vi.fn(async () => ({ interactions: 12, costBrl: 3.5 })), summary: vi.fn(async () => ({ byKind: [{ kind: 'sales_signal', count: 40, costBrl: 0.8, tokensIn: 60000, tokensOut: 8000 }] })) };
@@ -271,5 +277,36 @@ describe('trava do momento (docs/ia-vendas.md#avaliação-do-vendedor)', () => {
     expect(momentSeller(recente, msgs)).toEqual(recente);
     const sugestao = { sellerTone: 'cordial', sellerNote: 'Boa! Tente também: "Qual marca você usa?"' };
     expect(momentSeller(sugestao, msgs)).toEqual(sugestao);
+  });
+});
+
+describe('ligar e desligar (docs/ia-vendas.md#ligar-e-desligar)', () => {
+  it('desligada na empresa: nada entra na fila e nada é conferido', async () => {
+    const { svc, queue, ai } = servico({ evento, empresaDesligada: true });
+    await svc.queueSignal('t1', 'c1');
+    await svc.check('c1');
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(ai.run).not.toHaveBeenCalled();
+  });
+  it('desligar limpa o cache: vale na hora neste processo', async () => {
+    const { svc, prisma, queue } = servico({});
+    await svc.queueSignal('t1', 'c1');
+    expect(queue.add).toHaveBeenCalledTimes(1);
+    prisma.tenant.findUnique.mockResolvedValue({ salesAiOn: false });
+    await svc.setOn('t1', false);
+    await svc.queueSignal('t1', 'c1');
+    expect(queue.add).toHaveBeenCalledTimes(1);
+  });
+  it('contato "Não é venda": conferência não roda', async () => {
+    const { svc, criados, ai } = servico({ evento, naoVenda: true });
+    await svc.check('c1');
+    expect(criados).toHaveLength(0);
+    expect(ai.run).not.toHaveBeenCalled();
+  });
+  it('marcar "Não é venda" grava no contato e apaga a análise que existia', async () => {
+    const { svc, prisma } = servico({});
+    await expect(svc.setContactOff({ id: 'u1', tenantId: 't1' } as any, 'c1', true)).resolves.toEqual({ contactOff: true });
+    expect(prisma.contact.update).toHaveBeenCalledWith({ where: { id: 'ct1' }, data: { salesAiOff: true } });
+    expect(prisma.conversationSalesSignal.deleteMany).toHaveBeenCalledWith({ where: { tenantId: 't1', conversation: { contactId: 'ct1' } } });
   });
 });

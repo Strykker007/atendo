@@ -107,7 +107,7 @@ export class TenantProvisioningService {
     const [profiles, replies, flows, tags, motivos, ajustes, deptos] = await Promise.all([
       this.prisma.accessProfile.findMany({ where: { tenantId }, orderBy: [{ isSystem: 'desc' }, { name: 'asc' }] }),
       this.prisma.quickReply.findMany({ where: { folder: { tenantId } }, include: { folder: { select: { name: true } } }, orderBy: [{ folder: { position: 'asc' } }, { position: 'asc' }] }),
-      this.prisma.flow.findMany({ where: { tenantId }, orderBy: { name: 'asc' } }),
+      this.prisma.flow.findMany({ where: { tenantId, system: null }, orderBy: { name: 'asc' } }),
       this.prisma.tag.findMany({ where: { tenantId }, select: { id: true, name: true, color: true, kind: true, isKanban: true, showOnWon: true, showOnLost: true, conflictsA: { select: { otherId: true } } }, orderBy: [{ position: 'asc' }, { name: 'asc' }] }),
       this.prisma.closeReason.findMany({ where: { tenantId, isActive: true }, select: { name: true, color: true, outcome: true }, orderBy: [{ position: 'asc' }, { name: 'asc' }] }),
       this.prisma.tenantSettings.findUnique({ where: { tenantId }, select: { salesEnabled: true, requireSignature: true, wonLabel: true, lostLabel: true, autoReassignWaiting: true, autoReassignAssigned: true, autoReassignBaseMinutes: true, autoReassignMaxMinutes: true, autoReassignMaxTimes: true, releaseAwayEnabled: true, releaseAwayMinutes: true } }),

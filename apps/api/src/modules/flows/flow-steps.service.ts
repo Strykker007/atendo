@@ -88,8 +88,9 @@ export class FlowStepsService {
         where: { conversationId: run.conversationId },
         orderBy: { createdAt: 'desc' },
         take: 20,
-        select: { direction: true, text: true, internal: true },
+        select: { id: true, direction: true, text: true, internal: true, type: true, transcript: true },
       });
+      const lidas = await this.ai.autoTranscribe(run.tenantId, run.conversationId, history);
       const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: run.tenantId }, select: { name: true } });
       const text = await this.ai.flowAnswer({
         tenantId: run.tenantId,
@@ -98,7 +99,7 @@ export class FlowStepsService {
         instructions: interpolate(node.data.instructions, ctx),
         // preço/PIX/horário da empresa podem vir de variáveis ({{pix_chave}}) — docs/variaveis.md
         knowledge: node.data.knowledge ? interpolate(node.data.knowledge, ctx) : node.data.knowledge,
-        history: [...history].reverse(),
+        history: [...history].reverse().map((m) => (lidas.has(m.id) ? { ...m, transcript: lidas.get(m.id)! } : m)),
       });
       await this.output.send(run.conversationId, text);
 

@@ -15,6 +15,8 @@ import { toast } from '@/components/ui/Toast';
 import { Field, inputCls } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/Confirm';
 import { AgentDocs, Trecho } from '@/components/agents/AgentDocs';
+import { AgentFiles } from '@/components/agents/AgentFiles';
+import { AutoTranscribeNotice } from '@/components/settings/AutoTranscribe';
 import { useAgentCatalog, useAiAgent, useCan, useDeleteAiAgent, useSaveAiAgent, useSimulateAgent, type AgentCatalog } from '@/lib/hooks';
 
 const novoId = () => Math.random().toString(36).slice(2, 10);
@@ -78,6 +80,7 @@ export default function AgenteIaPage() {
         <Button variant="subtle" onClick={() => setApagar(true)} aria-label="Apagar agente"><Trash2 size={14} /></Button>
         <Button onClick={salvar} loading={save.isPending} disabled={!sujo}>{sujo ? 'Salvar' : 'Salvo'}</Button>
       </div>
+      <AutoTranscribeNotice />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
         <div className="space-y-4 min-w-0">
@@ -90,6 +93,16 @@ export default function AgenteIaPage() {
                 {Object.entries(AGENT_TONES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </Field>
+            {/* docs/ia-vendedora.md: botão "Deixar a IA vender" no chat + técnicas de venda no prompt */}
+            <label className="flex items-start gap-3 rounded-xl border border-line px-4 py-3 cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={!!f.isSeller} onChange={(e) => set({ isSeller: e.target.checked })} />
+              <span className="text-sm">
+                <span className="font-medium text-ink">Vendedor da empresa</span>
+                <span className="block text-xs text-muted mt-0.5">
+                  Aparece no chat o botão <b>Deixar a IA vender</b>: o vendedor passa a conversa para este agente no meio do atendimento, sem montar fluxo. O agente usa técnicas de venda (sondagem, valor antes de preço, objeções, fechamento) e devolve a conversa para o vendedor quando o cliente quer fechar. Só um agente por empresa.
+                </span>
+              </span>
+            </label>
           </Secao>
 
           <Secao titulo="Regras e base de conhecimento" texto="A IA só afirma o que estiver na base. O que não estiver, ela diz que vai verificar e chama um atendente.">
@@ -103,6 +116,10 @@ export default function AgenteIaPage() {
 
           <Secao titulo="Documentos" texto="Regimento interno, manual, tabela de preços. O agente responde só com o que está neles, citando a fonte. O documento vale assim que é enviado; o modo de leitura, ao salvar.">
             <AgentDocs agentId={id} mode={f.docsMode ?? 'search'} onMode={(m) => set({ docsMode: m })} />
+          </Secao>
+
+          <Secao titulo="Arquivos que a IA pode enviar" texto="Fotos, vídeos e documentos prontos (catálogo, foto do produto, vídeo da pousada). Para cada um, diga o que é e quando enviar: a IA decide o momento na conversa e o sistema envia o arquivo. Vale ao salvar.">
+            <AgentFiles files={f.files ?? []} onChange={(files) => set({ files })} />
           </Secao>
 
           <Secao titulo="Roteiro em etapas" texto="Cada etapa é um bloco: o que a IA faz ali, quando passa para a próxima e o que pode fazer no sistema. A conversa começa na primeira.">
@@ -277,6 +294,7 @@ function descreve(a: AgentAction, cat: AgentCatalog) {
     case 'add_tag': return `Etiquetar: ${nome(cat.tags, a.tagId)}`;
     case 'set_contact_field': return `Salvar ${(CONTACT_FIELD_LABEL as Record<string, string>)[a.field] ?? a.field.replace(/^attribute:/, '')}: ${a.value}`;
     case 'close': return `Encerrar${a.closeReasonId ? ` (${nome(cat.closeReasons, a.closeReasonId)})` : ''}`;
+    case 'send_file': return `Enviar arquivo: ${a.name}`;
   }
 }
 

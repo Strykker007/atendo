@@ -35,10 +35,11 @@ class FlowsProcessor extends TrackedWorkerHost<FlowJob> {
   }
 }
 
+import { AiSellerController, AiSellerService } from './ai-seller';
 @Module({
   imports: [BullModule.registerQueue({ name: QUEUE_FLOWS }), AuthModule, BillingModule, ConversationsModule, SchedulingModule, AiModule, TenantsModule, TicketsModule, WhatsAppCoreModule],
-  controllers: [FlowBotController, FlowsController, FlowStopController],
-  providers: [FlowHooksRegistrar, FlowsService, FlowStopService, FlowEngineService, FlowOutputService, FlowStepsService, AutoReplyService, FlowsProcessor],
+  controllers: [FlowBotController, FlowsController, FlowStopController, AiSellerController],
+  providers: [FlowHooksRegistrar, AiSellerService, FlowsService, FlowStopService, FlowEngineService, FlowOutputService, FlowStepsService, AutoReplyService, FlowsProcessor],
   exports: [FlowEngineService],
 })
 export class FlowsModule {}

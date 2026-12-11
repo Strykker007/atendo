@@ -1,4 +1,4 @@
-import type { BillingCycle } from '@atendo/shared';
+import { withRequiredFeatures, type BillingCycle, type PlanFeature } from '@atendo/shared';
 
 /** O que chega do formulário de planos, já validado pelo DTO. `L` = o objeto de limites. */
 export interface PlanInput<L extends object> {
@@ -19,7 +19,10 @@ export interface PlanInput<L extends object> {
  *   cobrar excedente, e deixar `hardLimit: false` viraria uso de graça sem limite.
  * - Anual guarda o equivalente mensal em `priceMonth` — MRR e margem somam mensal com mensal.
  */
-export function normalizePlan<L extends object>(dto: PlanInput<L>) {
+export function normalizePlan<L extends object>(input: PlanInput<L>) {
+  // recurso que exige outro (IA → transcrição) já grava marcado
+  const feats = (input.limits as { features?: PlanFeature[] }).features;
+  const dto = feats ? { ...input, limits: { ...input.limits, features: withRequiredFeatures(feats) } } : input;
   const billingCycle: BillingCycle = dto.isFree ? 'free' : (dto.billingCycle ?? 'monthly');
   const isFree = billingCycle === 'free';
   if (isFree) {
