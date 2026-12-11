@@ -3,6 +3,15 @@
 Uma entrada por versão publicada (`bash scripts/deploy.sh` gera a partir dos commits desde a
 última tag). MAIOR.MENOR.CORREÇÃO — ver docs/17-entrada-em-producao.md#versões.
 
+## 1.35.0 — 2026-12-11
+
+- docs(ia): manual de teste da IA e consumo por tipo em Plano e uso
+- feat(ia): arquivos no agente e leitura de fotos do cliente
+- feat(ia): "Argumentar" no copiloto e fluxo próprio no botão da IA vendedora
+- feat(ia-vendas): desligar a análise na empresa e por contato ("Não é venda")
+- feat(ia): botão "Deixar a IA vender" com agente vendedor e técnicas de venda
+- feat(ia): transcrição automática dos áudios que a IA lê
+
 ## 1.34.1 — 2026-12-10
 
 - fix(build): fontes no repositório em vez de baixar do Google no build
