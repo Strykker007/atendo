@@ -9,7 +9,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
 import { cn } from '@/lib/utils';
-import { useConversationSales, useHasFeature, useSalesHelp, useSalesPending, useSalesSignals, useSalesUsage } from '@/lib/hooks';
+import { useConversationSales, useHasFeature, useSalesContactOff, useSalesHelp, useSalesPending, useSalesSignals, useSalesUsage } from '@/lib/hooks';
 
 /** IA de vendas (docs/ia-vendas.md): selo na lista e faixa no chat. Só aparece para quem a API devolve. */
 
@@ -256,9 +256,23 @@ export function FaixaVenda({ conversationId }: { conversationId: string }) {
   useEffect(() => setDetalhes(localStorage.getItem(DETALHES_KEY) === '1'), []);
   useEffect(() => setAjuda(false), [conversationId]);
   const alternarDetalhes = () => setDetalhes((d) => { localStorage.setItem(DETALHES_KEY, d ? '0' : '1'); return !d; });
+  const naoVenda = useSalesContactOff();
+  const marcar = (off: boolean) => naoVenda.mutateAsync({ conversationId, off }).then(
+    () => toast.ok(off ? 'A IA de vendas não vai mais analisar este contato.' : 'A IA de vendas volta a analisar este contato na próxima mensagem dele.'),
+    (e) => toast.err(e),
+  );
   // recurso desligado (docs/ia-vendas.md: some por inteiro, nem a faixa vazia), sem resposta da API
   // ou conversa fora do alcance: nada aparece — nem a análise que ficou guardada na tela
-  if (!has || !data) return null;
+  if (!has || !data || data.off) return null;
+  // "Não é venda" (docs/ia-vendas.md#ligar-e-desligar): só a linha para religar
+  if (data.contactOff) {
+    return (
+      <div className="border-b border-line bg-panel text-[12px] px-3 sm:px-4 h-8 flex items-center gap-2 text-muted">
+        <span className="truncate">IA de vendas desligada para este contato (não é venda).</span>
+        <button type="button" disabled={naoVenda.isPending} onClick={() => marcar(false)} className="shrink-0 text-accent-ink hover:underline disabled:opacity-60">Voltar a analisar</button>
+      </div>
+    );
+  }
   const s = data.signal;
   // conferência que pede atenção: a última, divergente e ainda sem revisão do gestor
   const alerta = data.checks.find((c) => c.verdict !== 'confirmed' && !c.reviewedAt);
@@ -303,6 +317,12 @@ export function FaixaVenda({ conversationId }: { conversationId: string }) {
           title="Tire uma dúvida com a IA sobre esta venda: ela responde o que fazer e escreve a mensagem"
           className={cn('shrink-0 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium', ajuda ? 'border-accent bg-accent text-white' : 'border-accent/40 bg-accent-soft text-accent hover:border-accent')}>
           <MessageCircleQuestion size={13} /> <span className="hidden sm:inline">Perguntar à IA</span>
+        </button>
+        <button type="button" disabled={naoVenda.isPending} onClick={() => marcar(true)}
+          title="Não é venda (suporte, cobrança, atendimento): a IA para de analisar este contato, agora e nas próximas conversas"
+          aria-label="Não é venda: parar de analisar este contato"
+          className="shrink-0 inline-flex items-center gap-0.5 text-muted hover:text-ink disabled:opacity-60">
+          <X size={13} /><span className="hidden lg:inline">Não é venda</span>
         </button>
       </div>
       {detalhes && temDetalhe && (

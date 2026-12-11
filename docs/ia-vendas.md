@@ -57,6 +57,23 @@ faixa mostra "Analisando…"; ao terminar, avisa de novo (`pending: false`) e a 
 para a empresa toda; o conteúdo vem da API, que filtra quem pode ver. A consulta a cada 60 s
 (`GET /sales-ai/signals`) é só rede de segurança.
 
+## Ligar e desligar
+
+O plano decide se a IA de vendas existe (`sales_ai`); a empresa e o atendente decidem onde ela roda
+(11/12/2026, migration `20270315000000_sales_ai_switches`, aditiva):
+
+- **Na empresa** (`tenants.salesAiOn`, padrão ligada): tela **IA de vendas**, chave no topo. Só
+  quem tem `billing.manage` muda (cada análise gasta interação de IA). Desligada: nada entra na fila,
+  a conferência do "comprou" não roda, a faixa do chat e os selos da lista somem. Para empresa que
+  só faz atendimento (ex.: imobiliária com suporte a inquilinos). Vale na hora no processo da API; o
+  worker relê em até 1 minuto.
+- **Por contato** (`contacts.salesAiOff`): botão **Não é venda** na faixa do chat (qualquer pessoa
+  que vê a conversa). A IA para de analisar o contato, agora e nas próximas conversas; a análise que
+  existia é apagada. A faixa vira "IA de vendas desligada para este contato · Voltar a analisar".
+
+API: `GET/PUT /sales-ai/settings { on }`; `PUT /sales-ai/conversations/:id/contact-off { off }`.
+`GET /sales-ai/conversations/:id` devolve também `off` (empresa) e `contactOff`.
+
 ## Classificação
 
 - Gatilhos: mensagem do contato gravada (`InboundProcessor` → `ConversationHooks.inbound`) **e mensagem enviada por

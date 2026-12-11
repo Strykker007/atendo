@@ -25,10 +25,30 @@ export function useConversationSales(conversationId: string | null) {
   const { has } = useHasFeature('sales_ai');
   return useQuery({
     queryKey: ['sales-conversation', conversationId],
-    queryFn: () => api<{ signal: SalesSignal | null; checks: SaleCheckView[] }>(`/sales-ai/conversations/${conversationId}`),
+    queryFn: () => api<{ off?: boolean; contactOff?: boolean; signal: SalesSignal | null; checks: SaleCheckView[] }>(`/sales-ai/conversations/${conversationId}`),
     enabled: has && !!conversationId,
     refetchInterval: 60_000,
     staleTime: 20_000,
+  });
+}
+
+/** Ligar/desligar na empresa e "Não é venda" por contato (docs/ia-vendas.md#ligar-e-desligar). */
+export function useSalesSettings() {
+  const { has } = useHasFeature('sales_ai');
+  return useQuery({ queryKey: ['sales-settings'], queryFn: () => api<{ on: boolean }>('/sales-ai/settings'), enabled: has, staleTime: 5 * 60_000 });
+}
+export function useSaveSalesSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => api<{ on: boolean }>('/sales-ai/settings', { method: 'PUT', body: JSON.stringify({ on }) }),
+    onSuccess: (d) => { qc.setQueryData(['sales-settings'], d); qc.invalidateQueries({ queryKey: ['sales-signals'] }); qc.invalidateQueries({ queryKey: ['sales-conversation'] }); },
+  });
+}
+export function useSalesContactOff() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ conversationId, off }: { conversationId: string; off: boolean }) => api<{ contactOff: boolean }>(`/sales-ai/conversations/${conversationId}/contact-off`, { method: 'PUT', body: JSON.stringify({ off }) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['sales-signals'] }); qc.invalidateQueries({ queryKey: ['sales-conversation'] }); },
   });
 }
 

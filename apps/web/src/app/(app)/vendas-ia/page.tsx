@@ -11,7 +11,7 @@ import { toast } from '@/components/ui/Toast';
 import { useUI } from '@/lib/store';
 import { FeatureLocked } from '@/components/billing/FeatureLocked';
 import { AutoTranscribeNotice } from '@/components/settings/AutoTranscribe';
-import { useHasFeature, useReviewSaleCheck, useSaleChecks, useSaleSummary, useSalesUsage, type SaleCheckFilter } from '@/lib/hooks';
+import { useCan, useHasFeature, useReviewSaleCheck, useSalesSettings, useSaveSalesSettings, useSaleChecks, useSaleSummary, useSalesUsage, type SaleCheckFilter } from '@/lib/hooks';
 
 /**
  * IA de vendas → conferência do "comprou" (docs/ia-vendas.md#conferência-do-comprou). Cada atendimento
@@ -42,6 +42,7 @@ export default function VendasIaPage() {
   return (
     <PageShell>
       <PageHeader title="IA de vendas" subtitle="Conferência das vendas declaradas no encerramento — últimos 30 dias" />
+      <LigarIaVendas />
       <AutoTranscribeNotice />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Numero label="Vendas declaradas" valor={declaradas} />
@@ -185,5 +186,35 @@ function Medidor({ label, valor, pct }: { label: string; valor: string; pct: num
       <div className="flex justify-between gap-2"><span className="text-muted">{label}</span><span className="tnum text-ink">{valor}</span></div>
       {pct !== null && <div className="h-1.5 rounded bg-field overflow-hidden"><div className={cn('h-full', pct >= 90 ? 'bg-danger' : pct >= 70 ? 'bg-warn' : 'bg-ok')} style={{ width: `${pct}%` }} /></div>}
     </div>
+  );
+}
+
+/**
+ * Ligar/desligar a IA de vendas na empresa (docs/ia-vendas.md#ligar-e-desligar). Empresa que só faz
+ * atendimento não precisa da análise: desligada, a faixa e os selos somem e nada é gasto.
+ */
+function LigarIaVendas() {
+  const cfg = useSalesSettings();
+  const save = useSaveSalesSettings();
+  const pode = useCan('billing.manage');
+  if (!cfg.data) return null;
+  const on = cfg.data.on;
+  async function alternar() {
+    try {
+      await save.mutateAsync(!on);
+      toast.ok(on ? 'IA de vendas desligada nesta empresa' : 'IA de vendas ligada: a análise começa nas próximas mensagens');
+    } catch (err) { toast.err(err); }
+  }
+  return (
+    <label className={cn('flex items-start gap-3 rounded-xl border px-4 py-3', on ? 'border-line' : 'border-warn/40 bg-warn-soft', pode ? 'cursor-pointer' : 'cursor-default')}>
+      <input type="checkbox" className="mt-0.5" checked={on} disabled={!pode || save.isPending} onChange={alternar} />
+      <span className="text-sm">
+        <span className="font-medium text-ink">{on ? 'Análise da IA de vendas ligada' : 'Análise da IA de vendas desligada'}</span>
+        <span className="block text-xs text-muted mt-0.5">
+          A IA lê as conversas para classificar o cliente (quente, perfil, objeção) e conferir o &quot;comprou&quot;. Se a empresa só faz atendimento, desligue: a faixa no chat some e nada é gasto.
+          Para um contato só (suporte, cobrança), use <b>Não é venda</b> na faixa da conversa.{!pode && ' Só quem cuida da cobrança muda esta opção.'}
+        </span>
+      </span>
+    </label>
   );
 }
